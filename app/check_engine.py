@@ -144,6 +144,23 @@ def _evaluate(rule: dict, fields: dict, network: bool) -> dict | None:
             )
         return None
 
+    if kind == "boolean_false":
+        value = dotted_get(fields, logic["path"])
+        if value is True:
+            return make(rule.get("finding", "a flag that should stay off is on."),
+                        {"field": logic["path"], "value": True})
+        return None
+
+    if kind == "value_in":
+        value = str(dotted_get(fields, logic["path"]) or "")
+        allowed = [str(a) for a in logic.get("allowed", [])]
+        if value not in allowed:
+            return make(
+                rule.get("finding", "a field has an unexpected value.").replace("{value}", value),
+                {"field": logic["path"], "value": value, "allowed": allowed},
+            )
+        return None
+
     if kind == "links_resolve":
         links = dotted_get(fields, logic["path"]) or []
         if isinstance(links, str):

@@ -68,6 +68,31 @@ def test_moengage_ruleset_extracts_a_push_draft():
     assert fields["bypass_dnd"] is True
 
 
+MOENGAGE_WA_FIXTURE = (Path(__file__).parent / "fixtures" / "moengage_whatsapp.har").read_bytes()
+
+
+def test_whatsapp_draft_extraction_joins_draft_and_template():
+    extracted = extract_campaign(parse_har(MOENGAGE_WA_FIXTURE), vendor="moengage")
+    fields = extracted["fields"]
+    assert fields["channel"] == "whatsapp"
+    assert fields["wa_template_id"] == "aabbccddeeff001122334455"
+    # the template's status came from a different response than the draft: the join works.
+    assert fields["template_status"] == "PAUSED"
+    # the /template_meta/filter response must not pollute the template fields.
+    assert fields["template_name"] == "synthetic_template"
+
+
+def test_whatsapp_verdict_catches_paused_template_and_bypassed_opt_in():
+    extracted = extract_campaign(parse_har(MOENGAGE_WA_FIXTURE), vendor="moengage")
+    verdict = run_checks(extracted)
+    ids = [f["rule_id"] for f in verdict["findings"]]
+    assert "wa_template_active" in ids       # PAUSED template
+    assert "opt_in_not_bypassed" in ids      # bypass_opt_in_preference: true
+    assert "fc_not_ignored" in ids           # ignoreFC: true
+    assert "body_present" not in ids         # whatsapp body lives in the template, not the draft
+    assert verdict["verdict"] == "blocked_findings"
+
+
 def test_moengage_draft_gets_a_real_verdict():
     extracted = extract_campaign(parse_har(MOENGAGE_FIXTURE), vendor="moengage")
     verdict = run_checks(extracted)

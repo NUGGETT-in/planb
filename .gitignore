@@ -1,7 +1,8 @@
 # customer data: har files are captures of someone's dashboard session. never in git.
+# the only exception is tests/fixtures, which holds synthetic hars with made-up values.
 raw_uploads/
 *.har
-!tests/fixtures/demo.har
+!tests/fixtures/*.har
 
 # secrets
 .env

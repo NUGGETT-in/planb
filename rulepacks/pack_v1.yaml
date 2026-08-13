@@ -20,11 +20,54 @@ rules:
     finding: "the email has no subject line."
 
   - id: body_present
+    version: 2
+    severity: high
+    determinism: strict
+    applies_to: { channels: [email, push, sms, inapp] }
+    logic: { type: field_present, path: body }
+    finding: "the message body is empty."
+
+  - id: wa_template_chosen
     version: 1
     severity: high
     determinism: strict
-    logic: { type: field_present, path: body }
-    finding: "the message body is empty."
+    applies_to: { channels: [whatsapp] }
+    logic: { type: field_present, path: wa_template_id }
+    finding: "no whatsapp template is attached. the campaign cannot send without one."
+
+  - id: wa_template_active
+    version: 1
+    severity: high
+    determinism: strict
+    applies_to: { channels: [whatsapp] }
+    requires: [template_status]
+    logic: { type: value_in, path: template_status, allowed: [ACTIVE, active] }
+    finding: "the whatsapp template is '{value}', not active. meta pauses or rejects templates without warning, and a campaign on an inactive template silently fails."
+
+  - id: opt_in_not_bypassed
+    version: 1
+    severity: high
+    determinism: strict
+    applies_to: { channels: [whatsapp] }
+    requires: [bypass_opt_in]
+    logic: { type: boolean_false, path: bypass_opt_in }
+    finding: "this campaign is set to ignore users' opt-in preference. that is a compliance breach waiting to be screenshotted."
+
+  - id: dnd_not_bypassed
+    version: 1
+    severity: medium
+    determinism: strict
+    requires: [bypass_dnd]
+    logic: { type: boolean_false, path: bypass_dnd }
+    finding: "this campaign bypasses do-not-disturb hours. deliberate sometimes, but worth a second look every time."
+
+  - id: fc_not_ignored
+    version: 1
+    severity: medium
+    determinism: strict
+    requires: [ignore_fc]
+    logic: { type: boolean_false, path: ignore_fc }
+    finding: "this campaign ignores the frequency cap, so recipients can be messaged past their daily limit."
 
   - id: unresolved_tokens
     version: 1

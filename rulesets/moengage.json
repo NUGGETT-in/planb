@@ -1,6 +1,6 @@
 {
   "vendor": "moengage",
-  "version": 1,
+  "version": 2,
   "host_contains": "moengage.com",
   "matchers": [
     {
@@ -24,7 +24,22 @@
         "ignore_fc": "ignoreFC",
         "ttl": "ttl",
         "goal": "goal",
-        "delivery": "delivery"
+        "delivery": "delivery",
+        "wa_template_id": "whatsapp_data.template_id",
+        "wa_sender": "whatsapp_data.sender",
+        "bypass_opt_in": "whatsapp_data.bypass_opt_in_preference"
+      }
+    },
+    {
+      "url_pattern": "*/template_meta/????????????????????????",
+      "root": "data",
+      "fields": {
+        "template_name": "name",
+        "template_status": "status",
+        "template_body": "meta_data.content.body",
+        "template_category": "meta_data.category_name",
+        "template_language": "meta_data.language",
+        "template_provider": "meta_data.provider"
       }
     }
   ],
@@ -42,5 +57,5 @@
       }
     }
   ],
-  "note": "version 1: verified against a real HAR captured on a moengage push campaign draft screen (august 2026). the draft object at data.campaign_draft.draft carries the full campaign: name, type, platform content blocks (IOS observed; ANDROID/EMAIL blocks expected on their campaign types and mapped provisionally), audience definition under new_segmentation_data.included_filters, team, frequency-cap and dnd bypass flags, ttl and goal. matchers for email and other channels get verified the same way: one HAR per screen type."
+  "note": "version 2: verified against two real HARs (august 2026): a push campaign draft and a whatsapp campaign draft. whatsapp drafts carry campaignType 'whatsapp' with content under whatsapp_data (sender, template_id, bypass_opt_in_preference); the template body and approval status arrive separately from /template_meta/{id} (24-char id; the ????-pattern deliberately excludes /template_meta/filter). template status observed vocabulary: ACTIVE. email and sms screens still need their own captures."
 }
