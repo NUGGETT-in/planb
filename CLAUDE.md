@@ -8,7 +8,7 @@ This is the phase-1 codebase of the pivoted company (read-only QA and observabil
 - **No headless scraping, no automated navigation, no background polling of dashboards.** Campaign capture is human-initiated only: a person hands us a HAR file, or (later, phase 2) clicks a check button in an extension.
 - **Determinism.** The same capture checked twice returns an identical verdict. LLM calls are allowed in exactly two future rules (segment intent, copy quality), marked advisory. Everything else is fixed rules.
 - **Never silently pass.** A check that cannot run reports `could_not_verify` with a reason, visible in the verdict.
-- **The company has no real name.** Internal working label: "plan B" (pavan, 14 aug 2026) — fine in conversation, commit messages and internal docs, never in anything customer-facing (the audit report, the upload page, emails). Do not put the old brand name anywhere. Folder and package names stay descriptive.
+- **The product name is plan B** (pavan, 14 aug 2026): a deliberate working name used everywhere, including the product surface and the audit report, until a final name is chosen. The rename is a template and parameter change only. Never use the old brand name anywhere.
 - **Checks are content, not code.** Rules live in `rulepacks/*.yaml`; extraction lives in `rulesets/*.json`. Adding a check or a vendor field should not require touching engine code.
 
 ## Conventions

@@ -56,9 +56,11 @@ def test_untrusted_text_is_escaped():
     assert "<img" not in html_out
 
 
-def test_no_brand_name_and_blank_prepared_by_by_default():
+def test_naming_rules():
     html_out = render_report(sample_audit())
     assert "nuggett" not in html_out.lower()  # the retired name never appears
-    assert "prepared by" not in html_out  # blank until a company name exists
-    with_name = render_report(sample_audit(), prepared_by="some future name")
-    assert "prepared by some future name" in with_name
+    assert "prepared by plan B" in html_out  # the working product name, by default
+    # the final name lands as a parameter change, nothing else
+    renamed = render_report(sample_audit(), prepared_by="the final name")
+    assert "prepared by the final name" in renamed
+    assert "plan B" not in renamed

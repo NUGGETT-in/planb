@@ -1,9 +1,10 @@
 """
 the product surface: run a check, see the verdict, browse history.
 
-unbranded on purpose (the company's name is pending); the header says what the tool
-does instead. every capture and verdict is persisted, so the site accumulates history
-and future features (timelines, flows, the saves counter) have a home to grow into.
+the product name is plan B (pavan, 14 aug 2026), a deliberate working name until a
+final one is chosen; renaming is a template-level change. every capture and verdict
+is persisted, so the site accumulates history and future features (timelines, flows,
+the saves counter) have a home to grow into.
 
 two entry points do the same work:
   POST /check      browser form -> redirect to the verdict page
@@ -28,7 +29,7 @@ from app.store import get_run, init_store, list_runs, save_capture, save_check_r
 RAW_DIR = Path(__file__).resolve().parent.parent / "raw_uploads"
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "templates"))
 
-app = FastAPI(title="campaign check")
+app = FastAPI(title="plan B")
 
 
 @app.on_event("startup")

@@ -9,8 +9,8 @@ rules it follows, from the business docs:
 - every rupee figure shows its arithmetic next to it. no unexplained numbers.
 - what we could not check is a visible section with the access tier that would unlock
   it. it never silently disappears (and it is the honest upsell).
-- the company has no name yet: the prepared_by line is a parameter, left blank until
-  a name exists. no placeholder brands.
+- the product name is plan B (a working name, pavan, 14 aug 2026). the prepared_by
+  line is a parameter defaulting to it; the final name is a one-line change here.
 
 the render is one self-contained html file, print-to-pdf friendly, no external
 assets, so it can be emailed as-is and forwarded to the recipient's boss.
@@ -50,7 +50,7 @@ def compute_totals(audit: dict) -> dict:
     }
 
 
-def render_report(audit: dict, prepared_by: str = "") -> str:
+def render_report(audit: dict, prepared_by: str = "plan B") -> str:
     """audit data -> a self-contained html document."""
     e = html.escape
     totals = compute_totals(audit)

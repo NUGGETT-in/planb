@@ -1,8 +1,8 @@
-# audit machine
+# plan B · audit machine
 
 Phase 1 of the build plan (`../10-build-plan.md`): the thing that lets us charge for a paid audit. A marketer hands us a HAR file saved from their campaign screen, we parse the campaign out of it, run the check suite, and return a verdict with findings and rupee costs.
 
-The company has no name yet; this folder is named after the phase, not a brand.
+The product name is plan B, a working name until a final one is chosen. The folder keeps its phase-based name.
 
 ## What is real right now
 
