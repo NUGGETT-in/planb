@@ -171,27 +171,58 @@ def test_dead_links_become_findings(monkeypatch):
 # --- the surface -------------------------------------------------------------
 
 
-def test_surface_end_to_end(tmp_path, monkeypatch):
+def _client(tmp_path, monkeypatch):
+    """a test client with the raw archive and the store isolated to tmp_path."""
     from fastapi.testclient import TestClient
-    from app import server
-    monkeypatch.setattr(server, "RAW_DIR", tmp_path)  # keep test uploads out of the repo
+    from app import server, store
+    monkeypatch.setattr(server, "RAW_DIR", tmp_path / "raw")
+    monkeypatch.setattr(store, "DB_PATH", tmp_path / "app.db")
+    store.init_store()
+    return TestClient(server.app)
 
-    client = TestClient(server.app)
+
+def test_website_end_to_end(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+
     page = client.get("/")
-    assert page.status_code == 200 and "campaign check" in page.text
+    assert page.status_code == 200 and "run a check" in page.text
 
-    result = client.post("/check", files={"file": ("demo.har", FIXTURE, "application/json")},
+    # the form flow: upload -> redirect -> a human-readable verdict page.
+    posted = client.post("/check", files={"file": ("demo.har", FIXTURE, "application/json")},
+                         data={"vendor": "demo"}, follow_redirects=False)
+    assert posted.status_code == 303
+    run_url = posted.headers["location"]
+    result_page = client.get(run_url)
+    assert result_page.status_code == 200
+    assert "blocked findings" in result_page.text     # the verdict chip
+    assert "unresolved tokens subject" in result_page.text
+    assert "could not verify" in result_page.text     # the honesty section renders
+
+    # raw before parse: the upload was archived even though checks found problems.
+    assert len(list((tmp_path / "raw").iterdir())) == 1
+
+    # the run shows up in history and on the home page's recent list.
+    history = client.get("/history")
+    assert "diwali cashback blast" in history.text
+    home = client.get("/")
+    assert "diwali cashback blast" in home.text
+
+
+def test_api_check_returns_json(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    result = client.post("/api/check", files={"file": ("demo.har", FIXTURE, "application/json")},
                          data={"vendor": "demo"}).json()
     assert result["capture"]["matched"] is True
     assert result["verdict"] == "blocked_findings"
-    # raw before parse: the upload was archived even though checks found problems.
-    assert len(list(tmp_path.iterdir())) == 1
+    assert result["run_id"]
+    # the api run is persisted too
+    assert client.get(f"/runs/{result['run_id']}").status_code == 200
 
 
-def test_surface_refuses_garbage():
-    from fastapi.testclient import TestClient
-    from app import server
-    client = TestClient(server.app)
+def test_surface_refuses_garbage(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
     bad = client.post("/check", files={"file": ("x.har", b"not a har", "application/json")},
                       data={"vendor": "demo"})
     assert bad.status_code == 422
+    missing = client.get("/runs/nope")
+    assert missing.status_code == 404

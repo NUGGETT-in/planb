@@ -1,0 +1,113 @@
+"""
+storage: every capture and every check run, kept.
+
+sqlite for now, deliberately thin (stdlib, no orm). the production plan is postgres
+for the control plane; this module is the seam where that swap happens. the shapes
+mirror the build plan's data model: campaign_capture and check_run.
+"""
+
+import json
+import sqlite3
+import time
+import uuid
+from pathlib import Path
+
+DB_PATH = Path(__file__).resolve().parent.parent / "data" / "app.db"
+
+
+def _connect() -> sqlite3.Connection:
+    DB_PATH.parent.mkdir(exist_ok=True)
+    connection = sqlite3.connect(DB_PATH)
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def init_store() -> None:
+    with _connect() as db:
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS capture (
+                id TEXT PRIMARY KEY,
+                filename TEXT NOT NULL,
+                vendor TEXT NOT NULL,
+                raw_ref TEXT NOT NULL,
+                matched INTEGER NOT NULL,
+                fields_json TEXT NOT NULL,
+                created_at REAL NOT NULL
+            )""")
+        db.execute("""
+            CREATE TABLE IF NOT EXISTS check_run (
+                id TEXT PRIMARY KEY,
+                capture_id TEXT NOT NULL REFERENCES capture(id),
+                verdict TEXT NOT NULL,
+                rulepack_version INTEGER NOT NULL,
+                duration_ms INTEGER NOT NULL,
+                checks_run INTEGER NOT NULL,
+                findings_json TEXT NOT NULL,
+                not_verified_json TEXT NOT NULL,
+                created_at REAL NOT NULL
+            )""")
+
+
+def save_capture(filename: str, vendor: str, raw_ref: str, extracted: dict) -> str:
+    capture_id = uuid.uuid4().hex[:12]
+    with _connect() as db:
+        db.execute(
+            "INSERT INTO capture VALUES (?,?,?,?,?,?,?)",
+            (capture_id, filename, vendor, raw_ref, int(extracted.get("matched", False)),
+             json.dumps(extracted.get("fields", {})), time.time()),
+        )
+    return capture_id
+
+
+def save_check_run(capture_id: str, verdict: dict) -> str:
+    run_id = uuid.uuid4().hex[:12]
+    with _connect() as db:
+        db.execute(
+            "INSERT INTO check_run VALUES (?,?,?,?,?,?,?,?,?)",
+            (run_id, capture_id, verdict["verdict"], verdict["rulepack_version"],
+             verdict["duration_ms"], verdict["checks_run"],
+             json.dumps(verdict["findings"]), json.dumps(verdict["not_verified"]), time.time()),
+        )
+    return run_id
+
+
+def get_run(run_id: str) -> dict | None:
+    with _connect() as db:
+        row = db.execute(
+            """SELECT r.*, c.filename, c.vendor, c.matched, c.fields_json
+               FROM check_run r JOIN capture c ON c.id = r.capture_id
+               WHERE r.id = ?""", (run_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "id": row["id"], "capture_id": row["capture_id"],
+            "verdict": row["verdict"], "rulepack_version": row["rulepack_version"],
+            "duration_ms": row["duration_ms"], "checks_run": row["checks_run"],
+            "findings": json.loads(row["findings_json"]),
+            "not_verified": json.loads(row["not_verified_json"]),
+            "created_at": row["created_at"],
+            "filename": row["filename"], "vendor": row["vendor"],
+            "matched": bool(row["matched"]), "fields": json.loads(row["fields_json"]),
+        }
+
+
+def list_runs(limit: int = 100) -> list[dict]:
+    with _connect() as db:
+        rows = db.execute(
+            """SELECT r.id, r.verdict, r.checks_run, r.created_at,
+                      c.filename, c.vendor, c.fields_json
+               FROM check_run r JOIN capture c ON c.id = r.capture_id
+               ORDER BY r.created_at DESC LIMIT ?""", (limit,),
+        ).fetchall()
+        out = []
+        for row in rows:
+            fields = json.loads(row["fields_json"])
+            out.append({
+                "id": row["id"], "verdict": row["verdict"], "checks_run": row["checks_run"],
+                "created_at": row["created_at"], "filename": row["filename"],
+                "vendor": row["vendor"],
+                "campaign_name": fields.get("campaign_name", ""),
+                "channel": fields.get("channel", ""),
+            })
+        return out

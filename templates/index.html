@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>run a check</h1>
+<p class="sub">upload a HAR saved from a campaign screen. it is parsed here, checked here, and stored here; nothing is sent anywhere else.</p>
+
+<div class="card">
+  <form action="/check" method="post" enctype="multipart/form-data">
+    <label>platform</label>
+    <select name="vendor">
+      <option value="moengage">moengage</option>
+      <option value="demo">demo (synthetic)</option>
+    </select>
+    <label>har file</label>
+    <input type="file" name="file" accept=".har,application/json" required>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:16px;font-weight:400">
+      <input type="checkbox" name="network" value="1"> also test links against the live network
+    </label>
+    <button type="submit">run the checks</button>
+  </form>
+</div>
+
+<div class="card">
+  <b style="font-size:14px">how to capture the file</b>
+  <p class="muted" style="margin-top:8px">open the campaign in your dashboard · press F12 · network tab · tick "preserve log" · reload and click through the campaign's steps · right-click the list · "save all as HAR with content".</p>
+</div>
+
+{% if recent %}
+<div class="card">
+  <b style="font-size:14px">recent checks</b>
+  <table style="margin-top:10px">
+    <tr><th>campaign</th><th>channel</th><th>verdict</th><th></th></tr>
+    {% for r in recent %}
+    <tr>
+      <td>{{ r.campaign_name or r.filename }}</td>
+      <td>{{ r.channel or "—" }}</td>
+      <td><span class="chip {{ r.verdict }}">{{ r.verdict.replace("_", " ") }}</span></td>
+      <td><a href="/runs/{{ r.id }}">open</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,53 +1,61 @@
 """
-the phase-1 surface: upload a HAR, pick the vendor, get a verdict.
+the product surface: run a check, see the verdict, browse history.
 
-deliberately small. no accounts yet (the audit is delivered by us, to us, in phase 1),
-no branding (the company has no name), nothing written anywhere except the raw upload
-kept on disk (raw-before-parse rule).
+unbranded on purpose (the company's name is pending); the header says what the tool
+does instead. every capture and verdict is persisted, so the site accumulates history
+and future features (timelines, flows, the saves counter) have a home to grow into.
+
+two entry points do the same work:
+  POST /check      browser form -> redirect to the verdict page
+  POST /api/check  json in/out, for scripts and integrations
 """
 
 import json
 import time
 import uuid
+from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import RedirectResponse
+from fastapi.templating import Jinja2Templates
 
 from app.check_engine import run_checks
 from app.extraction import extract_campaign
 from app.har_parser import parse_har
+from app.store import get_run, init_store, list_runs, save_capture, save_check_run
 
 RAW_DIR = Path(__file__).resolve().parent.parent / "raw_uploads"
+templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "templates"))
 
-app = FastAPI(title="audit machine (phase 1)")
-
-_PAGE = """<!doctype html>
-<html><head><meta charset="utf-8"><title>campaign check</title>
-<style>
-  body { font: 15px/1.5 system-ui, sans-serif; max-width: 640px; margin: 48px auto; padding: 0 16px; color: #1a1a1a; }
-  h1 { font-size: 20px; } .hint { color: #666; font-size: 13px; }
-  form { margin-top: 20px; padding: 20px; border: 1px solid #ddd; border-radius: 10px; }
-  select, input[type=file] { display: block; margin: 8px 0 16px; }
-  button { padding: 9px 18px; border: 0; border-radius: 8px; background: #1a1a1a; color: #fff; cursor: pointer; }
-  pre { background: #f6f6f6; border: 1px solid #e5e5e5; border-radius: 8px; padding: 14px; overflow-x: auto; font-size: 12.5px; }
-</style></head><body>
-<h1>campaign check</h1>
-<p class="hint">upload a HAR saved from a campaign screen (devtools, network tab, save all as HAR with content). the file is parsed here and checked; nothing is sent anywhere else.</p>
-<form action="/check" method="post" enctype="multipart/form-data">
-  <label>vendor</label>
-  <select name="vendor"><option value="moengage">moengage</option><option value="demo">demo</option></select>
-  <label>har file</label>
-  <input type="file" name="file" accept=".har,application/json" required>
-  <label><input type="checkbox" name="network" value="1"> also test links on the live network</label>
-  <button type="submit">run the checks</button>
-</form>
-</body></html>"""
+app = FastAPI(title="campaign check")
 
 
-@app.get("/", response_class=HTMLResponse)
-def index() -> str:
-    return _PAGE
+@app.on_event("startup")
+def _startup() -> None:
+    init_store()
+
+
+def _when(ts: float) -> str:
+    return datetime.fromtimestamp(ts).strftime("%d %b %H:%M")
+
+
+def _process(data: bytes, filename: str, vendor: str, network: bool) -> str:
+    """the whole pipeline: archive raw, parse, extract, check, persist. returns run id.
+    raises ValueError with a plain message for bad input."""
+    if len(data) > 100 * 1024 * 1024:
+        raise ValueError("that HAR is over 100 mb. capture a shorter session.")
+
+    RAW_DIR.mkdir(exist_ok=True)
+    raw_name = f"{int(time.time())}_{uuid.uuid4().hex[:8]}.har"
+    (RAW_DIR / raw_name).write_bytes(data)  # raw before parse, always
+
+    capture = parse_har(data)
+    extracted = extract_campaign(capture, vendor=vendor)
+    verdict = run_checks(extracted, network=network)
+
+    capture_id = save_capture(filename, vendor, raw_name, extracted)
+    return save_check_run(capture_id, verdict)
 
 
 @app.get("/healthz")
@@ -55,37 +63,70 @@ def healthz() -> dict:
     return {"status": "ok", "phase": 1}
 
 
+@app.get("/")
+def index(request: Request):
+    return templates.TemplateResponse(request, "index.html", {
+        "active": "check", "recent": list_runs(limit=5),
+    })
+
+
 @app.post("/check")
-async def check_har(
+async def check_form(
+    request: Request,
+    file: UploadFile = File(...),
+    vendor: str = Form("moengage"),
+    network: str = Form(""),
+):
+    data = await file.read()
+    try:
+        run_id = _process(data, file.filename or "upload.har", vendor, bool(network))
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+    return RedirectResponse(url=f"/runs/{run_id}", status_code=303)
+
+
+@app.get("/runs/{run_id}")
+def run_page(request: Request, run_id: str):
+    run = get_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail="no such check run.")
+    # findings' evidence rendered as compact json for the page
+    for finding in run["findings"]:
+        if isinstance(finding.get("evidence"), (dict, list)):
+            finding["evidence"] = json.dumps(finding["evidence"], ensure_ascii=False)
+    return templates.TemplateResponse(request, "result.html", {
+        "active": "check", "run": run, "when": _when(run["created_at"]),
+        "extracted_keys": sorted(run["fields"].keys()),
+    })
+
+
+@app.get("/history")
+def history(request: Request):
+    runs = list_runs()
+    for r in runs:
+        r["when"] = _when(r["created_at"])
+    return templates.TemplateResponse(request, "history.html", {
+        "active": "history", "runs": runs,
+    })
+
+
+@app.post("/api/check")
+async def check_api(
     file: UploadFile = File(...),
     vendor: str = Form("moengage"),
     network: str = Form(""),
 ) -> dict:
     data = await file.read()
-    if len(data) > 100 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="that HAR is over 100 mb. capture a shorter session.")
-
-    # raw before parse, always.
-    RAW_DIR.mkdir(exist_ok=True)
-    raw_name = f"{int(time.time())}_{uuid.uuid4().hex[:8]}.har"
-    (RAW_DIR / raw_name).write_bytes(data)
-
     try:
-        capture = parse_har(data)
-        extracted = extract_campaign(capture, vendor=vendor)
+        run_id = _process(data, file.filename or "upload.har", vendor, bool(network))
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
-
-    verdict = run_checks(extracted, network=bool(network))
+    run = get_run(run_id)
     return {
-        "capture": {
-            "raw_ref": raw_name,
-            "responses_seen": len(capture.responses),
-            "json_responses": len(capture.json_responses()),
-            "vendor": vendor,
-            "matched": extracted["matched"],
-            "fields_extracted": sorted(extracted["fields"].keys()),
-            "note": extracted.get("unmatched_note"),
-        },
-        **verdict,
+        "run_id": run_id,
+        "capture": {"vendor": run["vendor"], "matched": run["matched"],
+                    "fields_extracted": sorted(run["fields"].keys())},
+        "verdict": run["verdict"], "rulepack_version": run["rulepack_version"],
+        "duration_ms": run["duration_ms"], "checks_run": run["checks_run"],
+        "findings": run["findings"], "not_verified": run["not_verified"],
     }

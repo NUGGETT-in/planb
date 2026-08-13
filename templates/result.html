@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}verdict · {{ run.fields.campaign_name or run.filename }}{% endblock %}
+{% block content %}
+<h1>{{ run.fields.campaign_name or run.filename }}</h1>
+<p class="sub">
+  {{ run.vendor }} · {{ run.fields.channel or "channel unknown" }} · checked {{ when }} ·
+  rulepack v{{ run.rulepack_version }} · {{ run.checks_run }} checks in {{ run.duration_ms }} ms
+</p>
+
+<div class="card" style="display:flex;align-items:center;gap:14px">
+  <span class="chip {{ run.verdict }}" style="font-size:14px;padding:6px 16px">{{ run.verdict.replace("_", " ") }}</span>
+  <span class="muted">
+    {% if run.verdict == "blocked_findings" %}fix the findings below before this goes anywhere.
+    {% elif run.verdict == "advisory_only" %}nothing blocking; the advisory notes are worth a look.
+    {% elif run.verdict == "clean" %}every check that could run came back clean.
+    {% else %}not enough could be verified to say anything useful; see below for why.{% endif %}
+  </span>
+</div>
+
+{% if run.findings %}
+<h1 style="font-size:17px;margin:26px 0 10px">findings</h1>
+{% for f in run.findings %}
+<div class="card">
+  <div style="display:flex;gap:10px;align-items:baseline">
+    <span class="chip {{ f.severity }}">{{ f.severity }}</span>
+    <b>{{ f.rule_id.replace("_", " ") }}</b>
+  </div>
+  <p style="margin-top:10px">{{ f.message }}</p>
+  {% if f.evidence %}<p class="muted" style="margin-top:6px;font-family:ui-monospace,monospace;font-size:12.5px">{{ f.evidence }}</p>{% endif %}
+</div>
+{% endfor %}
+{% endif %}
+
+{% if run.not_verified %}
+<h1 style="font-size:17px;margin:26px 0 10px">could not verify</h1>
+<div class="card">
+  <p class="muted" style="margin-bottom:10px">these checks did not run. they never silently pass.</p>
+  <table>
+    <tr><th>check</th><th>reason</th></tr>
+    {% for n in run.not_verified %}
+    <tr><td>{{ n.rule_id.replace("_", " ") }}</td><td class="muted">{{ n.reason }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+{% if extracted_keys %}
+<div class="card">
+  <b style="font-size:14px">what was read from the capture</b>
+  <p class="muted" style="margin-top:8px">{{ extracted_keys | join(" · ") }}</p>
+</div>
+{% endif %}
+
+<a class="btn" href="/">run another check</a>
+{% endblock %}

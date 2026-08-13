@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}history · campaign check{% endblock %}
+{% block content %}
+<h1>history</h1>
+<p class="sub">every check ever run, newest first. verdicts are reproducible: the same capture re-checked gives the same answer.</p>
+
+<div class="card">
+  {% if runs %}
+  <table>
+    <tr><th>when</th><th>campaign</th><th>vendor</th><th>channel</th><th>verdict</th><th>checks</th><th></th></tr>
+    {% for r in runs %}
+    <tr>
+      <td class="muted">{{ r.when }}</td>
+      <td>{{ r.campaign_name or r.filename }}</td>
+      <td>{{ r.vendor }}</td>
+      <td>{{ r.channel or "—" }}</td>
+      <td><span class="chip {{ r.verdict }}">{{ r.verdict.replace("_", " ") }}</span></td>
+      <td>{{ r.checks_run }}</td>
+      <td><a href="/runs/{{ r.id }}">open</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">nothing checked yet. <a href="/">run the first one</a>.</p>
+  {% endif %}
+</div>
+{% endblock %}
