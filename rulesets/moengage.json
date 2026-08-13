@@ -1,7 +1,46 @@
 {
   "vendor": "moengage",
-  "version": 0,
+  "version": 1,
   "host_contains": "moengage.com",
-  "matchers": [],
-  "note": "matchers are written from the first real HAR captured on a moengage campaign screen (phase 0 experiment 1). shipping guesses here would mean checking fields that do not exist. version stays 0 until verified against a real capture."
+  "matchers": [
+    {
+      "url_pattern": "*/draft/campaigns/get/*",
+      "root": "data.campaign_draft.draft",
+      "fields": {
+        "campaign_name": "campaignName",
+        "campaign_type": "campaignType",
+        "platforms": "selectedPlatformName",
+        "subject": "IOS.title",
+        "subtitle": "IOS.subtitle",
+        "body": "IOS.body",
+        "android_title": "ANDROID.title",
+        "android_body": "ANDROID.body",
+        "team_id": "team_id",
+        "segment_filters": "new_segmentation_data.included_filters",
+        "custom_segment": "selectedCustomSegment",
+        "target_audience": "selectedTargetaudience",
+        "bypass_dnd": "bypass_dnd",
+        "bypass_fc": "bypass_fc",
+        "ignore_fc": "ignoreFC",
+        "ttl": "ttl",
+        "goal": "goal",
+        "delivery": "delivery"
+      }
+    }
+  ],
+  "derive": [
+    {
+      "out": "channel",
+      "from": "campaign_type",
+      "contains_map": {
+        "push": "push",
+        "email": "email",
+        "sms": "sms",
+        "whatsapp": "whatsapp",
+        "in-app": "inapp",
+        "card": "card"
+      }
+    }
+  ],
+  "note": "version 1: verified against a real HAR captured on a moengage push campaign draft screen (august 2026). the draft object at data.campaign_draft.draft carries the full campaign: name, type, platform content blocks (IOS observed; ANDROID/EMAIL blocks expected on their campaign types and mapped provisionally), audience definition under new_segmentation_data.included_filters, team, frequency-cap and dnd bypass flags, ttl and goal. matchers for email and other channels get verified the same way: one HAR per screen type."
 }

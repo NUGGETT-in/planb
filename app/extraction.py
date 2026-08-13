@@ -67,6 +67,15 @@ def extract_campaign(capture: HarCapture, vendor: str) -> dict:
             result["matched"] = True
             result["sources"].append(response.url)
 
+    # derived fields, driven by ruleset data (e.g. channel from the campaign type
+    # label). interpreted, never evaluated.
+    for derivation in ruleset.get("derive", []):
+        source_value = str(result["fields"].get(derivation.get("from", ""), "")).lower()
+        for needle, out_value in (derivation.get("contains_map") or {}).items():
+            if needle.lower() in source_value:
+                result["fields"][derivation["out"]] = out_value
+                break
+
     if not result["matched"]:
         result["unmatched_note"] = (
             f"no responses in this HAR matched the {vendor} ruleset. either the HAR was "

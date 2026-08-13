@@ -35,13 +35,13 @@ rules:
     finding: "{n} personalisation tokens are unresolved. someone would receive the raw token instead of their name."
 
   - id: unresolved_tokens_subject
-    version: 1
+    version: 2
     severity: high
     determinism: strict
-    applies_to: { channels: [email] }
+    applies_to: { channels: [email, push] }
     requires: [subject]
     logic: { type: regex_absent, path: subject, pattern: "\\{\\{[^}]*\\}\\}|\\{#[^#]*#\\}" }
-    finding: "{n} personalisation tokens are unresolved in the subject line."
+    finding: "{n} personalisation tokens are unresolved in the subject or title. someone would see the raw token."
 
   - id: sms_length
     version: 1

@@ -52,10 +52,29 @@ def test_demo_ruleset_extracts_the_campaign():
     assert fields["links"] == ["https://example.com/offer"]
 
 
-def test_moengage_ruleset_is_honestly_empty():
-    extracted = extract_campaign(parse_har(FIXTURE), vendor="moengage")
-    assert extracted["matched"] is False
-    assert "not written yet" in extracted["unmatched_note"]
+MOENGAGE_FIXTURE = (Path(__file__).parent / "fixtures" / "moengage_draft.har").read_bytes()
+
+
+def test_moengage_ruleset_extracts_a_push_draft():
+    # the fixture is synthetic data in the response shape verified against a real
+    # capture from the moengage dashboard (august 2026).
+    extracted = extract_campaign(parse_har(MOENGAGE_FIXTURE), vendor="moengage")
+    assert extracted["matched"] is True
+    fields = extracted["fields"]
+    assert fields["campaign_name"] == "synthetic push draft"
+    assert fields["channel"] == "push"  # derived from "General Push Campaign"
+    assert fields["subject"] == "hello {{first_name}}"
+    assert fields["segment_filters"]["filter_operator"] == "and"
+    assert fields["bypass_dnd"] is True
+
+
+def test_moengage_draft_gets_a_real_verdict():
+    extracted = extract_campaign(parse_har(MOENGAGE_FIXTURE), vendor="moengage")
+    verdict = run_checks(extracted)
+    ids = [f["rule_id"] for f in verdict["findings"]]
+    assert "unresolved_tokens_subject" in ids  # the {{first_name}} in the push title
+    assert "push_title_length" not in ids  # title fits
+    assert verdict["verdict"] == "blocked_findings"
 
 
 def test_dotted_get_walks_dicts_and_lists():
