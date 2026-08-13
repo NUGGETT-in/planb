@@ -1,0 +1,7 @@
+{
+  "vendor": "moengage",
+  "version": 0,
+  "host_contains": "moengage.com",
+  "matchers": [],
+  "note": "matchers are written from the first real HAR captured on a moengage campaign screen (phase 0 experiment 1). shipping guesses here would mean checking fields that do not exist. version stays 0 until verified against a real capture."
+}

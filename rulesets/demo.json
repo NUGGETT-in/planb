@@ -1,0 +1,22 @@
+{
+  "vendor": "demo",
+  "version": 1,
+  "host_contains": "demo-platform.example",
+  "matchers": [
+    {
+      "url_pattern": "*/api/campaigns/*",
+      "root": "data.campaign",
+      "fields": {
+        "campaign_name": "name",
+        "channel": "channel",
+        "subject": "content.subject",
+        "body": "content.body",
+        "links": "content.links",
+        "segment_description": "audience.description",
+        "audience_count": "audience.count",
+        "scheduled_at": "schedule.send_at"
+      }
+    }
+  ],
+  "note": "a synthetic vendor used by the tests and the demo flow. it exercises the extraction engine end to end without pretending to know any real platform's shapes."
+}

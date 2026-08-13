@@ -1,0 +1,79 @@
+# rulepack v1: the platform-agnostic first checks. rules are content, not code.
+# every rule: id, version, severity, determinism, optional applies_to.channels,
+# optional requires (dotted field paths that must exist), logic (a fixed type the
+# engine implements), finding (the one-sentence message, lowercase).
+version: 1
+rules:
+  - id: campaign_named
+    version: 1
+    severity: low
+    determinism: strict
+    logic: { type: field_present, path: campaign_name }
+    finding: "the campaign has no name. unnamed campaigns are impossible to find later."
+
+  - id: subject_present
+    version: 1
+    severity: high
+    determinism: strict
+    applies_to: { channels: [email] }
+    logic: { type: field_present, path: subject }
+    finding: "the email has no subject line."
+
+  - id: body_present
+    version: 1
+    severity: high
+    determinism: strict
+    logic: { type: field_present, path: body }
+    finding: "the message body is empty."
+
+  - id: unresolved_tokens
+    version: 1
+    severity: high
+    determinism: strict
+    requires: [body]
+    logic: { type: regex_absent, path: body, pattern: "\\{\\{[^}]*\\}\\}|\\{#[^#]*#\\}" }
+    finding: "{n} personalisation tokens are unresolved. someone would receive the raw token instead of their name."
+
+  - id: unresolved_tokens_subject
+    version: 1
+    severity: high
+    determinism: strict
+    applies_to: { channels: [email] }
+    requires: [subject]
+    logic: { type: regex_absent, path: subject, pattern: "\\{\\{[^}]*\\}\\}|\\{#[^#]*#\\}" }
+    finding: "{n} personalisation tokens are unresolved in the subject line."
+
+  - id: sms_length
+    version: 1
+    severity: medium
+    determinism: strict
+    applies_to: { channels: [sms] }
+    requires: [body]
+    logic: { type: length_max, path: body, max: 160 }
+    finding: "the sms body is {len} characters; over 160 it bills as multiple segments, multiplying the cost."
+
+  - id: push_title_length
+    version: 1
+    severity: medium
+    determinism: strict
+    applies_to: { channels: [push] }
+    requires: [subject]
+    logic: { type: length_max, path: subject, max: 65 }
+    finding: "the push title is {len} characters; android truncates around {max}."
+
+  - id: whatsapp_length
+    version: 1
+    severity: medium
+    determinism: strict
+    applies_to: { channels: [whatsapp] }
+    requires: [body]
+    logic: { type: length_max, path: body, max: 1024 }
+    finding: "the whatsapp body is {len} characters, over the template limit of {max}."
+
+  - id: links_resolve
+    version: 1
+    severity: high
+    determinism: strict
+    requires: [links]
+    logic: { type: links_resolve, path: links }
+    finding: "{n} links in this campaign do not resolve. recipients would tap into nothing."

@@ -1,0 +1,153 @@
+"""phase 1 pipeline: har parsing, ruleset extraction, the check engine's contract,
+and the surface. all offline; the synthetic demo vendor exercises the machinery."""
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app import check_engine  # noqa: E402
+from app.check_engine import run_checks  # noqa: E402
+from app.extraction import dotted_get, extract_campaign  # noqa: E402
+from app.har_parser import parse_har  # noqa: E402
+
+FIXTURE = (Path(__file__).parent / "fixtures" / "demo.har").read_bytes()
+
+
+def _extracted():
+    return extract_campaign(parse_har(FIXTURE), vendor="demo")
+
+
+# --- har parsing -------------------------------------------------------------
+
+
+def test_har_parses_and_finds_json_responses():
+    capture = parse_har(FIXTURE)
+    assert len(capture.responses) == 3
+    json_only = capture.json_responses()
+    assert len(json_only) == 1
+    assert json_only[0].url.endswith("/api/campaigns/42")
+
+
+def test_non_har_files_are_refused_plainly():
+    with pytest.raises(ValueError, match="network tab"):
+        parse_har(b"this is not json")
+    with pytest.raises(ValueError, match="no log.entries"):
+        parse_har(b'{"hello": "world"}')
+
+
+# --- extraction --------------------------------------------------------------
+
+
+def test_demo_ruleset_extracts_the_campaign():
+    extracted = _extracted()
+    assert extracted["matched"] is True
+    fields = extracted["fields"]
+    assert fields["campaign_name"] == "diwali cashback blast"
+    assert fields["channel"] == "email"
+    assert fields["audience_count"] == 48210
+    assert fields["links"] == ["https://example.com/offer"]
+
+
+def test_moengage_ruleset_is_honestly_empty():
+    extracted = extract_campaign(parse_har(FIXTURE), vendor="moengage")
+    assert extracted["matched"] is False
+    assert "not written yet" in extracted["unmatched_note"]
+
+
+def test_dotted_get_walks_dicts_and_lists():
+    obj = {"a": {"b": [{"c": 7}]}}
+    assert dotted_get(obj, "a.b.0.c") == 7
+    assert dotted_get(obj, "a.missing.c") is None
+
+
+# --- the check engine's contract --------------------------------------------
+
+
+def test_finds_the_unresolved_token():
+    verdict = run_checks(_extracted())
+    ids = [f["rule_id"] for f in verdict["findings"]]
+    assert "unresolved_tokens_subject" in ids  # the {{first_name}} in the subject
+    assert verdict["verdict"] == "blocked_findings"
+    token_finding = next(f for f in verdict["findings"] if f["rule_id"] == "unresolved_tokens_subject")
+    assert "{{first_name}}" in token_finding["evidence"]["matches"]
+
+
+def test_same_capture_twice_gives_identical_verdicts():
+    a = run_checks(_extracted())
+    b = run_checks(_extracted())
+    a.pop("duration_ms"); b.pop("duration_ms")
+    assert a == b  # determinism is the product's spine
+
+
+def test_offline_network_checks_report_could_not_verify():
+    verdict = run_checks(_extracted(), network=False)
+    reasons = {n["rule_id"]: n["reason"] for n in verdict["not_verified"]}
+    assert "links_resolve" in reasons
+    assert "offline" in reasons["links_resolve"]
+
+
+def test_missing_inputs_never_silently_pass():
+    thin = {"vendor": "demo", "matched": True, "fields": {"channel": "email", "campaign_name": "x"}}
+    verdict = run_checks(thin)
+    not_verified_ids = [n["rule_id"] for n in verdict["not_verified"]]
+    assert "unresolved_tokens" in not_verified_ids  # requires body, body absent
+    finding_ids = [f["rule_id"] for f in verdict["findings"]]
+    assert "subject_present" in finding_ids  # no requires: empty subject is a finding
+
+
+def test_clean_campaign_is_clean():
+    fields = {"campaign_name": "clean one", "channel": "sms", "body": "short and complete."}
+    verdict = run_checks({"vendor": "demo", "matched": True, "fields": fields})
+    assert verdict["verdict"] == "clean"
+    assert verdict["findings"] == []
+
+
+def test_dead_links_become_findings(monkeypatch):
+    class _Resp:
+        def __init__(self, status):
+            self.status_code = status
+
+    class _FakeClient:
+        def __init__(self, **kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def head(self, url): return _Resp(404)
+        def get(self, url): return _Resp(404)
+
+    monkeypatch.setattr(check_engine.httpx, "Client", _FakeClient)
+    verdict = run_checks(_extracted(), network=True)
+    link_finding = next(f for f in verdict["findings"] if f["rule_id"] == "links_resolve")
+    assert link_finding["evidence"]["dead_links"][0]["status"] == 404
+
+
+# --- the surface -------------------------------------------------------------
+
+
+def test_surface_end_to_end(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import server
+    monkeypatch.setattr(server, "RAW_DIR", tmp_path)  # keep test uploads out of the repo
+
+    client = TestClient(server.app)
+    page = client.get("/")
+    assert page.status_code == 200 and "campaign check" in page.text
+
+    result = client.post("/check", files={"file": ("demo.har", FIXTURE, "application/json")},
+                         data={"vendor": "demo"}).json()
+    assert result["capture"]["matched"] is True
+    assert result["verdict"] == "blocked_findings"
+    # raw before parse: the upload was archived even though checks found problems.
+    assert len(list(tmp_path.iterdir())) == 1
+
+
+def test_surface_refuses_garbage():
+    from fastapi.testclient import TestClient
+    from app import server
+    client = TestClient(server.app)
+    bad = client.post("/check", files={"file": ("x.har", b"not a har", "application/json")},
+                      data={"vendor": "demo"})
+    assert bad.status_code == 422
