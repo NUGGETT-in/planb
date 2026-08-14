@@ -7,7 +7,7 @@ The product name is plan B, a working name until a final one is chosen. The fold
 ## What is real right now
 
 - **HAR parsing** — HAR is a standard browser format, so the parser is fully built and tested.
-- **Extraction rulesets** — extraction is data, not code (a JSON ruleset per vendor mapping URL patterns to fields). The engine is built; the MoEngage ruleset is an empty placeholder until the first real HAR from a MoEngage campaign screen is captured. That capture is also Phase 0 experiment 1.
+- **Extraction rulesets** — extraction is data, not code (a JSON ruleset per vendor mapping URL patterns to fields). The MoEngage ruleset is at version 2, verified against two real dashboard captures (a push draft and a WhatsApp draft, august 2026); email and SMS screens still need their own captures.
 - **The check engine** — YAML rulepacks, deterministic, versioned, with the verdict contract from the build plan §12: findings carry severity and evidence, checks that cannot run report `could_not_verify` and never silently pass.
 - **First rules** — the platform-agnostic ones (unresolved personalisation tokens, empty subject, channel length limits, link resolution). Vendor-dependent rules ship as the access arrives.
 
