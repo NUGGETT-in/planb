@@ -152,6 +152,43 @@ def collect_endpoint(
             "enriched": enriched, "enrich_detail": enrich_detail}
 
 
+@app.post("/api/report-import")
+def report_import(
+    filename: str = Form(...),
+    workspace_id: str = Form(""),
+    api_key: str = Form(""),
+    data_center: str = Form("api-01"),
+) -> dict:
+    """ingest a campaign report the team created in the moengage dashboard
+    (reports > campaigns > new report, delivery 'rest api'). this is the only
+    documented route to whatsapp/connected-app names and channels, and it stays
+    human-initiated: we only fetch a file a person chose to generate."""
+    import os
+
+    from app.enrich import enrich_records
+    from app.report_ingest import directory_from_rows, download_campaign_report
+    from app.store import list_history, save_history
+
+    workspace_id = workspace_id.strip() or os.environ.get("MOENGAGE_WORKSPACE_ID", "")
+    api_key = api_key.strip() or os.environ.get("MOENGAGE_API_KEY", "")
+    data_center = data_center.strip() or os.environ.get("MOENGAGE_DC", "api-01")
+    if not workspace_id or not api_key:
+        raise HTTPException(status_code=422, detail="no moengage keys: pass them in the form "
+                            "or set MOENGAGE_WORKSPACE_ID and MOENGAGE_API_KEY in the environment.")
+
+    result = download_campaign_report(workspace_id, api_key, data_center, filename.strip())
+    if not result["ok"]:
+        return {"ok": False, "detail": result["detail"], "rows": 0, "enriched": 0}
+
+    directory = directory_from_rows(result["rows"])
+    records = list_history()
+    enriched = enrich_records(records, directory)
+    if enriched:
+        save_history(records)
+    return {"ok": True, "detail": result["detail"], "rows": len(result["rows"]),
+            "directory_size": len(directory), "enriched": enriched}
+
+
 @app.get("/audit-report")
 def audit_report(customer: str = "your company", period: str = "collected window"):
     """the paid deliverable, rendered live from everything stored: collected
