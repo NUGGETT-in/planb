@@ -1,0 +1,77 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; font-size: 13px; margin: 0; padding: 14px;
+         color: light-dark(#1a1a1a, #e8e8e8); background: light-dark(#fafaf7, #1e1e1e); }
+  h1 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+  .sub { color: light-dark(#666, #9a9a9a); margin: 0 0 14px; }
+  button { font: inherit; padding: 7px 12px; border-radius: 7px; cursor: pointer;
+           border: 1px solid light-dark(#c9c5b8, #4a4a4a);
+           background: light-dark(#fff, #2a2a2a); color: inherit; }
+  button.primary { background: #26215C; border-color: #26215C; color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  .row { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
+  .cap { color: light-dark(#666, #9a9a9a); font-size: 12px; margin: 8px 0; }
+  .verdict { font-weight: 600; padding: 8px 12px; border-radius: 8px; margin: 12px 0 8px;
+             display: none; }
+  .verdict.blocked { background: #FCEBEB; color: #791F1F; display: block; }
+  .verdict.clean { background: #EAF3DE; color: #27500A; display: block; }
+  .verdict.advisory { background: #FAEEDA; color: #633806; display: block; }
+  .verdict.incomplete { background: light-dark(#F1EFE8, #333); color: light-dark(#444441, #ccc); display: block; }
+  @media (prefers-color-scheme: dark) {
+    .verdict.blocked { background: #501313; color: #F7C1C1; }
+    .verdict.clean { background: #173404; color: #C0DD97; }
+    .verdict.advisory { background: #412402; color: #FAC775; }
+  }
+  .finding { border: 1px solid light-dark(#e2ded2, #3a3a3a); border-radius: 8px;
+             padding: 9px 11px; margin: 8px 0; }
+  .finding .sev { font-size: 11px; font-weight: 600; text-transform: uppercase;
+                  letter-spacing: .04em; color: #A32D2D; }
+  .finding.advisory-rule .sev { color: #854F0B; }
+  .finding .msg { margin: 3px 0; }
+  .finding .where { font-size: 12px; color: light-dark(#185FA5, #85B7EB); }
+  .nv { font-size: 12px; color: light-dark(#666, #9a9a9a); margin: 3px 0; }
+  .nv-head, .settings summary { font-size: 12px; font-weight: 600; margin-top: 12px;
+                                color: light-dark(#444, #bbb); }
+  .settings { margin-top: 16px; }
+  .settings input { font: inherit; width: 100%; box-sizing: border-box; padding: 6px 8px;
+                    border-radius: 6px; border: 1px solid light-dark(#c9c5b8, #4a4a4a);
+                    background: light-dark(#fff, #2a2a2a); color: inherit; }
+  .err { color: #A32D2D; font-size: 12px; margin: 8px 0; }
+  .hint { font-size: 12px; color: light-dark(#666, #9a9a9a); margin: 6px 0; }
+</style>
+</head>
+<body>
+  <h1>plan B</h1>
+  <p class="sub">pre-send check, read-only</p>
+
+  <div class="row">
+    <button id="start" class="primary">start capture on this tab</button>
+    <button id="reload" disabled>reload page</button>
+  </div>
+  <p class="hint" id="hint">click start, then reload the campaign page or click through its
+  steps - the draft is captured as the dashboard loads it.</p>
+  <p class="cap" id="capcount">nothing captured yet.</p>
+
+  <div class="row">
+    <button id="run" class="primary" disabled>run the checks</button>
+    <button id="clear" disabled>clear</button>
+  </div>
+  <p class="err" id="error"></p>
+
+  <div class="verdict" id="verdict"></div>
+  <div id="findings"></div>
+  <div id="notverified"></div>
+
+  <details class="settings">
+    <summary>settings</summary>
+    <p class="hint">plan B server url</p>
+    <input id="server" value="http://localhost:8321">
+  </details>
+
+  <script src="panel.js"></script>
+</body>
+</html>

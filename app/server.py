@@ -31,6 +31,13 @@ templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent
 
 app = FastAPI(title="plan B")
 
+# the browser extension posts to /api/check from a chrome-extension:// origin.
+# only that scheme is allowed; regular websites still cannot call the api cross-origin.
+from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
+
+app.add_middleware(CORSMiddleware, allow_origin_regex=r"chrome-extension://.*",
+                   allow_methods=["POST"], allow_headers=["*"])
+
 
 @app.on_event("startup")
 def _startup() -> None:
