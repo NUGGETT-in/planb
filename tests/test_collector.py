@@ -6,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from app import collector  # noqa: E402
+from app import collector, enrich  # noqa: E402
 from app.audit import assemble_audit, load_rates, rate_for, waste_findings  # noqa: E402
 
 # a stats response in the documented shape: data keyed by campaign id, metrics
@@ -167,6 +167,91 @@ def test_audit_assembles_from_stores(tmp_path, monkeypatch):
     from app.report import render_report
     html_out = render_report(audit)
     assert "5,000 failed sends" in html_out
+
+
+# campaigns/search answers with a BARE LIST (verified live), each entry carrying
+# the metadata the stats api lacks: campaign_id, channel, basic_details.name.
+SEARCH_PAGE = [
+    {"campaign_id": "camp-aaa", "channel": "WHATSAPP", "status": "Sent",
+     "campaign_delivery_type": "ONE_TIME", "sent_time": "2026-08-02 10:00:00",
+     "basic_details": {"name": "diwali blast"},
+     "delivery_controls": {"bypass_dnd": False, "ignore_frequency_capping": False}},
+    {"campaign_id": "camp-bbb", "channel": "SMS", "status": "Sent",
+     "basic_details": {"name": "kyc reminder"}},
+]
+
+
+def test_directory_fetch_parses_the_bare_list_shape(tmp_path, monkeypatch):
+    monkeypatch.setattr(collector, "RAW_DIR", tmp_path)
+    client_cls, calls = _fake_client([SEARCH_PAGE])
+    monkeypatch.setattr(enrich.httpx, "Client", client_cls)
+
+    result = enrich.fetch_campaign_directory("WS", "KEY", "api-01", channels=("PUSH",))
+    assert result["ok"] is True
+    assert calls["n"] == 1  # short page ends this channel's pagination
+    assert calls["bodies"][0]["campaign_fields"] == {"channels": ["PUSH"]}
+    assert calls["bodies"][0]["limit"] == 15  # api rejects anything larger
+    assert result["directory"]["camp-aaa"] == {
+        "name": "diwali blast", "channel": "whatsapp", "status": "Sent",
+        "delivery_type": "ONE_TIME", "sent_time": "2026-08-02 10:00:00",
+        "delivery_controls": {"bypass_dnd": False, "ignore_frequency_capping": False}}
+    assert len(list(tmp_path.iterdir())) == 1  # raw archived
+
+
+def test_directory_queries_each_channel_separately(tmp_path, monkeypatch):
+    """probed live: the unfiltered search returns only a push/sms slice, so every
+    searchable channel gets its own filtered query."""
+    monkeypatch.setattr(collector, "RAW_DIR", tmp_path)
+    client_cls, calls = _fake_client([SEARCH_PAGE])
+    monkeypatch.setattr(enrich.httpx, "Client", client_cls)
+
+    result = enrich.fetch_campaign_directory("WS", "KEY", "api-01")
+    assert result["ok"] is True
+    assert calls["n"] == len(enrich.SEARCHABLE_CHANNELS)
+    queried = [b["campaign_fields"]["channels"][0] for b in calls["bodies"]]
+    assert queried == list(enrich.SEARCHABLE_CHANNELS)
+
+
+def test_enrich_fills_blanks_but_never_overwrites(tmp_path, monkeypatch):
+    monkeypatch.setattr(collector, "RAW_DIR", tmp_path)
+    client_cls, _ = _fake_client([SEARCH_PAGE])
+    monkeypatch.setattr(enrich.httpx, "Client", client_cls)
+    directory = enrich.fetch_campaign_directory("WS", "KEY", "api-01",
+                                                channels=("PUSH",))["directory"]
+
+    records = [
+        {"campaign_id": "camp-aaa", "name": "", "channel": ""},          # blank -> filled
+        {"campaign_id": "camp-bbb", "name": "already set", "channel": "email"},  # kept
+        {"campaign_id": "camp-unknown", "name": "", "channel": ""},      # not in directory
+    ]
+    assert enrich.enrich_records(records, directory) == 1
+    assert records[0]["name"] == "diwali blast" and records[0]["channel"] == "whatsapp"
+    assert records[1]["name"] == "already set" and records[1]["channel"] == "email"
+    assert records[2]["name"] == "" and records[2]["channel"] == ""
+
+
+def test_directory_rate_limit_keeps_what_it_has(tmp_path, monkeypatch):
+    monkeypatch.setattr(collector, "RAW_DIR", tmp_path)
+    full_page = [dict(SEARCH_PAGE[0], campaign_id=f"c{i}") for i in range(15)]
+
+    class _Client:
+        def __init__(self, **kw): self.n = 0
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+        def post(self, *a, **kw):
+            self.n += 1
+            if self.n == 1:
+                return _Resp(full_page)
+            r = _Resp([])
+            r.status_code = 429
+            return r
+
+    monkeypatch.setattr(enrich.httpx, "Client", _Client)
+    result = enrich.fetch_campaign_directory("WS", "KEY", "api-01")
+    assert result["ok"] is True  # partial directory still usable
+    assert len(result["directory"]) == 15
+    assert "rate limit" in result["detail"]
 
 
 def test_recollecting_a_window_overwrites(tmp_path, monkeypatch):

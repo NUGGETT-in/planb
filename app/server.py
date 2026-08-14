@@ -126,6 +126,7 @@ def collect_endpoint(
     import os
 
     from app.collector import collect_moengage_stats
+    from app.enrich import enrich_records, fetch_campaign_directory
     from app.store import save_history
 
     workspace_id = workspace_id.strip() or os.environ.get("MOENGAGE_WORKSPACE_ID", "")
@@ -136,10 +137,19 @@ def collect_endpoint(
                             "or set MOENGAGE_WORKSPACE_ID and MOENGAGE_API_KEY in the environment.")
 
     result = collect_moengage_stats(workspace_id, api_key, data_center, start_date, end_date)
+    enriched = 0
+    enrich_detail = ""
+    if result["records"]:
+        # the stats api returns no names or channels; the documented campaigns
+        # api does. best-effort - a failure here never loses collected stats.
+        lookup = fetch_campaign_directory(workspace_id, api_key, data_center)
+        enriched = enrich_records(result["records"], lookup["directory"])
+        enrich_detail = lookup["detail"]
     stored = save_history(result["records"]) if result["records"] else 0
     return {"ok": result["ok"], "detail": result["detail"],
             "campaigns_collected": len(result["records"]), "stored": stored,
-            "pages": result["pages"]}
+            "pages": result["pages"],
+            "enriched": enriched, "enrich_detail": enrich_detail}
 
 
 @app.get("/audit-report")
