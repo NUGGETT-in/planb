@@ -48,6 +48,54 @@ def init_store() -> None:
             )""")
 
 
+def _ensure_history_table(db: sqlite3.Connection) -> None:
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS campaign_history (
+            vendor TEXT NOT NULL,
+            campaign_id TEXT NOT NULL,
+            window_start TEXT NOT NULL,
+            window_end TEXT NOT NULL,
+            name TEXT NOT NULL,
+            channel TEXT NOT NULL,
+            metrics_json TEXT NOT NULL,
+            raw_ref TEXT NOT NULL,
+            collected_at REAL NOT NULL,
+            PRIMARY KEY (vendor, campaign_id, window_start, window_end)
+        )""")
+
+
+def save_history(records: list[dict]) -> int:
+    """upsert collected campaign records; re-collecting a window overwrites it."""
+    with _connect() as db:
+        _ensure_history_table(db)
+        for record in records:
+            metrics = dict(record.get("metrics", {}))
+            if record.get("failure_reasons"):
+                metrics["failure_reasons"] = record["failure_reasons"]
+            db.execute(
+                "INSERT OR REPLACE INTO campaign_history VALUES (?,?,?,?,?,?,?,?,?)",
+                (record["vendor"], record["campaign_id"], record["window_start"],
+                 record["window_end"], record.get("name", ""), record.get("channel", ""),
+                 json.dumps(metrics), record.get("raw_ref", ""), time.time()),
+            )
+    return len(records)
+
+
+def list_history() -> list[dict]:
+    with _connect() as db:
+        _ensure_history_table(db)
+        rows = db.execute(
+            "SELECT * FROM campaign_history ORDER BY window_start DESC, campaign_id"
+        ).fetchall()
+        return [
+            {"vendor": r["vendor"], "campaign_id": r["campaign_id"],
+             "window_start": r["window_start"], "window_end": r["window_end"],
+             "name": r["name"], "channel": r["channel"],
+             "metrics": json.loads(r["metrics_json"]), "raw_ref": r["raw_ref"]}
+            for r in rows
+        ]
+
+
 def save_capture(filename: str, vendor: str, raw_ref: str, extracted: dict) -> str:
     capture_id = uuid.uuid4().hex[:12]
     with _connect() as db:

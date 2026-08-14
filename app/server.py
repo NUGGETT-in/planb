@@ -111,6 +111,49 @@ def history(request: Request):
     })
 
 
+@app.post("/api/collect")
+def collect_endpoint(
+    start_date: str = Form(...),
+    end_date: str = Form(...),
+    workspace_id: str = Form(""),
+    api_key: str = Form(""),
+    data_center: str = Form("api-01"),
+) -> dict:
+    """pull campaign history from moengage's documented stats api (read-only) and
+    store it. credentials come from the form or, if blank, from the environment
+    (MOENGAGE_WORKSPACE_ID / MOENGAGE_API_KEY / MOENGAGE_DC) so keys need not
+    transit the browser."""
+    import os
+
+    from app.collector import collect_moengage_stats
+    from app.store import save_history
+
+    workspace_id = workspace_id.strip() or os.environ.get("MOENGAGE_WORKSPACE_ID", "")
+    api_key = api_key.strip() or os.environ.get("MOENGAGE_API_KEY", "")
+    data_center = data_center.strip() or os.environ.get("MOENGAGE_DC", "api-01")
+    if not workspace_id or not api_key:
+        raise HTTPException(status_code=422, detail="no moengage keys: pass them in the form "
+                            "or set MOENGAGE_WORKSPACE_ID and MOENGAGE_API_KEY in the environment.")
+
+    result = collect_moengage_stats(workspace_id, api_key, data_center, start_date, end_date)
+    stored = save_history(result["records"]) if result["records"] else 0
+    return {"ok": result["ok"], "detail": result["detail"],
+            "campaigns_collected": len(result["records"]), "stored": stored,
+            "pages": result["pages"]}
+
+
+@app.get("/audit-report")
+def audit_report(customer: str = "your company", period: str = "collected window"):
+    """the paid deliverable, rendered live from everything stored: collected
+    history (real waste math) plus blocked pre-send checks."""
+    from fastapi.responses import HTMLResponse
+
+    from app.audit import assemble_audit
+    from app.report import render_report
+
+    return HTMLResponse(render_report(assemble_audit(customer, period)))
+
+
 @app.post("/api/check")
 async def check_api(
     file: UploadFile = File(...),

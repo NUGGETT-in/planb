@@ -1,0 +1,10 @@
+# per-message channel rates in paise, used for waste arithmetic. these are
+# editable estimates, not gospel: whatsapp marketing is meta's published india
+# rate; sms is a typical a2p rate; email and push are near-zero infrastructure
+# costs. every audit states the rate it used next to the figure.
+rates_paise:
+  whatsapp: 86
+  sms: 25
+  email: 4
+  push: 1
+default_paise: 10

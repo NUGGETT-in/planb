@@ -1,0 +1,136 @@
+"""
+audit assembly: turn collected history and stored check runs into the audit data
+contract that report.render_report renders.
+
+the waste arithmetic is deliberately visible: every figure carries the formula that
+produced it (failed sends x the channel rate from rates.yaml), and the rate used is
+stated in the text. annualisation scales the observed window to 365 days and says so.
+"""
+
+from datetime import date
+from pathlib import Path
+
+import yaml
+
+from app.report import rupees
+from app.store import list_history, list_runs
+
+_RATES_PATH = Path(__file__).resolve().parent.parent / "rates.yaml"
+
+
+def load_rates() -> dict:
+    data = yaml.safe_load(_RATES_PATH.read_text(encoding="utf-8"))
+    return {"rates": data.get("rates_paise", {}), "default": int(data.get("default_paise", 10))}
+
+
+def rate_for(channel: str, rates: dict) -> int:
+    return int(rates["rates"].get((channel or "").lower(), rates["default"]))
+
+
+def _window_days(records: list[dict]) -> int:
+    try:
+        starts = min(date.fromisoformat(r["window_start"]) for r in records)
+        ends = max(date.fromisoformat(r["window_end"]) for r in records)
+        return max(1, (ends - starts).days + 1)
+    except (ValueError, KeyError):
+        return 14
+
+
+def waste_findings(records: list[dict]) -> list[dict]:
+    """per-channel delivery-failure waste, computed from real collected numbers."""
+    rates = load_rates()
+    days = _window_days(records) if records else 14
+    by_channel: dict[str, dict] = {}
+    for record in records:
+        channel = record.get("channel") or "unknown"
+        bucket = by_channel.setdefault(channel, {"failed": 0, "sent": 0, "campaigns": 0,
+                                                 "worst": None, "reasons": {}})
+        failed = int(record["metrics"].get("failed", 0) or 0)
+        bucket["failed"] += failed
+        bucket["sent"] += int(record["metrics"].get("sent", 0) or 0)
+        bucket["campaigns"] += 1
+        for reason, count in (record["metrics"].get("failure_reasons") or {}).items():
+            bucket["reasons"][reason] = bucket["reasons"].get(reason, 0) + int(count)
+        if failed and (bucket["worst"] is None or failed > bucket["worst"][1]):
+            bucket["worst"] = (record.get("name") or record["campaign_id"], failed)
+
+    findings = []
+    for channel, bucket in sorted(by_channel.items()):
+        if not bucket["failed"]:
+            continue
+        rate = rate_for(channel, rates)
+        window_waste = bucket["failed"] * rate
+        annual = int(window_waste * 365 / days)
+        worst_name, worst_failed = bucket["worst"]
+        channel_word = channel if channel != "unknown" else "message"
+        top_reason = max(bucket["reasons"].items(), key=lambda kv: kv[1])[0] if bucket["reasons"] else ""
+        findings.append({
+            "severity": "high" if annual >= 5000000 else "medium",
+            "group": "cost",
+            "title": (f"{channel} sends that never arrived" if channel != "unknown"
+                      else "sends that never arrived (channel not yet resolved)"),
+            "what": f"{bucket['failed']:,} {channel_word} sends failed to deliver across "
+                    f"{bucket['campaigns']} campaigns in the {days}-day window, out of "
+                    f"{bucket['sent']:,} sent.",
+            "evidence": f"largest single campaign: '{worst_name}' with {worst_failed:,} failures"
+                        + (f"; the most common failure reason recorded is '{top_reason}'" if top_reason else "")
+                        + ". figures from moengage's own stats api, read-only.",
+            "cost_math": f"{bucket['failed']:,} failed sends x ₹{rate/100:.2f} per {channel_word} "
+                         f"= {rupees(window_waste)} in {days} days, about {rupees(annual)} a year "
+                         f"at this rate"
+                         + (" (conservative default rate; channel-specific rates apply once "
+                            "channels are resolved)" if channel == "unknown" else "") + ".",
+            "annual_waste_paise": annual,
+            "fix": "failures this consistent usually mean stale tokens, dead numbers or "
+                   "suppressed addresses left inside the audience. clean the segments, and "
+                   "check every send against the suppression lists pre-flight.",
+        })
+    return findings
+
+
+def check_run_findings(limit: int = 200) -> list[dict]:
+    """fold stored pre-send check findings into the audit."""
+    findings = []
+    for run in list_runs(limit=limit):
+        if run["verdict"] != "blocked_findings":
+            continue
+        findings.append({
+            "severity": "high", "group": "message",
+            "title": f"pre-send check blocked '{run['campaign_name'] or run['filename']}'",
+            "what": f"the {run['channel'] or 'campaign'} draft failed its pre-send check "
+                    f"({run['checks_run']} checks run).",
+            "evidence": f"check run {run['id']}, reproducible verdict.",
+            "cost_math": "", "annual_waste_paise": 0,
+            "fix": "open the run in plan B and fix the listed findings before sending.",
+        })
+    return findings
+
+
+def assemble_audit(customer: str, period: str) -> dict:
+    """everything stored -> the audit data contract."""
+    history = list_history()
+    channels = sorted({r["channel"] for r in history if r.get("channel")})
+    findings = waste_findings(history) + check_run_findings()
+    return {
+        "customer": customer,
+        "period": period,
+        "prepared_on": date.today().isoformat(),
+        "rulepack_version": 1,
+        "scope": {
+            "campaigns_checked": len({r["campaign_id"] for r in history}) or len(list_runs()),
+            "flows_checked": 0,
+            "channels": channels or ["per uploaded checks"],
+            "vendors": sorted({r["vendor"] for r in history}) or ["moengage"],
+            "access_note": "moengage's documented stats api with read-only keys, plus har files "
+                           "exported and handed over by the team",
+        },
+        "findings": findings,
+        "not_verified": [
+            {"check": "opt-out and suppression overlap", "reason": "vendor suppression lists not granted yet",
+             "unlocked_by": "tier 2: provider export access"},
+            {"check": "flow health over time", "reason": "continuous monitoring is a later phase",
+             "unlocked_by": "the monitoring pilot"},
+            {"check": "per-user link validity", "reason": "needs audience app-version data",
+             "unlocked_by": "tier 3: warehouse or sdk access"},
+        ],
+    }
