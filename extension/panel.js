@@ -87,7 +87,15 @@ function whereFor(finding) {
   return "";
 }
 
-function render(result) {
+function render(result, server) {
+  // every run is already stored server-side; this link is the way back to it
+  const link = el("viewrun");
+  if (result.run_id && server) {
+    link.href = server + "/runs/" + result.run_id;
+    link.hidden = false;
+  } else {
+    link.hidden = true;
+  }
   const verdict = el("verdict");
   const labels = {
     blocked_findings: ["blocked", "do not send - findings below"],
@@ -162,6 +170,7 @@ el("clear").addEventListener("click", async () => {
     await chrome.storage.session.remove(["cap_" + tabId, "meta_" + tabId]);
   }
   el("verdict").className = "verdict";
+  el("viewrun").hidden = true;
   el("findings").innerHTML = "";
   el("notverified").innerHTML = "";
   refresh();
@@ -183,7 +192,7 @@ el("run").addEventListener("click", async () => {
       const detail = await resp.json().catch(() => ({}));
       throw new Error(detail.detail || `server answered http ${resp.status}`);
     }
-    render(await resp.json());
+    render(await resp.json(), server);
   } catch (e) {
     el("error").textContent = "check failed: " + e.message +
       " - is the plan B server running at " + server + "?";

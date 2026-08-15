@@ -5,6 +5,7 @@
 <p class="sub">
   {{ run.vendor }} · {{ run.fields.channel or "channel unknown" }} · checked {{ when }} ·
   rulepack v{{ run.rulepack_version }} · {{ run.checks_run }} checks in {{ run.duration_ms }} ms
+  {% if run.filename.startswith("extension-capture") %} · captured via the extension{% endif %}
 </p>
 
 <div class="card" style="display:flex;align-items:center;gap:14px">

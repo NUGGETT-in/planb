@@ -11,7 +11,7 @@
     {% for r in runs %}
     <tr>
       <td class="muted">{{ r.when }}</td>
-      <td>{{ r.campaign_name or r.filename }}</td>
+      <td>{{ r.campaign_name or r.filename }}{% if r.filename.startswith("extension-capture") %} <span class="muted" style="font-size:12px">· extension</span>{% endif %}</td>
       <td>{{ r.vendor }}</td>
       <td>{{ r.channel or "—" }}</td>
       <td><span class="chip {{ r.verdict }}">{{ r.verdict.replace("_", " ") }}</span></td>
