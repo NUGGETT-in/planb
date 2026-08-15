@@ -62,6 +62,37 @@ def test_extension_capture_flows_through_the_pipeline():
     assert any("body" in str(f.get("evidence", {})) for f in verdict["findings"])
 
 
+# the sms draft shape, verified from a live extension capture (aug 2026):
+# body under "message", not IOS.body; sender under selectedConnector.
+_SMS_DRAFT = {
+    "data": {"campaign_draft": {"draft": {
+        "campaignName": "sms smoke test",
+        "campaignType": "sms",
+        "message": "hello from a complete sms campaign",
+        "messageType": "TRANS",
+        "selectedConnector": {"name": "test sender"},
+        "bypass_dnd": False,
+    }}},
+}
+
+
+def test_sms_draft_extracts_and_checks_on_its_own_fields():
+    har = _panel_har([
+        ("https://dashboard-01.moengage.com/v1/draft/campaigns/get/sms1?api=1", _SMS_DRAFT),
+    ])
+    extracted = extract_campaign(parse_har(har), vendor="moengage")
+    assert extracted["matched"] is True
+    assert extracted["fields"]["channel"] == "sms"
+    assert extracted["fields"]["body"] == "hello from a complete sms campaign"
+    assert extracted["fields"]["sms_sender"] == "test sender"
+
+    verdict = run_checks(extracted, network=False)
+    # a complete sms draft must not trip email or whatsapp rules
+    assert verdict["verdict"] == "clean"
+    assert not any("subject" in f["rule_id"] or "wa_" in f["rule_id"]
+                   for f in verdict["findings"])
+
+
 def test_extension_har_with_no_matching_response_is_incomplete():
     har = _panel_har([
         ("https://dashboard-01.moengage.com/v1/unrelated/endpoint", {"data": {}}),

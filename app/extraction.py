@@ -61,9 +61,14 @@ def extract_campaign(capture: HarCapture, vendor: str) -> dict:
             if root is None:
                 continue
             for out_name, in_path in (matcher.get("fields") or {}).items():
-                value = dotted_get(root, in_path)
-                if value is not None and out_name not in result["fields"]:
-                    result["fields"][out_name] = value
+                # a list means fallback paths: the same logical field lives under
+                # different keys per channel (push body in IOS.body, sms in message)
+                candidates = in_path if isinstance(in_path, list) else [in_path]
+                for candidate in candidates:
+                    value = dotted_get(root, candidate)
+                    if value is not None and out_name not in result["fields"]:
+                        result["fields"][out_name] = value
+                        break
             result["matched"] = True
             result["sources"].append(response.url)
 
