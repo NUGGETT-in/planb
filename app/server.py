@@ -35,8 +35,11 @@ app = FastAPI(title="plan B")
 # only that scheme is allowed; regular websites still cannot call the api cross-origin.
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 
+# allow_private_network answers chrome's private-network-access preflight -
+# without it, an extension page calling localhost fails as plain "Failed to fetch".
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"chrome-extension://.*",
-                   allow_methods=["POST"], allow_headers=["*"])
+                   allow_methods=["POST"], allow_headers=["*"],
+                   allow_private_network=True)
 
 
 @app.on_event("startup")

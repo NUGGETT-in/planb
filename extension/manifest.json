@@ -4,7 +4,11 @@
   "version": "0.1.0",
   "description": "check a campaign draft before it sends. read-only: observes only what your own dashboard session already loaded, and only after you start a capture.",
   "permissions": ["scripting", "storage", "sidePanel"],
-  "host_permissions": ["*://*.moengage.com/*"],
+  "host_permissions": [
+    "*://*.moengage.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
+  ],
   "action": { "default_title": "plan B" },
   "side_panel": { "default_path": "panel.html" },
   "background": { "service_worker": "background.js" }
