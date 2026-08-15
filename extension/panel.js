@@ -1,6 +1,8 @@
-// the panel: start a capture (human click), watch what the tap collects, then
-// package it as a synthetic HAR and send it to the plan B server's existing
-// /api/check - the same pipeline the manual upload uses, byte for byte.
+// the panel: arm capture (human click) as persistent content scripts on
+// moengage tabs so the observer survives reloads - the draft json loads while
+// the page boots, so document_start registration is the only timing that works.
+// captures are packaged as a synthetic HAR and sent to the plan B server's
+// existing /api/check - the same pipeline the manual upload uses, byte for byte.
 
 const el = (id) => document.getElementById(id);
 
@@ -13,11 +15,23 @@ const WHERE = [
   [/link|url/i, "fix in: the links inside your content"],
 ];
 
+const SCRIPTS = [
+  { id: "planb-bridge", js: ["bridge.js"], matches: ["*://*.moengage.com/*"],
+    runAt: "document_start", persistAcrossSessions: false },
+  { id: "planb-tap", js: ["tap.js"], matches: ["*://*.moengage.com/*"],
+    runAt: "document_start", world: "MAIN", persistAcrossSessions: false },
+];
+
 let tabId = null;
 
 async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   return tab || null;
+}
+
+async function armed() {
+  const scripts = await chrome.scripting.getRegisteredContentScripts();
+  return scripts.some((s) => s.id === "planb-tap");
 }
 
 async function captures() {
@@ -28,9 +42,25 @@ async function captures() {
 
 async function refresh() {
   const list = await captures();
-  el("capcount").textContent = list.length
-    ? `${list.length} response(s) captured from this tab.`
-    : "nothing captured yet.";
+  const meta = tabId == null ? {} :
+    (await chrome.storage.session.get("meta_" + tabId))["meta_" + tabId] || {};
+  const on = await armed();
+
+  el("start").textContent = on ? "stop capturing" : "start capture";
+  el("reload").disabled = !on;
+
+  let status;
+  if (!on) {
+    status = "capture is off. click start, then reload the campaign page.";
+  } else if (!meta.ready) {
+    status = "armed. reload the campaign page so the observer loads with it.";
+  } else {
+    status = `observer active · saw ${meta.seen || 0} dashboard call(s) · captured ${list.length}.`;
+    if (meta.seen > 0 && !list.length) {
+      status += " none matched the draft filter yet - open the campaign's edit screen.";
+    }
+  }
+  el("capcount").textContent = status;
   el("run").disabled = !list.length;
   el("clear").disabled = !list.length;
 }
@@ -101,25 +131,36 @@ function render(result) {
 el("start").addEventListener("click", async () => {
   el("error").textContent = "";
   const tab = await activeTab();
-  if (!tab) return;
-  tabId = tab.id;
+  if (tab) tabId = tab.id;
   try {
-    await chrome.scripting.executeScript({ target: { tabId }, files: ["bridge.js"] });
-    await chrome.scripting.executeScript({ target: { tabId }, files: ["tap.js"], world: "MAIN" });
-    el("reload").disabled = false;
-    el("hint").textContent = "capturing. reload the campaign page or click through its steps, then run the checks.";
+    if (await armed()) {
+      await chrome.scripting.unregisterContentScripts({ ids: ["planb-bridge", "planb-tap"] });
+    } else {
+      await chrome.scripting.registerContentScripts(SCRIPTS);
+      // arm the current page too, so clicking through steps captures without a reload
+      if (tabId != null) {
+        await chrome.scripting.executeScript({ target: { tabId }, files: ["bridge.js"] })
+          .catch(() => {});
+        await chrome.scripting.executeScript({ target: { tabId }, files: ["tap.js"], world: "MAIN" })
+          .catch(() => {});
+      }
+    }
   } catch (e) {
-    el("error").textContent = "could not start on this tab - open a moengage dashboard tab first.";
+    el("error").textContent = "could not arm capture: " + e.message;
   }
   refresh();
 });
 
 el("reload").addEventListener("click", async () => {
-  if (tabId != null) chrome.tabs.reload(tabId);
+  const tab = await activeTab();
+  if (tab) { tabId = tab.id; chrome.tabs.reload(tab.id); }
+  refresh();
 });
 
 el("clear").addEventListener("click", async () => {
-  if (tabId != null) await chrome.storage.session.remove("cap_" + tabId);
+  if (tabId != null) {
+    await chrome.storage.session.remove(["cap_" + tabId, "meta_" + tabId]);
+  }
   el("verdict").className = "verdict";
   el("findings").innerHTML = "";
   el("notverified").innerHTML = "";
@@ -154,6 +195,7 @@ el("server").addEventListener("change", () =>
   chrome.storage.local.set({ server: el("server").value.trim() }));
 
 chrome.storage.session.onChanged.addListener(refresh);
+chrome.tabs.onActivated.addListener((info) => { tabId = info.tabId; refresh(); });
 
 (async () => {
   const got = await chrome.storage.local.get("server");
