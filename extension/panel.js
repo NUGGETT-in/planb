@@ -193,6 +193,7 @@ el("run").addEventListener("click", async () => {
   body.append("file", new Blob([JSON.stringify(toHar(list))], { type: "application/json" }),
               "extension-capture.har");
   body.append("vendor", "moengage");
+  if (el("livelinks").checked) body.append("network", "1");
   el("run").disabled = true;
   try {
     const resp = await fetch(server + "/api/check", { method: "POST", body });
@@ -217,13 +218,16 @@ el("viewrun").addEventListener("click", (event) => {
 
 el("server").addEventListener("change", () =>
   chrome.storage.local.set({ server: el("server").value.trim() }));
+el("livelinks").addEventListener("change", () =>
+  chrome.storage.local.set({ livelinks: el("livelinks").checked }));
 
 chrome.storage.session.onChanged.addListener(refresh);
 chrome.tabs.onActivated.addListener((info) => { tabId = info.tabId; refresh(); });
 
 (async () => {
-  const got = await chrome.storage.local.get("server");
+  const got = await chrome.storage.local.get(["server", "livelinks"]);
   if (got.server) el("server").value = got.server;
+  el("livelinks").checked = !!got.livelinks;
   const tab = await activeTab();
   if (tab) tabId = tab.id;
   refresh();

@@ -30,6 +30,19 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
       list.push({ url: msg.url, body: msg.body, at: Date.now() });
       while (list.length > 50) list.shift();
       chrome.storage.session.set({ [key]: list });
+      // badge = captured count, so the state is visible without opening the panel
+      chrome.action.setBadgeBackgroundColor({ color: "#028090" });
+      chrome.action.setBadgeText({ tabId, text: String(list.length) });
     });
+  }
+});
+
+// keep the badge honest when the panel clears a tab's captures
+chrome.storage.session.onChanged.addListener((changes) => {
+  for (const key of Object.keys(changes)) {
+    if (key.startsWith("cap_") && !changes[key].newValue) {
+      const tabId = Number(key.slice(4));
+      if (Number.isFinite(tabId)) chrome.action.setBadgeText({ tabId, text: "" });
+    }
   }
 });

@@ -92,7 +92,10 @@ async def check_form(
     try:
         run_id = _process(data, file.filename or "upload.har", vendor, bool(network))
     except ValueError as error:
-        raise HTTPException(status_code=422, detail=str(error))
+        # a human on the form gets a page, not raw json
+        return templates.TemplateResponse(request, "error.html", {
+            "message": "the file could not be checked.", "detail": str(error),
+        }, status_code=422)
     return RedirectResponse(url=f"/runs/{run_id}", status_code=303)
 
 
@@ -100,7 +103,11 @@ async def check_form(
 def run_page(request: Request, run_id: str):
     run = get_run(run_id)
     if run is None:
-        raise HTTPException(status_code=404, detail="no such check run.")
+        return templates.TemplateResponse(request, "error.html", {
+            "message": "no such check run.",
+            "detail": "the link may be stale, or this run was made against a different "
+                      "local store. every run ever made on this store is in history.",
+        }, status_code=404)
     # findings' evidence rendered as compact json for the page
     for finding in run["findings"]:
         if isinstance(finding.get("evidence"), (dict, list)):
