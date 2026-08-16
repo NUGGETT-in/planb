@@ -1,6 +1,6 @@
 {
   "vendor": "moengage",
-  "version": 3,
+  "version": 4,
   "host_contains": "moengage.com",
   "matchers": [
     {
@@ -10,11 +10,14 @@
         "campaign_name": "campaignName",
         "campaign_type": "campaignType",
         "platforms": "selectedPlatformName",
-        "subject": "IOS.title",
+        "subject": ["IOS.title", "email_subject"],
         "subtitle": "IOS.subtitle",
-        "body": ["IOS.body", "message"],
+        "body": ["IOS.body", "message", "email_content"],
         "sms_sender": "selectedConnector.name",
         "message_type": "messageType",
+        "email_sender": "email_sender_name",
+        "email_from": "email_from_id",
+        "email_preview_text": "email_preview_text",
         "android_title": "ANDROID.title",
         "android_body": "ANDROID.body",
         "team_id": "team_id",
@@ -59,5 +62,5 @@
       }
     }
   ],
-  "note": "version 3: verified against three real captures (august 2026): a push draft HAR, a whatsapp draft HAR, and an sms draft captured live by the extension. sms drafts carry campaignType 'sms' with the body under 'message' (a field mapping list means fallback paths, first hit wins), sender under selectedConnector, and messageType TRANS/PROMO. whatsapp drafts carry content under whatsapp_data; template body and approval status arrive separately from /template_meta/{id} (24-char id; the ????-pattern deliberately excludes /template_meta/filter, status vocabulary: ACTIVE). email screens still need their own capture."
+  "note": "version 4: all four channels verified against real captures (august 2026): push + whatsapp from HARs, sms + email captured live by the extension. field mapping lists mean fallback paths, first hit wins. sms: body under 'message', sender under selectedConnector, messageType TRANS/PROMO. email: campaignType 'Email Campaign', subject under email_subject, body under email_content (plain; the full html lives in var_N.email_content), sender/from under email_sender_name/email_from_id. whatsapp: content under whatsapp_data; template body + approval status arrive separately from /template_meta/{id} (24-char id; the ????-pattern deliberately excludes /template_meta/filter, status vocabulary: ACTIVE)."
 }

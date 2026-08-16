@@ -93,6 +93,35 @@ def test_sms_draft_extracts_and_checks_on_its_own_fields():
                    for f in verdict["findings"])
 
 
+# the email draft shape, verified from a live extension capture (aug 2026):
+# campaignType "Email Campaign", subject/body under email_subject/email_content.
+_EMAIL_DRAFT = {
+    "data": {"campaign_draft": {"draft": {
+        "campaignName": "email smoke test",
+        "campaignType": "Email Campaign",
+        "email_subject": "welcome aboard",
+        "email_content": "hello and welcome",
+        "email_sender_name": "test sender",
+        "email_from_id": "sender@example.com",
+    }}},
+}
+
+
+def test_email_draft_extracts_and_checks_on_its_own_fields():
+    har = _panel_har([
+        ("https://dashboard-01.moengage.com/v1/draft/campaigns/get/em1?api=1", _EMAIL_DRAFT),
+    ])
+    extracted = extract_campaign(parse_har(har), vendor="moengage")
+    assert extracted["matched"] is True
+    assert extracted["fields"]["channel"] == "email"
+    assert extracted["fields"]["subject"] == "welcome aboard"
+    assert extracted["fields"]["body"] == "hello and welcome"
+
+    verdict = run_checks(extracted, network=False)
+    # a complete email draft must be clean - no sms or whatsapp rules tripped
+    assert verdict["verdict"] == "clean"
+
+
 def test_extension_har_with_no_matching_response_is_incomplete():
     har = _panel_har([
         ("https://dashboard-01.moengage.com/v1/unrelated/endpoint", {"data": {}}),
