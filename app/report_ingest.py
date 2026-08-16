@@ -99,6 +99,23 @@ def directory_from_rows(rows: list[dict]) -> dict:
     return directory
 
 
+def ingest_report_bytes(filename: str, payload: bytes) -> dict:
+    """parse a report file the team already has in hand (email-delivered exports
+    can't be fetched through the rest api - moengage serves a report only through
+    the channel it was created with). same contract as download_campaign_report."""
+    raw_ref = _archive_raw_bytes(filename, payload)  # raw before parse, always
+    rows: list[dict] = []
+    try:
+        for member in _decompress(payload):
+            rows.extend(_parse_rows(member.decode("utf-8-sig", errors="replace")))
+    except (zipfile.BadZipFile, gzip.BadGzipFile, OSError) as error:
+        return {"ok": False, "rows": [], "raw_ref": raw_ref,
+                "detail": f"could not unpack the file: {str(error)[:200]}. "
+                          "the raw archive is kept for reprocessing."}
+    return {"ok": True, "rows": rows, "raw_ref": raw_ref,
+            "detail": f"report '{filename}': {len(rows)} campaign rows."}
+
+
 def download_campaign_report(
     workspace_id: str, api_key: str, data_center: str, filename: str,
 ) -> dict:

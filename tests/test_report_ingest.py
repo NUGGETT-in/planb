@@ -98,6 +98,17 @@ def test_report_directory_feeds_the_same_enrichment(tmp_path, monkeypatch):
     assert records[0]["name"] == "mega blast"
 
 
+def test_local_file_ingest_matches_the_download_contract(tmp_path, monkeypatch):
+    """email-delivered exports can't be fetched through the rest api (moengage
+    serves a report only through its chosen channel); a file the team downloaded
+    from the mail parses through the same path."""
+    monkeypatch.setattr(report_ingest, "RAW_DIR", tmp_path)
+    result = report_ingest.ingest_report_bytes("planbaug_20260816.zip", _zip_bytes(_CSV))
+    assert result["ok"] is True and len(result["rows"]) == 2
+    archived = list(tmp_path.iterdir())
+    assert len(archived) == 1 and archived[0].read_bytes() == _zip_bytes(_CSV)
+
+
 def test_wrong_filename_is_a_clear_message(tmp_path, monkeypatch):
     monkeypatch.setattr(report_ingest, "RAW_DIR", tmp_path)
     monkeypatch.setattr(report_ingest.httpx, "Client", _client_returning(_Resp(b"", 401)))

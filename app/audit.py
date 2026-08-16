@@ -47,7 +47,10 @@ def waste_findings(records: list[dict]) -> list[dict]:
                                                  "worst": None, "reasons": {}})
         failed = int(record["metrics"].get("failed", 0) or 0)
         bucket["failed"] += failed
-        bucket["sent"] += int(record["metrics"].get("sent", 0) or 0)
+        # some campaign types report attempted, others sent - use the larger as
+        # the denominator so "out of N" is never a false zero
+        bucket["sent"] += max(int(record["metrics"].get("sent", 0) or 0),
+                              int(record["metrics"].get("attempted", 0) or 0))
         bucket["campaigns"] += 1
         for reason, count in (record["metrics"].get("failure_reasons") or {}).items():
             bucket["reasons"][reason] = bucket["reasons"].get(reason, 0) + int(count)
