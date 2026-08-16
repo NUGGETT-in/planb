@@ -95,10 +95,11 @@ function render(result, server) {
   // every run is already stored server-side; this link is the way back to it
   const link = el("viewrun");
   if (result.run_id && server) {
-    link.href = server + "/runs/" + result.run_id;
+    link.dataset.url = server + "/runs/" + result.run_id;
     link.hidden = false;
   } else {
     link.hidden = true;
+    delete link.dataset.url;
   }
   const verdict = el("verdict");
   const labels = {
@@ -205,6 +206,13 @@ el("run").addEventListener("click", async () => {
       " - is the plan B server running at " + server + "?";
   }
   el("run").disabled = false;
+});
+
+// side panels don't reliably honour target="_blank"; open through the tabs api
+el("viewrun").addEventListener("click", (event) => {
+  event.preventDefault();
+  const url = el("viewrun").dataset.url;
+  if (url) chrome.tabs.create({ url });
 });
 
 el("server").addEventListener("change", () =>
