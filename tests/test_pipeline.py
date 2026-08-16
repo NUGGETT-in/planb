@@ -226,3 +226,61 @@ def test_surface_refuses_garbage(tmp_path, monkeypatch):
     assert bad.status_code == 422
     missing = client.get("/runs/nope")
     assert missing.status_code == 404
+
+
+# --- rules 16 and 17: born from a real field-test sms (aug 2026) ---
+
+def _sms_fields(**overrides):
+    fields = {"campaign_name": "t", "channel": "sms", "body": "plain gsm body",
+              "message_type": "TRANS"}
+    fields.update(overrides)
+    return {"vendor": "moengage", "matched": True, "fields": fields}
+
+
+def test_promo_copy_on_trans_route_is_flagged_advisory():
+    from app.check_engine import run_checks
+    verdict = run_checks(_sms_fields(body="Summer Sale! 50% OFF, offer ends soon"))
+    hits = [f for f in verdict["findings"] if f["rule_id"] == "sms_promo_on_trans_route"]
+    assert len(hits) == 1
+    assert hits[0]["determinism"] == "advisory"
+    assert verdict["verdict"] == "advisory_only"  # flagged, never blocked
+
+
+def test_promo_copy_on_promo_route_is_fine():
+    from app.check_engine import run_checks
+    verdict = run_checks(_sms_fields(body="Summer Sale! 50% OFF", message_type="PROMO"))
+    assert not any(f["rule_id"] == "sms_promo_on_trans_route" for f in verdict["findings"])
+
+
+def test_missing_route_reports_not_verified_never_guesses():
+    from app.check_engine import run_checks
+    fields = _sms_fields(body="Summer Sale! 50% OFF")
+    del fields["fields"]["message_type"]
+    verdict = run_checks(fields)
+    assert any(n["rule_id"] == "sms_promo_on_trans_route"
+               and "message_type" in n["reason"] for n in verdict["not_verified"])
+
+
+def test_emoji_that_adds_a_segment_is_flagged_with_the_math():
+    from app.check_engine import run_checks
+    body = ("Hey there! \U0001f31e Summer greetings to everyone on the list, "
+            "this message runs past seventy characters easily.")
+    assert len(body) > 70
+    verdict = run_checks(_sms_fields(body=body, message_type="PROMO"))
+    hits = [f for f in verdict["findings"] if f["rule_id"] == "sms_unicode_cost"]
+    assert len(hits) == 1
+    assert hits[0]["evidence"]["billed_segments"] == 2
+    assert hits[0]["evidence"]["gsm_segments"] == 1
+    assert "\U0001f31e" in hits[0]["evidence"]["unicode_chars"]
+
+
+def test_short_emoji_sms_costs_nothing_extra_so_no_finding():
+    from app.check_engine import run_checks
+    verdict = run_checks(_sms_fields(body="Hi \U0001f31e", message_type="PROMO"))
+    assert not any(f["rule_id"] == "sms_unicode_cost" for f in verdict["findings"])
+
+
+def test_long_plain_gsm_sms_is_not_a_unicode_finding():
+    from app.check_engine import run_checks
+    verdict = run_checks(_sms_fields(body="a" * 120, message_type="PROMO"))
+    assert not any(f["rule_id"] == "sms_unicode_cost" for f in verdict["findings"])

@@ -2,7 +2,7 @@
 # every rule: id, version, severity, determinism, optional applies_to.channels,
 # optional requires (dotted field paths that must exist), logic (a fixed type the
 # engine implements), finding (the one-sentence message, lowercase).
-version: 1
+version: 2
 rules:
   - id: campaign_named
     version: 1
@@ -120,3 +120,28 @@ rules:
     requires: [links]
     logic: { type: links_resolve, path: links }
     finding: "{n} links in this campaign do not resolve. recipients would tap into nothing."
+
+  # born from a real field-test campaign (aug 2026): promotional copy riding the
+  # transactional route. trai treats that as route abuse - carriers block sender
+  # ids for it. advisory: the words are evidence, not proof of intent.
+  - id: sms_promo_on_trans_route
+    version: 1
+    severity: medium
+    determinism: advisory
+    applies_to: { channels: [sms] }
+    requires: [body]
+    when: { path: message_type, equals: TRANS }
+    logic: { type: regex_absent, path: body,
+             pattern: "(?i)\\d+\\s*%\\s*off|\\bsale\\b|\\bdiscount\\b|\\bcashback\\b|\\bcoupon\\b|\\bpromo\\b|\\boffer ends\\b|\\bbuy now\\b|\\blimited time\\b" }
+    finding: "this sms rides the transactional route but reads promotional ({n} marketing phrases found). trai treats promo-on-trans as route abuse - carriers block sender ids for it."
+
+  # from the same campaign: one emoji dropped the per-segment limit from 160 to
+  # 70 characters, so the message billed as two segments instead of one.
+  - id: sms_unicode_cost
+    version: 1
+    severity: medium
+    determinism: advisory
+    applies_to: { channels: [sms] }
+    requires: [body]
+    logic: { type: sms_unicode_segments, path: body }
+    finding: "unicode characters ({chars}) switch this {len}-char sms from gsm to ucs-2 encoding: {segs} billed segments instead of {gsm}. that multiplies the cost of every single send."

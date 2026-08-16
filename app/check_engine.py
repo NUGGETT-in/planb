@@ -71,6 +71,20 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
             })
             continue
 
+        # a "when" guard makes a rule conditional on a field value (e.g. only on
+        # transactional sends). unknown guard value -> not verified, never a guess.
+        guard = rule.get("when") or {}
+        if guard:
+            guard_value = dotted_get(fields, guard.get("path", ""))
+            if guard_value in (None, "", []):
+                not_verified.append({
+                    "rule_id": rule["id"],
+                    "reason": f"missing input: {guard['path']} (needed to decide if this rule applies)",
+                })
+                continue
+            if str(guard_value).strip().lower() != str(guard.get("equals", "")).strip().lower():
+                continue  # rule does not apply to this campaign
+
         outcome = _evaluate(rule, fields, network=network)
         if outcome is None:
             ran_clean += 1
@@ -160,6 +174,34 @@ def _evaluate(rule: dict, fields: dict, network: bool) -> dict | None:
                 {"field": logic["path"], "value": value, "allowed": allowed},
             )
         return None
+
+    if kind == "sms_unicode_segments":
+        # gsm-7 messages pack 160 chars per segment (153 when concatenated);
+        # one non-gsm character (an emoji, a smart quote) switches the whole
+        # message to ucs-2: 70 per segment (67 concatenated). billing follows
+        # segments, so that one character can double the cost of every send.
+        value = str(dotted_get(fields, logic["path"]) or "")
+        gsm7 = set(
+            "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?"
+            "¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà"
+            "^{}\\[~]|€"
+        )
+        non_gsm = sorted({ch for ch in value if ch not in gsm7})
+        if not non_gsm:
+            return None
+        length = len(value)
+        unicode_segments = 1 if length <= 70 else -(-length // 67)
+        gsm_segments = 1 if length <= 160 else -(-length // 153)
+        if unicode_segments <= gsm_segments:
+            return None  # unicode, but it costs nothing extra at this length
+        return make(
+            rule.get("finding", "unicode characters raise this sms from {gsm} to {segs} billed segments.")
+            .replace("{segs}", str(unicode_segments)).replace("{gsm}", str(gsm_segments))
+            .replace("{len}", str(length)).replace("{chars}", " ".join(non_gsm[:5])),
+            {"field": logic["path"], "length": length,
+             "unicode_chars": non_gsm[:10],
+             "billed_segments": unicode_segments, "gsm_segments": gsm_segments},
+        )
 
     if kind == "links_resolve":
         links = dotted_get(fields, logic["path"]) or []
