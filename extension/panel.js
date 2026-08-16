@@ -49,18 +49,22 @@ async function refresh() {
   el("start").textContent = on ? "stop capturing" : "start capture";
   el("reload").disabled = !on;
 
-  let status;
+  let status, dotState;
   if (!on) {
     status = "capture is off. click start, then reload the campaign page.";
+    dotState = "";
   } else if (!meta.ready) {
     status = "armed. reload the campaign page so the observer loads with it.";
+    dotState = "armed";
   } else {
     status = `observer active · saw ${meta.seen || 0} dashboard call(s) · captured ${list.length}.`;
     if (meta.seen > 0 && !list.length) {
       status += " none matched the draft filter yet - open the campaign's edit screen.";
     }
+    dotState = "active";
   }
   el("capcount").textContent = status;
+  el("dot").className = "dot" + (dotState ? " " + dotState : "");
   el("run").disabled = !list.length;
   el("clear").disabled = !list.length;
 }
@@ -110,11 +114,14 @@ function render(result, server) {
   el("findings").innerHTML = "";
   for (const f of result.findings || []) {
     const div = document.createElement("div");
-    div.className = "finding" + (f.determinism === "advisory" ? " advisory-rule" : "");
+    div.className = "finding";
     const where = whereFor(f);
-    div.innerHTML =
-      `<div class="sev"></div><div class="msg"></div>` + (where ? `<div class="where"></div>` : "");
-    div.querySelector(".sev").textContent = f.severity + " · " + f.rule_id;
+    div.innerHTML = `<div class="findhead"><span class="chip"></span><span class="rulename"></span></div>`
+      + `<div class="msg"></div>` + (where ? `<div class="where"></div>` : "");
+    const chip = div.querySelector(".chip");
+    chip.classList.add(f.severity || "medium");
+    chip.textContent = f.determinism === "advisory" ? f.severity + " · advisory" : f.severity;
+    div.querySelector(".rulename").textContent = (f.rule_id || "").replace(/_/g, " ");
     div.querySelector(".msg").textContent = f.message;
     if (where) div.querySelector(".where").textContent = where;
     el("findings").appendChild(div);

@@ -3,73 +3,113 @@
 <head>
 <meta charset="utf-8">
 <style>
-  :root { color-scheme: light dark; }
-  body { font-family: system-ui, sans-serif; font-size: 13px; margin: 0; padding: 14px;
-         color: light-dark(#1a1a1a, #e8e8e8); background: light-dark(#fafaf7, #1e1e1e); }
-  h1 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
-  .sub { color: light-dark(#666, #9a9a9a); margin: 0 0 14px; }
-  button { font: inherit; padding: 7px 12px; border-radius: 7px; cursor: pointer;
-           border: 1px solid light-dark(#c9c5b8, #4a4a4a);
-           background: light-dark(#fff, #2a2a2a); color: inherit; }
-  button.primary { background: #26215C; border-color: #26215C; color: #fff; }
-  button:disabled { opacity: .45; cursor: default; }
-  .row { display: flex; gap: 8px; margin: 10px 0; flex-wrap: wrap; }
-  .cap { color: light-dark(#666, #9a9a9a); font-size: 12px; margin: 8px 0; }
-  .verdict { font-weight: 600; padding: 8px 12px; border-radius: 8px; margin: 12px 0 8px;
-             display: none; }
-  .verdict.blocked { background: #FCEBEB; color: #791F1F; display: block; }
-  .verdict.clean { background: #EAF3DE; color: #27500A; display: block; }
-  .verdict.advisory { background: #FAEEDA; color: #633806; display: block; }
-  .verdict.incomplete { background: light-dark(#F1EFE8, #333); color: light-dark(#444441, #ccc); display: block; }
-  @media (prefers-color-scheme: dark) {
-    .verdict.blocked { background: #501313; color: #F7C1C1; }
-    .verdict.clean { background: #173404; color: #C0DD97; }
-    .verdict.advisory { background: #412402; color: #FAC775; }
+  :root {
+    color-scheme: light dark;
+    --ink: light-dark(#1f2e33, #e6eaea);
+    --gray: light-dark(#5e7175, #94a5a8);
+    --line: light-dark(#e3e9ea, #2b3538);
+    --bg: light-dark(#fafbfb, #161d1f);
+    --card: light-dark(#ffffff, #1e2729);
+    --teal: light-dark(#028090, #35b5c4);
+    --teal-soft: light-dark(#eaf4f5, #0d2e33);
+    --red: light-dark(#b32424, #f09595);
+    --red-soft: light-dark(#fbebeb, #3a1616);
+    --amber: light-dark(#8a5a00, #fac775);
+    --amber-soft: light-dark(#faf3e0, #362a10);
+    --green: light-dark(#0f6e56, #9fe1cb);
+    --green-soft: light-dark(#e7f6f0, #123328);
   }
-  .finding { border: 1px solid light-dark(#e2ded2, #3a3a3a); border-radius: 8px;
-             padding: 9px 11px; margin: 8px 0; }
-  .finding .sev { font-size: 11px; font-weight: 600; text-transform: uppercase;
-                  letter-spacing: .04em; color: #A32D2D; }
-  .finding.advisory-rule .sev { color: #854F0B; }
-  .finding .msg { margin: 3px 0; }
-  .finding .where { font-size: 12px; color: light-dark(#185FA5, #85B7EB); }
-  .nv { font-size: 12px; color: light-dark(#666, #9a9a9a); margin: 3px 0; }
-  .nv-head, .settings summary { font-size: 12px; font-weight: 600; margin-top: 12px;
-                                color: light-dark(#444, #bbb); }
-  .settings { margin-top: 16px; }
-  .settings input { font: inherit; width: 100%; box-sizing: border-box; padding: 6px 8px;
-                    border-radius: 6px; border: 1px solid light-dark(#c9c5b8, #4a4a4a);
-                    background: light-dark(#fff, #2a2a2a); color: inherit; }
-  .err { color: #A32D2D; font-size: 12px; margin: 8px 0; }
-  .hint { font-size: 12px; color: light-dark(#666, #9a9a9a); margin: 6px 0; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 13.5px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+         background: var(--bg); color: var(--ink); padding: 16px 14px 20px; }
+  .wordmark { font-size: 17px; font-weight: 650; letter-spacing: .2px; }
+  .wordmark .dot { color: var(--teal); }
+  .tagline { color: var(--gray); font-size: 12px; margin: 1px 0 14px; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+          padding: 13px 14px; margin-bottom: 12px; }
+
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 9px;
+           cursor: pointer; border: 1px solid transparent;
+           background: var(--teal); color: #fff; transition: filter .12s; }
+  button:hover { filter: brightness(1.08); }
+  button.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+  button.ghost:hover { border-color: var(--gray); filter: none; }
+  button:disabled { opacity: .4; cursor: default; filter: none; }
+
+  .status { display: flex; align-items: center; gap: 8px; margin-top: 11px;
+            color: var(--gray); font-size: 12.5px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
+  .dot.armed { background: var(--amber); }
+  .dot.active { background: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+  .hint { color: var(--gray); font-size: 12px; margin-top: 9px; }
+
+  .err { color: var(--red); font-size: 12.5px; margin-top: 9px; }
+
+  .verdict { display: none; font-weight: 650; font-size: 13.5px; padding: 10px 14px;
+             border-radius: 10px; margin-bottom: 10px; }
+  .verdict.blocked { background: var(--red-soft); color: var(--red); display: block; }
+  .verdict.advisory { background: var(--amber-soft); color: var(--amber); display: block; }
+  .verdict.clean { background: var(--green-soft); color: var(--green); display: block; }
+  .verdict.incomplete { background: var(--card); color: var(--gray); display: block;
+                        border: 1px solid var(--line); }
+
+  #viewrun { display: block; font-size: 12.5px; color: var(--teal);
+             margin: 0 2px 12px; text-decoration: none; }
+  #viewrun:hover { text-decoration: underline; }
+
+  .finding { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+             padding: 11px 13px; margin-bottom: 9px; }
+  .findhead { display: flex; align-items: baseline; gap: 8px; margin-bottom: 5px; }
+  .chip { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 9px;
+          border-radius: 20px; text-transform: lowercase; }
+  .chip.high { background: var(--red-soft); color: var(--red); }
+  .chip.medium { background: var(--amber-soft); color: var(--amber); }
+  .chip.low { background: var(--line); color: var(--gray); }
+  .rulename { font-weight: 650; font-size: 12.5px; }
+  .finding .msg { font-size: 12.5px; }
+  .finding .where { font-size: 12px; color: var(--teal); margin-top: 5px; }
+
+  .nv-head { font-size: 12px; font-weight: 650; color: var(--gray); margin: 12px 2px 5px; }
+  .nv { font-size: 12px; color: var(--gray); margin: 2px 2px; }
+
+  details { margin-top: 14px; }
+  summary { font-size: 12px; font-weight: 650; color: var(--gray); cursor: pointer; }
+  details .hint { margin: 8px 0 4px; }
+  details input { font: inherit; width: 100%; padding: 7px 10px; border-radius: 9px;
+                  border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  details input:focus { outline: none; border-color: var(--teal); }
 </style>
 </head>
 <body>
-  <h1>plan B</h1>
-  <p class="sub">pre-send check, read-only</p>
+  <div class="wordmark">plan <span class="dot">B</span></div>
+  <p class="tagline">pre-send check · read-only · nothing sends</p>
 
-  <div class="row">
-    <button id="start" class="primary">start capture</button>
-    <button id="reload" disabled>reload page</button>
+  <div class="card">
+    <div class="row">
+      <button id="start">start capture</button>
+      <button id="reload" class="ghost" disabled>reload page</button>
+    </div>
+    <div class="status"><span class="dot" id="dot"></span><span id="capcount">capture is off.</span></div>
+    <p class="hint" id="hint">start once, then reload the campaign page - the observer loads
+    with the page and stays on across reloads until you stop it or close the browser.</p>
   </div>
-  <p class="hint" id="hint">start once, then reload the campaign page - the observer loads
-  with the page and stays on across reloads until you stop it or close the browser.</p>
-  <p class="cap" id="capcount">capture is off.</p>
 
-  <div class="row">
-    <button id="run" class="primary" disabled>run the checks</button>
-    <button id="clear" disabled>clear</button>
+  <div class="card">
+    <div class="row">
+      <button id="run" disabled>run the checks</button>
+      <button id="clear" class="ghost" disabled>clear</button>
+    </div>
+    <p class="err" id="error"></p>
   </div>
-  <p class="err" id="error"></p>
 
   <div class="verdict" id="verdict"></div>
-  <a id="viewrun" target="_blank" rel="noopener" hidden
-     style="display:block;margin:2px 0 8px;font-size:12px;color:light-dark(#185FA5,#85B7EB)">
-    view the full report on plan B</a>
+  <a id="viewrun" target="_blank" rel="noopener" hidden>view the full report on plan B →</a>
   <div id="findings"></div>
   <div id="notverified"></div>
 
-  <details class="settings">
+  <details>
     <summary>settings</summary>
     <p class="hint">plan B server url</p>
     <input id="server" value="http://localhost:8321">
