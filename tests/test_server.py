@@ -67,3 +67,19 @@ def test_form_flow_round_trips_to_a_verdict_page(client):
     page = client.get(response.headers["location"])
     assert page.status_code == 200
     assert "server smoke" in page.text and "clean" in page.text
+
+
+def test_api_response_names_the_channel(client):
+    har = json.dumps({"log": {"version": "1.2", "entries": [{
+        "request": {"method": "GET",
+                    "url": "https://dashboard-01.moengage.com/v1/draft/campaigns/get/ch",
+                    "headers": []},
+        "response": {"status": 200, "headers": [],
+                     "content": {"mimeType": "application/json",
+                                 "text": json.dumps({"data": {"campaign_draft": {"draft": {
+                                     "campaignName": "channel smoke", "campaignType": "sms",
+                                     "message": "hi", "selectedConnector": {"name": "s"},
+                                 }}}})}}}]}}).encode()
+    out = client.post("/api/check", files={"file": ("t.har", har, "application/json")}).json()
+    assert out["capture"]["channel"] == "sms"
+    assert out["capture"]["campaign_name"] == "channel smoke"

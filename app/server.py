@@ -233,6 +233,8 @@ async def check_api(
     return {
         "run_id": run_id,
         "capture": {"vendor": run["vendor"], "matched": run["matched"],
+                    "campaign_name": run["fields"].get("campaign_name", ""),
+                    "channel": run["fields"].get("channel", ""),
                     "fields_extracted": sorted(run["fields"].keys())},
         "verdict": run["verdict"], "rulepack_version": run["rulepack_version"],
         "duration_ms": run["duration_ms"], "checks_run": run["checks_run"],

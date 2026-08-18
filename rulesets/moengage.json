@@ -57,6 +57,7 @@
         "email": "email",
         "sms": "sms",
         "whatsapp": "whatsapp",
+        "rcs": "rcs",
         "in-app": "inapp",
         "card": "card"
       }

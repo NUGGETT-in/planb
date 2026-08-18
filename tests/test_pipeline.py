@@ -284,3 +284,30 @@ def test_long_plain_gsm_sms_is_not_a_unicode_finding():
     from app.check_engine import run_checks
     verdict = run_checks(_sms_fields(body="a" * 120, message_type="PROMO"))
     assert not any(f["rule_id"] == "sms_unicode_cost" for f in verdict["findings"])
+
+
+# --- pack v3: email polish rules, channel in the api response ---
+
+def test_empty_preview_text_is_flagged_advisory_on_email_only():
+    from app.check_engine import run_checks
+    email = {"vendor": "moengage", "matched": True, "fields": {
+        "campaign_name": "t", "channel": "email", "subject": "hi",
+        "body": "hello", "email_preview_text": ""}}
+    verdict = run_checks(email)
+    hits = [f for f in verdict["findings"] if f["rule_id"] == "email_preview_text_present"]
+    assert len(hits) == 1 and hits[0]["determinism"] == "advisory"
+    # never fires off-channel
+    sms = {"vendor": "moengage", "matched": True, "fields": {
+        "campaign_name": "t", "channel": "sms", "body": "hello", "message_type": "PROMO"}}
+    assert not any(f["rule_id"] == "email_preview_text_present"
+                   for f in run_checks(sms)["findings"])
+
+
+def test_long_subject_is_flagged_with_the_numbers():
+    from app.check_engine import run_checks
+    email = {"vendor": "moengage", "matched": True, "fields": {
+        "campaign_name": "t", "channel": "email", "body": "hello",
+        "subject": "a" * 75, "email_preview_text": "x"}}
+    hits = [f for f in run_checks(email)["findings"] if f["rule_id"] == "email_subject_length"]
+    assert len(hits) == 1
+    assert "75" in hits[0]["message"] and "60" in hits[0]["message"]

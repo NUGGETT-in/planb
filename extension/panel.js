@@ -109,8 +109,10 @@ function render(result, server) {
     incomplete: ["incomplete", "not enough captured to judge - reload the campaign screen"],
   };
   const [cls, text] = labels[result.verdict] || ["incomplete", result.verdict];
+  const channel = (result.capture && result.capture.channel) || "";
   verdict.className = "verdict " + cls;
-  verdict.textContent = `${text} (${result.checks_run} checks, ${result.duration_ms} ms)`;
+  verdict.textContent = (channel ? channel + " campaign · " : "")
+    + `${text} (${result.checks_run} checks, ${result.duration_ms} ms)`;
 
   el("findings").innerHTML = "";
   for (const f of result.findings || []) {

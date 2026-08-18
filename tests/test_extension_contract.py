@@ -101,6 +101,7 @@ _EMAIL_DRAFT = {
         "campaignType": "Email Campaign",
         "email_subject": "welcome aboard",
         "email_content": "hello and welcome",
+        "email_preview_text": "your account is ready",
         "email_sender_name": "test sender",
         "email_from_id": "sender@example.com",
     }}},

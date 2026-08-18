@@ -2,7 +2,7 @@
 # every rule: id, version, severity, determinism, optional applies_to.channels,
 # optional requires (dotted field paths that must exist), logic (a fixed type the
 # engine implements), finding (the one-sentence message, lowercase).
-version: 2
+version: 3
 rules:
   - id: campaign_named
     version: 1
@@ -134,6 +134,26 @@ rules:
     logic: { type: regex_absent, path: body,
              pattern: "(?i)\\d+\\s*%\\s*off|\\bsale\\b|\\bdiscount\\b|\\bcashback\\b|\\bcoupon\\b|\\bpromo\\b|\\boffer ends\\b|\\bbuy now\\b|\\blimited time\\b" }
     finding: "this sms rides the transactional route but reads promotional ({n} marketing phrases found). trai treats promo-on-trans as route abuse - carriers block sender ids for it."
+
+  # email_preview_text was verified extractable from a real email capture
+  # (aug 2026). an empty preview means the inbox shows the first line of raw
+  # html instead - wasted real estate on every single open.
+  - id: email_preview_text_present
+    version: 1
+    severity: low
+    determinism: advisory
+    applies_to: { channels: [email] }
+    logic: { type: field_present, path: email_preview_text }
+    finding: "the preview text is empty. inboxes will show whatever text comes first in the body instead - that line is free advertising space going unused."
+
+  - id: email_subject_length
+    version: 1
+    severity: low
+    determinism: advisory
+    applies_to: { channels: [email] }
+    requires: [subject]
+    logic: { type: length_max, path: subject, max: 60 }
+    finding: "the subject is {len} characters; mobile inboxes truncate around {max}, so the end of it will not be seen."
 
   # from the same campaign: one emoji dropped the per-segment limit from 160 to
   # 70 characters, so the message billed as two segments instead of one.
