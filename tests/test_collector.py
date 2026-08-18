@@ -162,6 +162,10 @@ def test_audit_assembles_from_stores(tmp_path, monkeypatch):
     audit = assemble_audit("test co", "1 to 14 august")
     assert audit["scope"]["campaigns_checked"] == 1
     assert audit["scope"]["channels"] == ["whatsapp"]
+    # the audit must report the rulepack version actually in force, never a
+    # hardcoded claim (doc-drift bug found by the documentation pass)
+    from app.check_engine import load_rulepack
+    assert audit["rulepack_version"] == load_rulepack()["version"]
     assert any("whatsapp sends that never arrived" == f["title"] for f in audit["findings"])
     # the report renders from it without error and carries the real figure
     from app.report import render_report

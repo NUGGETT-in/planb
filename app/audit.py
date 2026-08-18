@@ -12,6 +12,7 @@ from pathlib import Path
 
 import yaml
 
+from app.check_engine import load_rulepack
 from app.report import rupees
 from app.store import list_history, list_runs
 
@@ -118,7 +119,8 @@ def assemble_audit(customer: str, period: str) -> dict:
         "customer": customer,
         "period": period,
         "prepared_on": date.today().isoformat(),
-        "rulepack_version": 1,
+        # always the version of the pack actually in force, never a hardcoded claim
+        "rulepack_version": load_rulepack().get("version", 0),
         "scope": {
             "campaigns_checked": len({r["campaign_id"] for r in history}) or len(list_runs()),
             "flows_checked": 0,

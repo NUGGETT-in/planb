@@ -6,9 +6,10 @@ mapping url patterns to the fields inside the response body. changing what we re
 from a vendor means editing a ruleset file, not shipping software. rulesets are
 interpreted, never evaluated as code.
 
-the moengage ruleset ships empty on purpose: its matchers get written from the first
-real HAR captured off a moengage campaign screen (phase 0 experiment 1). until then
-extraction for moengage returns an honest 'nothing matched' rather than a guess.
+rulesets grow only from verified captures: every matcher in rulesets/moengage.json
+was written from a real dashboard capture (push and whatsapp from HARs, sms and
+email from live extension captures). a screen we have not captured extracts an
+honest 'nothing matched' rather than a guess.
 """
 
 import fnmatch

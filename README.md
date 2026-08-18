@@ -7,19 +7,21 @@ The product name is plan B, a working name until a final one is chosen. The fold
 ## What is real right now
 
 - **HAR parsing** — HAR is a standard browser format, so the parser is fully built and tested.
-- **Extraction rulesets** — extraction is data, not code (a JSON ruleset per vendor mapping URL patterns to fields). The MoEngage ruleset is at version 2, verified against two real dashboard captures (a push draft and a WhatsApp draft, august 2026); email and SMS screens still need their own captures.
+- **Extraction rulesets** — extraction is data, not code (a JSON ruleset per vendor mapping URL patterns to fields). The MoEngage ruleset is at version 4, verified against real captures of all four channels (push and WhatsApp from HARs, SMS and email captured live by the extension, august 2026).
 - **The check engine** — YAML rulepacks, deterministic, versioned, with the verdict contract from the build plan §12: findings carry severity and evidence, checks that cannot run report `could_not_verify` and never silently pass.
 - **First rules** — the platform-agnostic ones (unresolved personalisation tokens, empty subject, channel length limits, link resolution). Vendor-dependent rules ship as the access arrives.
 
 ## Run it
 
 ```powershell
-.venv-win\Scripts\python.exe -m uvicorn app.server:app --host 127.0.0.1 --port 9000
+.venv-win\Scripts\python.exe -m uvicorn app.server:app --host 127.0.0.1 --port 8321
 ```
 
-Open http://127.0.0.1:9000, upload a `.har`, get a verdict JSON.
+(or double-click `start-planb.bat`.) Open http://127.0.0.1:8321, upload a `.har`, get a verdict.
 
 Tests: `.venv-win\Scripts\python.exe -m pytest -q`
+
+Full reference documentation lives in [`documentation/`](documentation/README.md).
 
 ## How to capture the HAR (the input this is waiting on)
 

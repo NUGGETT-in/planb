@@ -27,7 +27,7 @@ after generation, so import within the week.
 With the server running and the moengage keys in the environment:
 
 ```bash
-curl -X POST http://localhost:8000/api/report-import -F "filename=planb_aug_20260814.zip"
+curl -X POST http://localhost:8321/api/report-import -F "filename=planb_aug_20260814.zip"
 ```
 
 The response says how many rows the report held and how many stored campaigns

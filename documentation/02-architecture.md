@@ -1,0 +1,267 @@
+# 2. Architecture
+
+## The shape of the system
+
+plan B is a Python 3.12 FastAPI application with a SQLite store, plus a Chrome
+MV3 extension that acts as an alternative input device. There is no queue, no
+worker, no cache, no external service. Everything runs in one process.
+
+Two data planes share the store and the surface but never touch each other's
+code:
+
+```
+PLANE A: pre-send check                    PLANE B: historical audit
+(a draft, before it sends)                 (what already sent)
+
+  HAR upload ─┐                              MoEngage stats api ─┐
+  extension  ─┴─→ har_parser.py              campaigns/search ───┼→ collector.py
+                       ↓                     report export ──────┘  enrich.py
+                  extraction.py                     ↓              report_ingest.py
+                  (rulesets/*.json)            campaign_history
+                       ↓                            ↓
+                  check_engine.py                audit.py
+                  (rulepacks/*.yaml)          (rates.yaml, waste math)
+                       ↓                            ↓
+              capture + check_run ─────────────→ report.py
+                       ↓                            ↓
+              /runs/{id}, /history              /audit-report
+```
+
+Plane A answers "should this send". Plane B answers "what did the last two weeks
+cost you". They meet in exactly one place: [`audit.py`](../app/audit.py) folds
+stored check runs into the audit as message-integrity findings, so a blocked
+pre-send check shows up in the customer's report.
+
+## The central bet: data, not code
+
+The two middle stages of plane A are driven entirely by content files.
+
+- **What to read from a vendor** is a JSON ruleset in [`../rulesets/`](../rulesets/).
+  It maps URL patterns to dotted paths inside response bodies.
+- **What to check** is a YAML rulepack in [`../rulepacks/`](../rulepacks/). Each
+  rule names a logic type the engine already implements.
+
+Neither file is executed. The ruleset interpreter is about 40 lines of
+`fnmatch` and dictionary walking; the rulepack interpreter is a chain of
+`if kind == ...` branches. Adding a MoEngage field, or a new check built from
+existing logic types, is a content edit with no Python change and no deploy of
+new behaviour. Adding a genuinely new *kind* of check (a new logic type) is the
+only case that touches engine code.
+
+This is why the same engine handled push, WhatsApp, SMS and email as each real
+capture arrived, without the engine changing.
+
+## Module reference
+
+### Plane A: the check pipeline
+
+| Module | Lines | Responsibility |
+|---|---|---|
+| [`har_parser.py`](../app/har_parser.py) | 89 | HAR bytes to a list of captured responses. Format-generic, vendor-blind. |
+| [`extraction.py`](../app/extraction.py) | 90 | Captured responses to one flat field dict, driven by a vendor ruleset. |
+| [`check_engine.py`](../app/check_engine.py) | 234 | Field dict plus rulepack to a verdict. Seven logic types, all fixed functions. |
+
+Detail: [03-check-pipeline.md](03-check-pipeline.md).
+
+### Plane B: the audit pipeline
+
+| Module | Lines | Responsibility |
+|---|---|---|
+| [`collector.py`](../app/collector.py) | 174 | Pages MoEngage's campaign-stats API, normalises metrics across variable nesting. |
+| [`enrich.py`](../app/enrich.py) | 114 | Fills missing campaign names and channels from the campaigns/search API. |
+| [`report_ingest.py`](../app/report_ingest.py) | 159 | Downloads and parses a dashboard CSV export, the only route to WhatsApp metadata. |
+| [`audit.py`](../app/audit.py) | 139 | Assembles stored history and check runs into the audit data contract. |
+| [`report.py`](../app/report.py) | 233 | Renders that contract as one self-contained HTML document. |
+
+Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
+
+### Shared
+
+| Module | Lines | Responsibility |
+|---|---|---|
+| [`server.py`](../app/server.py) | 240 | FastAPI app, nine routes, Jinja templates, CORS for the extension. |
+| [`store.py`](../app/store.py) | 161 | SQLite, three tables, stdlib only. The seam where Postgres swaps in. |
+
+## Request flow: a HAR upload
+
+`POST /check` and `POST /api/check` both funnel through one function,
+[`_process`](../app/server.py), so the browser form and the API cannot drift:
+
+1. **Size guard.** Over 100 MB is refused with a plain message.
+2. **Archive.** The bytes are written to `raw_uploads/{timestamp}_{uuid}.har`
+   before anything reads them.
+3. **Parse.** `parse_har(data)` yields a `HarCapture`. A non-HAR file raises
+   `ValueError` here with an explanation aimed at a human.
+4. **Extract.** `extract_campaign(capture, vendor)` applies the ruleset.
+5. **Check.** `run_checks(extracted, network=...)` produces the verdict.
+6. **Persist.** `save_capture` then `save_check_run`, returning a run id.
+
+The two entry points differ only in how they present the result and the failure.
+The form redirects (303) to `/runs/{id}` and renders errors as an HTML page; the
+API returns JSON and raises `HTTPException(422)`. That split is deliberate and
+tested: a human on a form should never see raw JSON, and a script should never
+have to scrape HTML.
+
+## Routes
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/healthz` | Liveness. Returns `{"status": "ok", "phase": 1}`. |
+| GET | `/` | Upload form plus the five most recent runs. |
+| POST | `/check` | Form upload. Redirects to the verdict page. |
+| GET | `/runs/{run_id}` | One verdict, rendered for a human. |
+| GET | `/history` | Every check run ever made on this store. |
+| POST | `/api/check` | JSON in, JSON out. Used by the extension and by scripts. |
+| POST | `/api/collect` | Pull historical stats for a date window, then enrich and store. |
+| POST | `/api/report-import` | Ingest a dashboard report export and backfill names and channels. |
+| GET | `/audit-report` | Render the audit live from everything stored. |
+
+The three collection and report routes are operator tools, not customer surface.
+They take credentials from the form or, preferably, from the environment, so keys
+need not transit the browser.
+
+## Storage
+
+SQLite at `data/app.db`, created on demand, three tables. No ORM, no migrations
+framework: `CREATE TABLE IF NOT EXISTS` on startup and on first history write.
+
+### `capture`
+
+One row per parsed upload.
+
+| Column | Notes |
+|---|---|
+| `id` | 12 hex chars |
+| `filename` | As uploaded. `extension-capture.har` marks an extension run. |
+| `vendor` | Which ruleset was applied |
+| `raw_ref` | Filename inside `raw_uploads/` |
+| `matched` | 0 or 1: did any response match the ruleset |
+| `fields_json` | The extracted field dict |
+| `created_at` | Unix float |
+
+### `check_run`
+
+One row per evaluation, joined to its capture on every read.
+
+| Column | Notes |
+|---|---|
+| `id` | 12 hex chars, the public run id |
+| `capture_id` | FK to `capture` |
+| `verdict` | One of the four verdict strings |
+| `rulepack_version` | The pack version that produced it |
+| `duration_ms`, `checks_run` | Run metadata |
+| `findings_json`, `not_verified_json` | The full verdict payload |
+| `created_at` | Unix float |
+
+Storing the findings rather than recomputing them means a run stays readable
+after the rulepack changes, and the stored `rulepack_version` says which pack
+produced it.
+
+### `campaign_history`
+
+Collected historical stats. The primary key is
+`(vendor, campaign_id, window_start, window_end)`, and writes are
+`INSERT OR REPLACE`, so re-collecting a window overwrites it rather than
+double-counting. That property is tested directly
+([`test_recollecting_a_window_overwrites`](../tests/test_collector.py)).
+
+### Raw archives
+
+Two directories outside the database, both gitignored:
+
+- `raw_uploads/` for uploaded HAR files
+- `raw_collect/` for collected API responses and downloaded report exports
+
+## Contracts
+
+Four shapes hold the system together. Each one is pinned by a test, so drift
+breaks CI rather than a customer.
+
+### The verdict contract
+
+Produced by `run_checks`, stored, returned by `/api/check`, rendered by the
+result page and the extension panel:
+
+```python
+{
+  "rulepack_version": 2,
+  "verdict": "blocked_findings",
+  "duration_ms": 3,
+  "checks_run": 7,
+  "findings": [
+    {
+      "rule_id": "unresolved_tokens_subject",
+      "severity": "high",
+      "determinism": "strict",
+      "message": "2 personalisation tokens are unresolved ...",
+      "evidence": {"field": "subject", "matches": ["{{first_name}}"]},
+      "estimated_saving_paise": 0
+    }
+  ],
+  "not_verified": [
+    {"rule_id": "links_resolve", "reason": "link resolution needs a network run; ..."}
+  ]
+}
+```
+
+Findings sort by severity then rule id, and `not_verified` sorts by rule id, so
+two runs over the same input are byte-identical apart from `duration_ms`.
+
+### The extraction contract
+
+```python
+{"vendor": "moengage", "matched": True, "fields": {...}, "sources": [urls]}
+```
+
+Plus `unmatched_note` when `matched` is false, explaining in plain language that
+either the capture was from the wrong screen or the ruleset has no matcher yet.
+
+### The synthetic HAR contract
+
+The extension builds a HAR by hand and posts it to the same `/api/check` as a
+manual upload. [`test_extension_contract.py`](../tests/test_extension_contract.py)
+reconstructs `panel.js`'s `toHar()` output in Python and runs it through the real
+pipeline. If either side drifts, that test fails before a user notices. See
+[05-extension.md](05-extension.md).
+
+### The directory contract
+
+Both enrichment sources, the campaigns/search API and the CSV report export,
+produce the same shape:
+
+```python
+{campaign_id: {"name", "channel", "status", "delivery_type", "sent_time", "delivery_controls"}}
+```
+
+so `enrich_records` consumes either without knowing which it got.
+
+## Design decisions worth knowing
+
+**One pipeline, several front doors.** Manual upload, API, and extension all
+reach the same `_process`. The server cannot tell an extension capture from a
+browser export. That is what keeps the determinism promise true across input
+methods.
+
+**Failure is data, not an exception.** The collector, enricher, and report
+ingester all return `{"ok": bool, "detail": str, ...}` rather than raising. A
+rate limit keeps what was already fetched and says so. An unparseable download
+keeps the raw archive and says so. The only exceptions that propagate are
+`ValueError` from the parser for genuinely unusable input.
+
+**Defensive normalisation over exact schemas.** MoEngage's stats response nests
+metrics by platform, then locale, then variation, and the nesting varies by
+campaign type. `_sum_metrics` walks any depth and adds up known metric keys
+wherever they appear rather than asserting a shape. The comments record what was
+verified live, including the discovery that empty pages appear mid-range and are
+not the end of pagination.
+
+**No template engine in the audit report.** [`report.py`](../app/report.py) is
+f-strings with explicit `html.escape` on every interpolated value. The output is
+a single file with no external assets, print-to-PDF friendly, so it can be
+emailed as-is and forwarded. Escaping is tested with script and image payloads.
+
+**SQLite as a named seam.** The store's docstring says the production plan is
+Postgres for the control plane and that this module is where the swap happens.
+Every query is plain SQL against three tables, so that swap is contained.
+
+Next: [03-check-pipeline.md](03-check-pipeline.md).
