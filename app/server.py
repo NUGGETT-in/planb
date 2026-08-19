@@ -112,9 +112,11 @@ def run_page(request: Request, run_id: str):
     for finding in run["findings"]:
         if isinstance(finding.get("evidence"), (dict, list)):
             finding["evidence"] = json.dumps(finding["evidence"], ensure_ascii=False)
+    from app.summary import build_summary
     return templates.TemplateResponse(request, "result.html", {
         "active": "check", "run": run, "when": _when(run["created_at"]),
         "extracted_keys": sorted(run["fields"].keys()),
+        "summary": build_summary(run["fields"]),
     })
 
 
@@ -230,12 +232,14 @@ async def check_api(
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
     run = get_run(run_id)
+    from app.summary import build_summary
     return {
         "run_id": run_id,
         "capture": {"vendor": run["vendor"], "matched": run["matched"],
                     "campaign_name": run["fields"].get("campaign_name", ""),
                     "channel": run["fields"].get("channel", ""),
                     "fields_extracted": sorted(run["fields"].keys())},
+        "summary": build_summary(run["fields"]),
         "verdict": run["verdict"], "rulepack_version": run["rulepack_version"],
         "duration_ms": run["duration_ms"], "checks_run": run["checks_run"],
         "findings": run["findings"], "not_verified": run["not_verified"],

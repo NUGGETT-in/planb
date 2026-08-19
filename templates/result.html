@@ -18,6 +18,28 @@
   </span>
 </div>
 
+{% if summary %}
+<h1 style="font-size:17px;margin:26px 0 10px">campaign review</h1>
+<p class="muted" style="margin-bottom:12px">everything captured, grouped by where it lives in the
+dashboard. change anything in moengage's own ui, re-capture, and re-run to confirm the fix took.</p>
+{% for g in summary %}
+<div class="card" style="padding:14px 20px">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
+    <b style="font-size:14px">{{ g.title }}</b>
+    <span class="muted" style="color:var(--teal);font-size:12px">{{ g.where }}</span>
+  </div>
+  <table style="margin-top:6px">
+    {% for r in g.rows %}
+    <tr>
+      <td class="muted" style="width:170px">{{ r.label }}</td>
+      <td {% if r.warn %}style="color:var(--amber);font-weight:650"{% endif %}>{{ r.value }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% endfor %}
+{% endif %}
+
 {% if run.findings %}
 <h1 style="font-size:17px;margin:26px 0 10px">findings</h1>
 {% for f in run.findings %}

@@ -75,6 +75,19 @@
   .nv-head { font-size: 12px; font-weight: 650; color: var(--gray); margin: 12px 2px 5px; }
   .nv { font-size: 12px; color: var(--gray); margin: 2px 2px; }
 
+  .sumhead { font-size: 12px; font-weight: 650; color: var(--gray); margin: 16px 2px 6px; }
+  .sumgroup { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+              padding: 10px 13px; margin-bottom: 9px; }
+  .sumtitle { display: flex; justify-content: space-between; align-items: baseline;
+              gap: 8px; margin-bottom: 4px; }
+  .sumtitle b { font-size: 12.5px; }
+  .sumtitle span { font-size: 11px; color: var(--teal); white-space: nowrap; }
+  .sumrow { display: flex; gap: 10px; font-size: 12.5px; padding: 4px 0;
+            border-top: 1px solid var(--line); }
+  .sumrow .k { color: var(--gray); flex: none; width: 104px; }
+  .sumrow .v { overflow-wrap: anywhere; }
+  .sumrow.warn .v { color: var(--amber); font-weight: 650; }
+
   details { margin-top: 14px; }
   summary { font-size: 12px; font-weight: 650; color: var(--gray); cursor: pointer; }
   details .hint { margin: 8px 0 4px; }
@@ -109,6 +122,7 @@
   <a id="viewrun" target="_blank" rel="noopener" hidden>view the full report on plan B →</a>
   <div id="findings"></div>
   <div id="notverified"></div>
+  <div id="summary"></div>
 
   <details>
     <summary>settings</summary>

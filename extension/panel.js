@@ -130,6 +130,36 @@ function render(result, server) {
     el("findings").appendChild(div);
   }
 
+  // the review list: everything captured, grouped by dashboard step, read-only.
+  // the marketer eyeballs the whole campaign here and knows where to change what.
+  const summary = el("summary");
+  summary.innerHTML = "";
+  if ((result.summary || []).length) {
+    const head = document.createElement("div");
+    head.className = "sumhead";
+    head.textContent = "campaign review - what we captured, and where to change it";
+    summary.appendChild(head);
+    for (const g of result.summary) {
+      const box = document.createElement("div");
+      box.className = "sumgroup";
+      const title = document.createElement("div");
+      title.className = "sumtitle";
+      title.innerHTML = "<b></b><span></span>";
+      title.querySelector("b").textContent = g.title;
+      title.querySelector("span").textContent = g.where;
+      box.appendChild(title);
+      for (const r of g.rows) {
+        const rowEl = document.createElement("div");
+        rowEl.className = "sumrow" + (r.warn ? " warn" : "");
+        rowEl.innerHTML = '<span class="k"></span><span class="v"></span>';
+        rowEl.querySelector(".k").textContent = r.label;
+        rowEl.querySelector(".v").textContent = r.value;
+        box.appendChild(rowEl);
+      }
+      summary.appendChild(box);
+    }
+  }
+
   const nv = el("notverified");
   nv.innerHTML = "";
   if ((result.not_verified || []).length) {
@@ -183,6 +213,7 @@ el("clear").addEventListener("click", async () => {
   el("viewrun").hidden = true;
   el("findings").innerHTML = "";
   el("notverified").innerHTML = "";
+  el("summary").innerHTML = "";
   refresh();
 });
 
