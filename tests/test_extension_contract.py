@@ -93,6 +93,38 @@ def test_sms_draft_extracts_and_checks_on_its_own_fields():
                    for f in verdict["findings"])
 
 
+# the merlin-era rich-push editor (verified from a live capture, aug 2026):
+# content nests under ANDROID.moeFeatures.richPush with plain-text backups at
+# ANDROID.moeBackup - the backups are what extraction reads.
+_RICH_PUSH_DRAFT = {
+    "data": {"campaign_draft": {"draft": {
+        "campaignName": "rich push smoke test",
+        "campaignType": "General Push Campaign",
+        "ANDROID": {
+            "moeFeatures": {"richPush": {"title": "hey<b>!</b>", "body": "<div>come back</div>"}},
+            "moeBackup": {"msgtitle": "hey!", "msg": "come back"},
+        },
+        "bypass_dnd": False,
+    }}},
+}
+
+
+def test_rich_push_editor_content_extracts_from_the_backup_paths():
+    har = _panel_har([
+        ("https://dashboard-01.moengage.com/v1/draft/campaigns/get/rp1", _RICH_PUSH_DRAFT),
+    ])
+    extracted = extract_campaign(parse_har(har), vendor="moengage")
+    assert extracted["fields"]["channel"] == "push"
+    assert extracted["fields"]["subject"] == "hey!"       # plain text, not the html
+    assert extracted["fields"]["body"] == "come back"
+
+    verdict = run_checks(extracted, network=False)
+    # the field-test false positive: a filled android-only rich push must not
+    # be called empty
+    assert not any(f["rule_id"] in ("body_present", "subject_present")
+                   for f in verdict["findings"])
+
+
 # the email draft shape, verified from a live extension capture (aug 2026):
 # campaignType "Email Campaign", subject/body under email_subject/email_content.
 _EMAIL_DRAFT = {

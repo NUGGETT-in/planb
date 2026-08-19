@@ -1,6 +1,6 @@
 {
   "vendor": "moengage",
-  "version": 4,
+  "version": 5,
   "host_contains": "moengage.com",
   "matchers": [
     {
@@ -10,9 +10,9 @@
         "campaign_name": "campaignName",
         "campaign_type": "campaignType",
         "platforms": "selectedPlatformName",
-        "subject": ["IOS.title", "email_subject"],
+        "subject": ["IOS.title", "ANDROID.title", "ANDROID.moeBackup.msgtitle", "email_subject"],
         "subtitle": "IOS.subtitle",
-        "body": ["IOS.body", "message", "email_content"],
+        "body": ["IOS.body", "ANDROID.body", "ANDROID.moeBackup.msg", "message", "email_content"],
         "sms_sender": "selectedConnector.name",
         "message_type": "messageType",
         "email_sender": "email_sender_name",
@@ -63,5 +63,5 @@
       }
     }
   ],
-  "note": "version 4: all four channels verified against real captures (august 2026): push + whatsapp from HARs, sms + email captured live by the extension. field mapping lists mean fallback paths, first hit wins. sms: body under 'message', sender under selectedConnector, messageType TRANS/PROMO. email: campaignType 'Email Campaign', subject under email_subject, body under email_content (plain; the full html lives in var_N.email_content), sender/from under email_sender_name/email_from_id. whatsapp: content under whatsapp_data; template body + approval status arrive separately from /template_meta/{id} (24-char id; the ????-pattern deliberately excludes /template_meta/filter, status vocabulary: ACTIVE)."
+  "note": "version 5: push has two editor generations, both verified from real captures: the classic editor puts content at {PLATFORM}.title/.body; the merlin-era rich-push editor nests it under ANDROID.moeFeatures.richPush (html) with plain-text backups at ANDROID.moeBackup.msgtitle/.msg - the backups are what we read (clean text, sane lengths). version 4: all four channels verified against real captures (august 2026): push + whatsapp from HARs, sms + email captured live by the extension. field mapping lists mean fallback paths, first hit wins. sms: body under 'message', sender under selectedConnector, messageType TRANS/PROMO. email: campaignType 'Email Campaign', subject under email_subject, body under email_content (plain; the full html lives in var_N.email_content), sender/from under email_sender_name/email_from_id. whatsapp: content under whatsapp_data; template body + approval status arrive separately from /template_meta/{id} (24-char id; the ????-pattern deliberately excludes /template_meta/filter, status vocabulary: ACTIVE)."
 }
