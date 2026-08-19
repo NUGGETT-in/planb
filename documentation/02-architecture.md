@@ -25,6 +25,7 @@ PLANE A: pre-send check                    PLANE B: historical audit
               capture + check_run ─────────────→ report.py
                        ↓                            ↓
               /runs/{id}, /history              /audit-report
+              + summary.py (review list)
 ```
 
 Plane A answers "should this send". Plane B answers "what did the last two weeks
@@ -58,8 +59,9 @@ capture arrived, without the engine changing.
 | Module | Lines | Responsibility |
 |---|---|---|
 | [`har_parser.py`](../app/har_parser.py) | 89 | HAR bytes to a list of captured responses. Format-generic, vendor-blind. |
-| [`extraction.py`](../app/extraction.py) | 90 | Captured responses to one flat field dict, driven by a vendor ruleset. |
+| [`extraction.py`](../app/extraction.py) | 91 | Captured responses to one flat field dict, driven by a vendor ruleset. |
 | [`check_engine.py`](../app/check_engine.py) | 234 | Field dict plus rulepack to a verdict. Seven logic types, all fixed functions. |
+| [`summary.py`](../app/summary.py) | 90 | The same field dict rendered as the campaign review list, grouped by dashboard step. Render-time only: it stores nothing and no rule reads it. |
 
 Detail: [03-check-pipeline.md](03-check-pipeline.md).
 
@@ -70,7 +72,7 @@ Detail: [03-check-pipeline.md](03-check-pipeline.md).
 | [`collector.py`](../app/collector.py) | 174 | Pages MoEngage's campaign-stats API, normalises metrics across variable nesting. |
 | [`enrich.py`](../app/enrich.py) | 114 | Fills missing campaign names and channels from the campaigns/search API. |
 | [`report_ingest.py`](../app/report_ingest.py) | 159 | Downloads and parses a dashboard CSV export, the only route to WhatsApp metadata. |
-| [`audit.py`](../app/audit.py) | 139 | Assembles stored history and check runs into the audit data contract. |
+| [`audit.py`](../app/audit.py) | 141 | Assembles stored history and check runs into the audit data contract. |
 | [`report.py`](../app/report.py) | 233 | Renders that contract as one self-contained HTML document. |
 
 Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
@@ -79,7 +81,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 240 | FastAPI app, nine routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 246 | FastAPI app, nine routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 161 | SQLite, three tables, stdlib only. The seam where Postgres swaps in. |
 
 ## Request flow: a HAR upload
@@ -174,7 +176,7 @@ Two directories outside the database, both gitignored:
 
 ## Contracts
 
-Four shapes hold the system together. Each one is pinned by a test, so drift
+Five shapes hold the system together. Each one is pinned by a test, so drift
 breaks CI rather than a customer.
 
 ### The verdict contract
@@ -184,7 +186,7 @@ result page and the extension panel:
 
 ```python
 {
-  "rulepack_version": 2,
+  "rulepack_version": 3,
   "verdict": "blocked_findings",
   "duration_ms": 3,
   "checks_run": 7,
@@ -224,6 +226,32 @@ reconstructs `panel.js`'s `toHar()` output in Python and runs it through the rea
 pipeline. If either side drifts, that test fails before a user notices. See
 [05-extension.md](05-extension.md).
 
+### The summary contract
+
+[`build_summary`](../app/summary.py) turns the same extracted field dict into the
+campaign review list: ordered groups of labelled rows, each group naming the
+dashboard step it lives in.
+
+```python
+[{"title": "delivery & compliance",
+  "where": "last step · delivery controls",
+  "rows": [{"label": "bypass do-not-disturb", "value": "off", "warn": False}]}]
+```
+
+It is returned by `/api/check` alongside the verdict and rendered by both
+[`result.html`](../templates/result.html) and the extension panel. Three rules
+hold it together, all pinned by
+[`test_summary.py`](../tests/test_summary.py):
+
+- **Nothing is invented.** A field that was not captured produces no row, so an
+  empty group disappears rather than showing blanks.
+- **Compliance switches are quiet when off and loud when on.** `bypass_dnd:
+  false` renders as a plain `off`; `true` renders as
+  `ON - will message people during dnd hours` with `warn` set, which the
+  templates colour amber.
+- **Values are clipped at 160 characters**, so a full email body cannot push the
+  rest of the list off the screen.
+
 ### The directory contract
 
 Both enrichment sources, the campaigns/search API and the CSV report export,
@@ -259,6 +287,16 @@ not the end of pagination.
 f-strings with explicit `html.escape` on every interpolated value. The output is
 a single file with no external assets, print-to-PDF friendly, so it can be
 emailed as-is and forwarded. Escaping is tested with script and image payloads.
+
+**The review list is the read-only answer to "just fix it for me".** The
+campaign review list shows every captured setting next to the dashboard step
+that owns it, and stops there. There is no "apply this change" button and there
+will not be one: the list says what is set and where to change it, the human
+changes it in the vendor's own UI, and a re-capture confirms the fix took. That
+loop delivers most of the value of a write integration while keeping the
+read-only line intact, which is the whole reason the product is sellable. The
+module docstring states this outright so the next person to read it does not
+mistake the gap for an unfinished feature.
 
 **SQLite as a named seam.** The store's docstring says the production plan is
 Postgres for the control plane and that this module is where the swap happens.

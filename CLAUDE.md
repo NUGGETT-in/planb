@@ -5,7 +5,7 @@ This is the phase-1 codebase of the pivoted company (read-only QA and observabil
 ## Hard lines, from the pack
 
 - **Read-only, permanently.** Nothing in this codebase creates, edits, pauses or sends anything in a customer system. If a change would write to a customer platform, it is out of scope.
-- **No headless scraping, no automated navigation, no background polling of dashboards.** Campaign capture is human-initiated only: a person hands us a HAR file, or (later, phase 2) clicks a check button in an extension.
+- **No headless scraping, no automated navigation, no background polling of dashboards.** Campaign capture is human-authorised only: a person hands us a HAR file, or arms the extension's observer. Arming may be a one-off click or a standing opt-in that survives restarts (pavan, 19 aug 2026), but it is off until a human turns it on, it is revocable from the same control, and it only ever observes responses that person's own dashboard already fetched. Sending anything to the server stays a per-run click. Convenience may reduce the number of clicks; it may never remove the consent.
 - **Determinism.** The same capture checked twice returns an identical verdict. LLM calls are allowed in exactly two future rules (segment intent, copy quality), marked advisory. Everything else is fixed rules.
 - **Never silently pass.** A check that cannot run reports `could_not_verify` with a reason, visible in the verdict.
 - **The product name is plan B** (pavan, 14 aug 2026): a deliberate working name used everywhere, including the product surface and the audit report, until a final name is chosen. The rename is a template and parameter change only. Never use the old brand name anywhere.

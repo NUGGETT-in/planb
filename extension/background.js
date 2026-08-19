@@ -1,9 +1,37 @@
 // plan B service worker: opens the side panel on toolbar click, and buffers
 // captured responses plus tap health per tab in session storage (gone when the
-// browser closes). the tap scripts are registered/unregistered by the panel on
-// the user's click - this worker never injects anything on its own.
+// browser closes).
+//
+// it injects nothing on its own initiative. the one thing it will do unasked is
+// re-register the observer at browser start, and only when the user has already
+// turned automatic capture on - see reconcile() below.
+
+importScripts("shared.js");
 
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+
+async function autocaptureOn() {
+  const got = await chrome.storage.local.get("autocapture");
+  return got.autocapture === undefined ? PLANB_AUTOCAPTURE_DEFAULT : !!got.autocapture;
+}
+
+async function isArmed() {
+  const scripts = await chrome.scripting.getRegisteredContentScripts();
+  return scripts.some((s) => s.id === "planb-tap");
+}
+
+// additive only: it can arm what the user asked to have armed, and never
+// disarms anything. a session the user armed by hand is left alone.
+async function reconcile() {
+  try {
+    if (!(await autocaptureOn()) || (await isArmed())) return;
+    await chrome.scripting.registerContentScripts(
+      PLANB_SCRIPTS.map((s) => Object.assign({}, s, { persistAcrossSessions: true })));
+  } catch (e) { /* arming is best effort; the panel reports the real state */ }
+}
+
+chrome.runtime.onStartup.addListener(reconcile);
+chrome.runtime.onInstalled.addListener(reconcile);
 
 async function bump(tabId, patch) {
   const key = "meta_" + tabId;
@@ -23,12 +51,10 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg.type === "planb_captured") {
     const key = "cap_" + tabId;
     chrome.storage.session.get(key).then((got) => {
-      const list = got[key] || [];
-      // one entry per url, newest wins: re-fetches of the same draft replace it
-      const existing = list.findIndex((e) => e.url === msg.url);
-      if (existing >= 0) list.splice(existing, 1);
-      list.push({ url: msg.url, body: msg.body, at: Date.now() });
-      while (list.length > 50) list.shift();
+      const before = got[key] || [];
+      const entry = { url: msg.url, body: msg.body, at: Date.now() };
+      // absorb holds the one-campaign-at-a-time rule, shared with the panel
+      const list = planbAbsorb(before, entry, PLANB_BUFFER_LIMIT);
       chrome.storage.session.set({ [key]: list });
       // badge = captured count, so the state is visible without opening the panel
       chrome.action.setBadgeBackgroundColor({ color: "#028090" });

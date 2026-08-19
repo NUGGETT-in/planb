@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "plan B - pre-send check",
   "version": "0.1.0",
-  "description": "check a campaign draft before it sends. read-only: observes only what your own dashboard session already loaded, and only after you start a capture.",
+  "description": "check a campaign draft before it sends. read-only: observes only what your own dashboard session already loaded, and only after you start a capture or switch on automatic capture yourself.",
   "permissions": ["scripting", "storage", "sidePanel"],
   "host_permissions": [
     "*://*.moengage.com/*",

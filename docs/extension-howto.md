@@ -8,9 +8,11 @@ The hard lines hold by construction:
 
 - **read-only** — it never makes a request of its own, never modifies one,
   never touches the page. It only watches responses the dashboard already fetched.
-- **human-initiated** — nothing is captured until you click *start capture on
-  this tab*. No background polling, no automated navigation. Capture state dies
-  with the browser session.
+- **human-initiated** — nothing is captured until you ask for it, either by
+  clicking *start capture* or by switching on *capture campaign screens
+  automatically*, which is off until you turn it on. No background polling, no
+  automated navigation. Running the checks is always a click: nothing leaves the
+  browser on its own. Captured data dies with the browser session.
 - **same determinism** — the server cannot tell an extension capture from a
   manual HAR upload; `tests/test_extension_contract.py` pins that shape.
 
@@ -25,12 +27,28 @@ The hard lines hold by construction:
 
 1. Open a campaign draft in the MoEngage dashboard.
 2. Click the plan B icon — the side panel opens.
-3. Click **start capture on this tab**, then **reload page** (or just click
+3. Click **start capture**, then **reload page** (or just click
    through the campaign's steps). The panel counts captured responses.
 4. Click **run the checks**. The verdict renders in the panel: findings with
    severity, and a *fix in: …* line telling the marketer which dashboard step
    to open — content, audience, delivery controls, or the template picker.
+   The line under the verdict names the campaign that was checked.
 5. Fix, reload, re-run. Same capture, same verdict, every time.
+
+## the flow a customer actually lives with
+
+Tick **capture campaign screens automatically** in the panel, once. After that:
+
+1. Create a campaign, or open a draft to edit. It captures itself, no clicks.
+2. Open the panel and click **run the checks**.
+3. Move on to the next campaign. Nothing to clear and nothing to re-arm: when a
+   different campaign's draft loads, the buffer drops the previous one, so the
+   verdict is always about the campaign on screen. The line under the verdict
+   names it, so this is checkable rather than merely promised.
+
+The toggle survives closing the browser, which the one-off *start capture* does
+not. Untick it to stop observing entirely. Demo the manual flow when the point
+is the hard lines, and this one when the point is what the job feels like.
 
 Anything not verifiable is listed under *could not verify* with the reason —
 the panel never silently passes, same as everywhere else in plan B.

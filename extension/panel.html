@@ -44,6 +44,11 @@
   .dot.armed { background: var(--amber); }
   .dot.active { background: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
   .hint { color: var(--gray); font-size: 12px; margin-top: 9px; }
+  .auto { display: flex; align-items: center; gap: 7px; margin-top: 10px;
+          font-size: 12.5px; cursor: pointer; }
+  .auto input { accent-color: var(--teal); }
+  .which { font-size: 12px; color: var(--gray); margin: -4px 2px 10px; }
+  .which[hidden] { display: none; }
 
   .err { color: var(--red); font-size: 12.5px; margin-top: 9px; }
 
@@ -106,8 +111,14 @@
       <button id="reload" class="ghost" disabled>reload page</button>
     </div>
     <div class="status"><span class="dot" id="dot"></span><span id="capcount">capture is off.</span></div>
+    <label class="auto">
+      <input type="checkbox" id="autocapture">
+      <span>capture campaign screens automatically</span>
+    </label>
     <p class="hint" id="hint">start once, then reload the campaign page - the observer loads
-    with the page and stays on across reloads until you stop it or close the browser.</p>
+    with the page and stays on across reloads until you stop it or close the browser.
+    turn on automatic capture and there is nothing to click first: opening a campaign
+    screen captures it, until you turn it back off. running the checks is always a click.</p>
   </div>
 
   <div class="card">
@@ -119,6 +130,7 @@
   </div>
 
   <div class="verdict" id="verdict"></div>
+  <div class="which" id="which" hidden></div>
   <a id="viewrun" target="_blank" rel="noopener" hidden>view the full report on plan B →</a>
   <div id="findings"></div>
   <div id="notverified"></div>
@@ -134,6 +146,7 @@
     </label>
   </details>
 
+  <script src="shared.js"></script>
   <script src="panel.js"></script>
 </body>
 </html>

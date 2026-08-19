@@ -1,8 +1,14 @@
-// the panel: arm capture (human click) as persistent content scripts on
-// moengage tabs so the observer survives reloads - the draft json loads while
-// the page boots, so document_start registration is the only timing that works.
-// captures are packaged as a synthetic HAR and sent to the plan B server's
-// existing /api/check - the same pipeline the manual upload uses, byte for byte.
+// the panel: arm capture as content scripts on moengage tabs so the observer
+// survives reloads - the draft json loads while the page boots, so
+// document_start registration is the only timing that works. captures are
+// packaged as a synthetic HAR and sent to the plan B server's existing
+// /api/check - the same pipeline the manual upload uses, byte for byte.
+//
+// arming happens two ways, both starting with a human. "start capture" arms
+// this browser session only. the automatic-capture toggle arms until it is
+// turned off, so opening a campaign screen is enough and there is nothing to
+// click first. running the checks is still a click either way: nothing leaves
+// the browser on its own.
 
 const el = (id) => document.getElementById(id);
 
@@ -15,14 +21,10 @@ const WHERE = [
   [/link|url/i, "fix in: the links inside your content"],
 ];
 
-const SCRIPTS = [
-  { id: "planb-bridge", js: ["bridge.js"], matches: ["*://*.moengage.com/*"],
-    runAt: "document_start", persistAcrossSessions: false },
-  { id: "planb-tap", js: ["tap.js"], matches: ["*://*.moengage.com/*"],
-    runAt: "document_start", world: "MAIN", persistAcrossSessions: false },
-];
+// PLANB_SCRIPTS, PLANB_SCRIPT_IDS and the buffer rules come from shared.js
 
 let tabId = null;
+let autocapture = PLANB_AUTOCAPTURE_DEFAULT;
 
 async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -32,6 +34,41 @@ async function activeTab() {
 async function armed() {
   const scripts = await chrome.scripting.getRegisteredContentScripts();
   return scripts.some((s) => s.id === "planb-tap");
+}
+
+async function disarm() {
+  await chrome.scripting.unregisterContentScripts({ ids: PLANB_SCRIPT_IDS }).catch(() => {});
+}
+
+// persist = survive a browser restart, which is what automatic capture means.
+// a hand-armed session stays session-only, exactly as it always did.
+async function arm(persist) {
+  if (await armed()) await disarm();
+  await chrome.scripting.registerContentScripts(
+    PLANB_SCRIPTS.map((s) => Object.assign({}, s, { persistAcrossSessions: persist })));
+}
+
+// the observer loads with a page, so pages already open when capture is armed
+// would otherwise need a reload. inject into them once, now.
+//
+// the url filter below is a convenience, not the guard: chrome documents it as
+// ignored when the permissions do not back it, which would hand us every tab.
+// we also hold localhost host permission, so an unchecked loop could tap the
+// plan B site itself. the explicit host test is what keeps the tap on moengage.
+const MOENGAGE_TAB = /^https?:\/\/([^/]+\.)?moengage\.com(\/|$)/i;
+
+async function injectOpenTabs() {
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({ url: "*://*.moengage.com/*" });
+  } catch (e) { return; }
+  for (const tab of tabs) {
+    if (tab.id == null || !MOENGAGE_TAB.test(tab.url || "")) continue;
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["bridge.js"] })
+      .catch(() => {});
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["tap.js"],
+                                           world: "MAIN" }).catch(() => {});
+  }
 }
 
 async function captures() {
@@ -47,6 +84,12 @@ async function refresh() {
   const on = await armed();
 
   el("start").textContent = on ? "stop capturing" : "start capture";
+  // with automatic capture on, the toggle owns the observer; one control at a
+  // time, so there is never a button that silently fights the checkbox.
+  el("start").disabled = autocapture;
+  el("start").title = autocapture
+    ? "automatic capture is on. turn it off to control capture by hand."
+    : "";
   el("reload").disabled = !on;
 
   let status, dotState;
@@ -54,7 +97,9 @@ async function refresh() {
     status = "capture is off. click start, then reload the campaign page.";
     dotState = "";
   } else if (!meta.ready) {
-    status = "armed. reload the campaign page so the observer loads with it.";
+    status = autocapture
+      ? "automatic capture is on. open or reload a campaign screen and it captures itself."
+      : "armed. reload the campaign page so the observer loads with it.";
     dotState = "armed";
   } else {
     status = `observer active · saw ${meta.seen || 0} dashboard call(s) · captured ${list.length}.`;
@@ -110,9 +155,15 @@ function render(result, server) {
   };
   const [cls, text] = labels[result.verdict] || ["incomplete", result.verdict];
   const channel = (result.capture && result.capture.channel) || "";
+  const name = (result.capture && result.capture.campaign_name) || "";
   verdict.className = "verdict " + cls;
   verdict.textContent = (channel ? channel + " campaign · " : "")
     + `${text} (${result.checks_run} checks, ${result.duration_ms} ms)`;
+  // with capture running unattended, say which campaign this verdict is about:
+  // it is the one line that catches a stale buffer before anyone acts on it
+  const which = el("which");
+  which.textContent = name ? "checked: " + name : "";
+  which.hidden = !name;
 
   el("findings").innerHTML = "";
   for (const f of result.findings || []) {
@@ -182,9 +233,9 @@ el("start").addEventListener("click", async () => {
   if (tab) tabId = tab.id;
   try {
     if (await armed()) {
-      await chrome.scripting.unregisterContentScripts({ ids: ["planb-bridge", "planb-tap"] });
+      await disarm();
     } else {
-      await chrome.scripting.registerContentScripts(SCRIPTS);
+      await arm(false);
       // arm the current page too, so clicking through steps captures without a reload
       if (tabId != null) {
         await chrome.scripting.executeScript({ target: { tabId }, files: ["bridge.js"] })
@@ -210,6 +261,8 @@ el("clear").addEventListener("click", async () => {
     await chrome.storage.session.remove(["cap_" + tabId, "meta_" + tabId]);
   }
   el("verdict").className = "verdict";
+  el("which").hidden = true;
+  el("which").textContent = "";
   el("viewrun").hidden = true;
   el("findings").innerHTML = "";
   el("notverified").innerHTML = "";
@@ -249,6 +302,25 @@ el("viewrun").addEventListener("click", (event) => {
   if (url) chrome.tabs.create({ url });
 });
 
+// the consent switch. on: arm persistently and cover pages already open, so
+// the next campaign screen captures itself. off: stop observing outright.
+el("autocapture").addEventListener("change", async () => {
+  el("error").textContent = "";
+  autocapture = el("autocapture").checked;
+  await chrome.storage.local.set({ autocapture });
+  try {
+    if (autocapture) {
+      await arm(true);
+      await injectOpenTabs();
+    } else {
+      await disarm();
+    }
+  } catch (e) {
+    el("error").textContent = "could not change automatic capture: " + e.message;
+  }
+  refresh();
+});
+
 el("server").addEventListener("change", () =>
   chrome.storage.local.set({ server: el("server").value.trim() }));
 el("livelinks").addEventListener("change", () =>
@@ -258,9 +330,13 @@ chrome.storage.session.onChanged.addListener(refresh);
 chrome.tabs.onActivated.addListener((info) => { tabId = info.tabId; refresh(); });
 
 (async () => {
-  const got = await chrome.storage.local.get(["server", "livelinks"]);
+  const got = await chrome.storage.local.get(["server", "livelinks", "autocapture"]);
   if (got.server) el("server").value = got.server;
   el("livelinks").checked = !!got.livelinks;
+  autocapture = got.autocapture === undefined ? PLANB_AUTOCAPTURE_DEFAULT : !!got.autocapture;
+  el("autocapture").checked = autocapture;
+  // the worker re-arms at browser start; if that failed, put it right on open
+  if (autocapture && !(await armed())) await arm(true).catch(() => {});
   const tab = await activeTab();
   if (tab) tabId = tab.id;
   refresh();

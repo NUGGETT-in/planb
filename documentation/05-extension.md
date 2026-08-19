@@ -19,10 +19,15 @@ design is defensive:
 - It **never modifies a request or response**. The page receives exactly what it
   would have received.
 - It **never touches the DOM**. No injected UI, no reading rendered content.
-- It **captures nothing until a human clicks start**. The observer scripts are
-  registered on that click and unregistered on stop.
-- **Capture state dies with the browser session.** Everything lives in
-  `chrome.storage.session`.
+- It **captures nothing until a human says so**. The observer scripts are
+  registered on that instruction and unregistered when it is withdrawn. There
+  are two ways to give it, and both start with a person: *start capture* arms
+  the current browser session, and the *capture campaign screens automatically*
+  toggle arms until it is switched off. The toggle is off on a fresh install.
+- **Nothing leaves the browser on its own.** Running the checks is a click in
+  every mode. Automatic capture fills a local buffer; it never posts one.
+- **Captured data dies with the browser session.** Everything lives in
+  `chrome.storage.session`, whichever way capture was armed.
 
 ## Four layers
 
@@ -34,6 +39,10 @@ page world            isolated world        service worker        side panel
 tap.js         ──→    bridge.js      ──→    background.js   ←──→  panel.js
 patches fetch         postMessage to        buffers per tab       arms capture,
 and XHR               chrome.runtime        keeps the badge       posts to server
+                                                  ↑                    ↑
+                                                  └──── shared.js ─────┘
+                                             script definitions, the consent
+                                             default, the one-campaign rule
 ```
 
 ### `tap.js`, the observer
@@ -71,6 +80,15 @@ world, listens for `window.postMessage` events tagged `source: "planb-tap"`, and
 forwards them. It validates `event.source === window` and the tag before
 forwarding anything.
 
+### `shared.js`, the definitions both sides need
+
+The panel and the service worker both arm capture and both reason about the
+buffer, so the rules live in one file loaded by each (`importScripts` in the
+worker, a script tag in the panel). It holds the content-script definitions,
+`PLANB_AUTOCAPTURE_DEFAULT` (the consent default, `false`), and `planbAbsorb`,
+the buffer rule described under the next heading. A test asserts neither side
+keeps a private copy.
+
 ### `background.js`, the buffer
 
 The MV3 service worker. Buffers captures per tab in `chrome.storage.session`
@@ -78,22 +96,85 @@ under `cap_{tabId}`, and tap health under `meta_{tabId}`.
 
 - One entry per URL, newest wins, so re-fetching the same draft replaces its
   entry instead of accumulating duplicates.
+- **One campaign at a time.** When a draft arrives for a campaign other than the
+  one already buffered, the buffer starts again. See below.
 - Capped at 50 entries per tab.
 - Sets a badge with the capture count so state is visible without opening the
   panel, and clears the badge when the panel clears a tab.
 
-It registers no scripts of its own. All injection is driven by the panel, which
-means by a human click.
+The one thing it does unasked is re-register the observer when the browser
+starts, and only when the user has already switched automatic capture on. That
+reconciliation is **additive only**: it can arm what the user asked to have
+armed, and it never unregisters anything, so a hand-armed session is never
+disturbed by it. A test pins that `background.js` contains no unregister call at
+all.
+
+#### One campaign at a time, and why
+
+This rule exists because of automatic capture, and it is the reason the feature
+is safe rather than merely convenient.
+
+Capture used to be clicked on per campaign, so a tab's buffer held one draft.
+Left armed, a marketer who reviews campaign A and then opens campaign B leaves
+**both** drafts in the buffer. Extraction takes the first value it finds for a
+field, and the first entry is the older campaign, so the verdict would describe
+the campaign they already left. Nothing on screen would say so. That is a
+silent wrong answer, which the product forbids more strictly than a missing one.
+
+`planbAbsorb` prevents it. The draft URL names its campaign
+(`/draft/campaigns/get/{id}`, matched by `PLANB_CAMPAIGN_ID`); template metadata
+does not, because it is keyed by template. When a draft arrives whose campaign
+id differs from the one already buffered, the buffer is emptied first, which
+also discards the previous campaign's template metadata. Without that, a paused
+template from campaign A could decide `wa_template_active` for campaign B.
+
+Re-fetching the *same* campaign, which the dashboard does as a marketer clicks
+between steps, evicts nothing: it replaces that URL's entry so the check sees
+the latest edit.
+
+[`test_autocapture.py`](../tests/test_autocapture.py) pins all of this, and it
+first asserts the bug itself, so the test would fail if the rule were quietly
+removed. The verdict line in the panel also names the campaign it checked, which
+is the last line of defence if a buffer is ever stale for a reason the rule does
+not cover.
 
 ### `panel.js`, the surface
 
 The side panel. It arms and disarms capture, renders the verdict, and talks to
 the server.
 
-**Arming** registers both scripts as persistent content scripts via
+**Arming** registers both scripts as content scripts via
 `chrome.scripting.registerContentScripts`, so the observer survives page reloads,
-and also injects them into the current tab immediately, so clicking through the
-campaign's steps captures without needing a reload first.
+and also injects them into the already-open tab immediately, so clicking through
+the campaign's steps captures without needing a reload first.
+
+The two modes differ in exactly one registration flag and in which tabs get the
+immediate injection:
+
+| | *start capture* | *capture campaign screens automatically* |
+|---|---|---|
+| `persistAcrossSessions` | `false` | `true` |
+| Injected into | the active tab | every open MoEngage tab |
+| Survives a browser restart | no | yes |
+| Turned off by | the same button | the same toggle |
+
+Nothing else changes. Both modes register the same two scripts against the same
+`*://*.moengage.com/*` match, and both capture only what the URL filter already
+allowed, so automatic capture observes no more than a hand-armed session does.
+It just does not need arming again tomorrow.
+
+While the toggle is on, the *start capture* button is disabled and says so on
+hover. One control owns the observer at a time, so there is never a button that
+silently fights the checkbox.
+
+**Why there is no "campaign screen" URL pattern.** The obvious implementation of
+"capture when they open a campaign" is to match the dashboard's create and edit
+URLs. This does not do that, deliberately: no real capture of those page URLs
+has been verified, and inventing patterns would mean guessing which screens a
+customer's dashboard uses. It is unnecessary anyway. The tap's filter already
+admits only the draft and template responses, and those fire precisely when
+somebody opens a campaign. Scoping by the response that was verified beats
+scoping by a page URL that was not.
 
 **Running the check** packages the buffered captures into a synthetic HAR and
 POSTs it as multipart form data to `/api/check`, with `vendor=moengage` and
@@ -118,6 +199,14 @@ one.
 The `could not verify` list renders below the findings, same as everywhere else
 in the product.
 
+**The campaign review list** renders above the findings, from the `summary` array
+`/api/check` returns. The panel does not build it: the server computes it once in
+[`summary.py`](../app/summary.py) and both surfaces render the same rows, so the
+panel and the result page cannot disagree about what was captured. Rows carrying
+`warn` are highlighted, which is how a bypassed frequency cap or a non-`ACTIVE`
+template status is visible in the panel even before the findings are read.
+Clearing the panel empties it along with everything else.
+
 ## The synthetic HAR
 
 `toHar(list)` in [`panel.js`](../extension/panel.js) wraps captures in the
@@ -140,8 +229,9 @@ minimum valid HAR structure:
 This is the contract between the extension and the server, and it is pinned from
 the Python side. [`test_extension_contract.py`](../tests/test_extension_contract.py)
 rebuilds this exact structure and runs it through the real parse, extract, and
-check pipeline for push, SMS, and email drafts, plus the case where nothing
-matches. If either side drifts, that test breaks before a user does.
+check pipeline for classic push, rich-push (the merlin-era editor, whose content
+comes from the `moeBackup` paths), SMS, and email drafts, plus the case where
+nothing matches. If either side drifts, that test breaks before a user does.
 
 Extension runs are also visible as such: the filename is
 `extension-capture.har`, and [`result.html`](../templates/result.html) adds
@@ -191,8 +281,13 @@ Minimum Chrome version 123, which is what `registerContentScripts` with
 4. Reload, or click through the campaign's steps. The panel counts calls seen
    and responses captured.
 5. Click **run the checks**. The captures become a HAR, get posted, and the
-   verdict renders in the panel with fix hints.
+   verdict renders in the panel, naming the campaign it checked, with fix hints.
 6. Every run is stored server-side, so **view the full run** opens `/runs/{id}`.
 7. Fix, reload, re-run. Same capture, same verdict, every time.
+
+With automatic capture switched on, steps 3 and 4 disappear: opening a campaign
+screen, or creating a new campaign, captures it. The marketer opens the panel
+and clicks **run the checks**. Moving on to the next campaign needs nothing at
+all, because the buffer follows whichever campaign is on screen.
 
 Next: [06-operations.md](06-operations.md).
