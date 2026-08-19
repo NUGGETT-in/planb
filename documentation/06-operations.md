@@ -42,17 +42,21 @@ store holds customer captures.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-58 tests across six files, all offline. Every HTTP client is monkeypatched, so
-the suite never touches MoEngage or the network.
+86 tests across nine files (90 cases once parametrisation expands), all offline.
+Every HTTP client is monkeypatched, so the suite never touches MoEngage or the
+network.
 
 | File | Tests | Covers |
 |---|---|---|
-| [`test_pipeline.py`](../tests/test_pipeline.py) | 23 | HAR parsing, both rulesets, the engine contract, the site end to end, the SMS rules |
+| [`test_pipeline.py`](../tests/test_pipeline.py) | 25 | HAR parsing, both rulesets, the engine contract, the site end to end, the SMS and email rules |
 | [`test_collector.py`](../tests/test_collector.py) | 11 | Pagination, nesting normalisation, enrichment, waste arithmetic, audit assembly |
 | [`test_report.py`](../tests/test_report.py) | 7 | Totals, cost ranking, required sections, escaping, the naming rule |
 | [`test_report_ingest.py`](../tests/test_report_ingest.py) | 7 | Signature auth, zip and gzip unpacking, tolerant CSV headers, the directory bridge |
-| [`test_server.py`](../tests/test_server.py) | 6 | Every route answers, human errors get pages, API errors stay JSON |
-| [`test_extension_contract.py`](../tests/test_extension_contract.py) | 4 | The synthetic HAR shape, across push, SMS, and email |
+| [`test_server.py`](../tests/test_server.py) | 7 | Every route answers, human errors get pages, API errors stay JSON, the channel is named |
+| [`test_extension_contract.py`](../tests/test_extension_contract.py) | 5 | The synthetic HAR shape, across classic push, rich push, SMS, and email |
+| [`test_summary.py`](../tests/test_summary.py) | 5 | The campaign review list: grouping, compliance switches, clipping, invented rows |
+| [`test_docs.py`](../tests/test_docs.py) | 5 | The drift guard: docs quote the real versions, rule table, test counts, and every module |
+| [`test_autocapture.py`](../tests/test_autocapture.py) | 14 | Automatic capture: the one-campaign buffer rule, and the consent and read-only lines |
 
 Tests that isolate state monkeypatch `store.DB_PATH` and `server.RAW_DIR` to
 `tmp_path`. Do the same in any new test that writes, or it will pollute the real
@@ -66,6 +70,12 @@ rather than code behaviour, and they are the ones to keep green above all others
 - `test_missing_route_reports_not_verified_never_guesses`, the guard never guesses
 - `test_untrusted_text_is_escaped`, no injection into the deliverable
 - `test_naming_rules`, the retired brand name never appears
+- `test_missing_fields_never_invent_rows`, the review list shows only what was
+  actually captured
+- `test_the_verdict_describes_the_campaign_on_screen_not_the_previous_one`, an
+  unattended capture never checks a campaign the marketer already left
+- `test_automatic_capture_is_off_until_a_human_turns_it_on`, consent
+- `test_no_polling_anywhere_in_the_extension`, no background polling, ever
 
 ### CI
 
@@ -96,8 +106,8 @@ See [03-check-pipeline.md](03-check-pipeline.md) for the formats.
 
 | File | Controls |
 |---|---|
-| [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run |
-| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage |
+| [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run (currently version 3, 18 rules) |
+| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 5) |
 | [`../rulesets/demo.json`](../rulesets/demo.json) | The synthetic test vendor |
 | [`../rates.yaml`](../rates.yaml) | Per-channel rupee rates for the waste arithmetic |
 
@@ -190,14 +200,35 @@ money total, and only collected history produces figures. The SMS unicode rule i
 the clearest candidate to fix first, since it already computes the extra segment
 count that the cost follows.
 
-### Version drift in the docs — fixed
+### Version drift in the docs — fixed, and now guarded
 
-Fixed when this documentation was folded into the repo (18 aug 2026): the README
-now says ruleset v4 and port 8321, the `extraction.py` docstring describes how
-rulesets actually grow, the report-export how-to uses port 8321, and
-[`audit.py`](../app/audit.py) reads `rulepack_version` from the loaded pack
-instead of hardcoding it — with a test pinning that the audit always reports the
-pack actually in force.
+This has been fixed twice, which is the interesting part.
+
+**First pass (18 aug 2026)**, when this documentation was folded into the repo:
+the README moved to ruleset v4 and port 8321, the `extraction.py` docstring
+started describing how rulesets actually grow, the report-export how-to moved to
+port 8321, and [`audit.py`](../app/audit.py) began reading `rulepack_version`
+from the loaded pack instead of hardcoding it, with a test pinning that the
+audit always reports the pack actually in force.
+
+**Second pass (19 aug 2026).** It drifted again within a day, because the
+content files are the fastest-moving part of the codebase and updating a YAML
+version number does not remind anyone to update prose. The docs had gone stale
+on: ruleset v4 (actually v5, with the merlin-era rich-push paths undocumented),
+pack v2 with 16 rules (actually v3 with 18, the two email rules undocumented),
+58 tests across six files (actually 67 across seven), and
+[`summary.py`](../app/summary.py) plus the entire campaign review list, which
+was documented nowhere at all.
+
+**The guard.** [`test_docs.py`](../tests/test_docs.py) now reads the real
+rulepack, the real rulesets, and the real test files, and asserts the docs quote
+those numbers correctly. Bumping a pack version without touching the prose fails
+CI. It also asserts every module in `app/` is named somewhere in this folder, so
+the next `summary.py` cannot arrive undocumented.
+
+The guard covers counts and coverage, not meaning: it cannot tell whether a new
+rule's description is accurate, only that a rule count and a version are.
+Reviewing the prose is still a human job.
 
 ### Deprecated FastAPI startup hook
 

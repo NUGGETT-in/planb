@@ -59,9 +59,14 @@ scope by definition.
 ### No scraping, no automation, no polling
 
 There is no headless browser, no automated navigation, no background polling of
-anyone's dashboard. Campaign capture is human-initiated only: a person exports a
-HAR file, or clicks "start capture" in the extension. The extension observes
+anyone's dashboard. Campaign capture is human-authorised only: a person exports
+a HAR file, or arms the extension's observer. Arming is either a one-off click
+or a standing opt-in that survives restarts, and in both cases it is off until a
+human turns it on and revocable from the same control. The extension observes
 responses the dashboard already fetched, and never issues a request of its own.
+Posting a capture to the server is a separate click every time, so no campaign
+is checked without somebody asking for it. See
+[05-extension.md](05-extension.md).
 
 ### Determinism
 
@@ -126,6 +131,7 @@ intent itself, so it never blocks a send.
 | Term | Meaning |
 |---|---|
 | **capture** | One parsed HAR file plus the fields extracted from it |
+| **campaign review list** | Every captured field, grouped by the dashboard step that owns it, shown next to the verdict |
 | **check run** | One evaluation of a rulepack against one capture, stored forever |
 | **ruleset** | A JSON file mapping one vendor's API responses to normalised fields |
 | **rulepack** | A versioned YAML file of checks to run against those fields |
@@ -138,7 +144,9 @@ intent itself, so it never blocks a send.
 
 - **The marketer** uses the extension side panel or the upload form, sees a
   verdict, and gets a "fix in: the content step" hint pointing at the dashboard
-  screen to open.
+  screen to open. Below the verdict is the campaign review list: everything that
+  was captured, grouped by dashboard step, so the whole campaign can be eyeballed
+  on one screen without clicking back through it.
 - **The buyer** reads the audit report: findings ranked by rupee impact, each
   with its arithmetic shown, and a visible list of what could not be checked
   alongside the access that would unlock it.
