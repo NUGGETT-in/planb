@@ -6,6 +6,10 @@ mapping url patterns to the fields inside the response body. changing what we re
 from a vendor means editing a ruleset file, not shipping software. rulesets are
 interpreted, never evaluated as code.
 
+a ruleset has three sections. `matchers` read values at known paths, `derive`
+computes a field from another by substring, and `harvest` pulls urls out of the
+copy that matchers already extracted. all three are interpreted data.
+
 rulesets grow only from verified captures: every matcher in rulesets/moengage.json
 was written from a real dashboard capture (push and whatsapp from HARs, sms and
 email from live extension captures). a screen we have not captured extracts an
@@ -16,6 +20,7 @@ import fnmatch
 import json
 from pathlib import Path
 
+from app.deeplinks import harvest_urls
 from app.har_parser import HarCapture
 
 RULESETS_DIR = Path(__file__).resolve().parent.parent / "rulesets"
@@ -81,6 +86,16 @@ def extract_campaign(capture: HarCapture, vendor: str) -> dict:
             if needle.lower() in source_value:
                 result["fields"][derivation["out"]] = out_value
                 break
+
+    # harvested fields: urls live inside message copy rather than at a path of
+    # their own, so the ruleset names the fields to read them out of and the
+    # harvester does the reading. which fields is data; how to find a url is code.
+    for harvest in ruleset.get("harvest", []):
+        sources = harvest.get("from") or []
+        values = [result["fields"].get(name) for name in sources]
+        urls = harvest_urls(*values)
+        if urls:
+            result["fields"][harvest["out"]] = urls
 
     if not result["matched"]:
         result["unmatched_note"] = (

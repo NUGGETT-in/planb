@@ -152,15 +152,19 @@ def test_clean_campaign_is_clean():
 
 def test_dead_links_become_findings(monkeypatch):
     class _Resp:
-        def __init__(self, status):
+        """stands in for an httpx response: the link checker reads the final url
+        and the body as well as the status, so the double carries all three."""
+        def __init__(self, status, url="https://example.com/offer"):
             self.status_code = status
+            self.url = url
+            self.headers = {"content-type": "text/html"}
+            self.text = "<title>gone</title>"
 
     class _FakeClient:
         def __init__(self, **kw): pass
         def __enter__(self): return self
         def __exit__(self, *a): return False
-        def head(self, url): return _Resp(404)
-        def get(self, url): return _Resp(404)
+        def get(self, url): return _Resp(404, url)
 
     monkeypatch.setattr(check_engine.httpx, "Client", _FakeClient)
     verdict = run_checks(_extracted(), network=True)

@@ -42,7 +42,7 @@ store holds customer captures.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-86 tests across nine files (90 cases once parametrisation expands), all offline.
+112 tests across ten files (125 cases once parametrisation expands), all offline.
 Every HTTP client is monkeypatched, so the suite never touches MoEngage or the
 network.
 
@@ -56,6 +56,7 @@ network.
 | [`test_extension_contract.py`](../tests/test_extension_contract.py) | 5 | The synthetic HAR shape, across classic push, rich push, SMS, and email |
 | [`test_summary.py`](../tests/test_summary.py) | 5 | The campaign review list: grouping, compliance switches, clipping, invented rows |
 | [`test_docs.py`](../tests/test_docs.py) | 5 | The drift guard: docs quote the real versions, rule table, test counts, and every module |
+| [`test_deeplinks.py`](../tests/test_deeplinks.py) | 26 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 14 | Automatic capture: the one-campaign buffer rule, and the consent and read-only lines |
 
 Tests that isolate state monkeypatch `store.DB_PATH` and `server.RAW_DIR` to
@@ -76,6 +77,10 @@ rather than code behaviour, and they are the ones to keep green above all others
   unattended capture never checks a campaign the marketer already left
 - `test_automatic_capture_is_off_until_a_human_turns_it_on`, consent
 - `test_no_polling_anywhere_in_the_extension`, no background polling, ever
+- `test_an_app_only_campaign_is_not_reported_clean`, a deeplink nobody could
+  follow is never a pass
+- `test_a_javascript_shell_is_not_called_rendered`, the honest limit of a link
+  check, reported rather than hidden
 
 ### CI
 
@@ -106,8 +111,8 @@ See [03-check-pipeline.md](03-check-pipeline.md) for the formats.
 
 | File | Controls |
 |---|---|
-| [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run (currently version 3, 18 rules) |
-| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 5) |
+| [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run (currently version 4, 20 rules) |
+| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 6) |
 | [`../rulesets/demo.json`](../rulesets/demo.json) | The synthetic test vendor |
 | [`../rates.yaml`](../rates.yaml) | Per-channel rupee rates for the waste arithmetic |
 
@@ -182,14 +187,23 @@ using the generation date. Reports also expire 7 days after generation.
 
 Real and worth fixing, in rough priority order. None of these break a test today.
 
-### `links_resolve` cannot fire on real captures
+### `links_resolve` cannot fire on real captures — fixed
 
-The rule requires a `links` field, but
-[`moengage.json`](../rulesets/moengage.json) extracts no such field. Only the
-synthetic `demo` ruleset does. Every real MoEngage run therefore reports
-`links_resolve` as "missing input", correctly but uselessly. The rule itself is
-implemented and tested; it needs a ruleset field that harvests URLs out of the
-message body.
+Closed by ruleset v6 (20 aug 2026). The ruleset's `harvest` block now pulls URLs
+out of the copy fields, so the link rules run on real captures. Two silent
+passes were found and fixed on the way: a campaign whose only link was an
+app-scheme deeplink used to report clean, and so did a link that answered `200`
+from the wrong page. See [03-check-pipeline.md](03-check-pipeline.md).
+
+### A link check cannot see a javascript-rendered page
+
+Real and unfixable at this layer, so it is reported rather than hidden. When a
+URL answers with an HTML shell that JavaScript fills in, `deeplinks_land`
+reports `could_not_verify` naming the reason instead of calling the page good.
+Closing it needs a headless browser, which is a dependency and a hard-line
+decision, not a code change. The contract in
+[`deeplinks.py`](../app/deeplinks.py) is shaped so a browser-backed renderer
+slots in behind `follow_url` without touching the rules.
 
 ### Findings carry no rupee figure
 

@@ -18,6 +18,7 @@ PLANE A: pre-send check                    PLANE B: historical audit
                        ↓                     report export ──────┘  enrich.py
                   extraction.py                     ↓              report_ingest.py
                   (rulesets/*.json)            campaign_history
+                  + deeplinks.py
                        ↓                            ↓
                   check_engine.py                audit.py
                   (rulepacks/*.yaml)          (rates.yaml, waste math)
@@ -59,8 +60,9 @@ capture arrived, without the engine changing.
 | Module | Lines | Responsibility |
 |---|---|---|
 | [`har_parser.py`](../app/har_parser.py) | 89 | HAR bytes to a list of captured responses. Format-generic, vendor-blind. |
-| [`extraction.py`](../app/extraction.py) | 91 | Captured responses to one flat field dict, driven by a vendor ruleset. |
-| [`check_engine.py`](../app/check_engine.py) | 234 | Field dict plus rulepack to a verdict. Seven logic types, all fixed functions. |
+| [`extraction.py`](../app/extraction.py) | 106 | Captured responses to one flat field dict, driven by a vendor ruleset. |
+| [`check_engine.py`](../app/check_engine.py) | 327 | Field dict plus rulepack to a verdict. Nine logic types, all fixed functions. |
+| [`deeplinks.py`](../app/deeplinks.py) | 235 | Harvest urls out of campaign copy, classify them, and follow the web ones to whatever finally answers. |
 | [`summary.py`](../app/summary.py) | 90 | The same field dict rendered as the campaign review list, grouped by dashboard step. Render-time only: it stores nothing and no rule reads it. |
 
 Detail: [03-check-pipeline.md](03-check-pipeline.md).

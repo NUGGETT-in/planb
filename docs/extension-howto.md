@@ -53,6 +53,16 @@ is the hard lines, and this one when the point is what the job feels like.
 Anything not verifiable is listed under *could not verify* with the reason —
 the panel never silently passes, same as everywhere else in plan B.
 
+Under *settings*, **also open the campaign's links and check where they land**
+turns on link checking. With it on, plan B follows every web link in the copy and
+reports the ones that are dead, the ones still carrying an unresolved token, and
+the ones that answer but land on the site homepage instead of the page they point
+at, which is what a deeplink to a deleted product usually does. App deeplinks
+(`myapp://…`) cannot be followed by a link check, and pages drawn by javascript
+cannot be read by one: both are listed under *could not verify* rather than
+counted as fine. It is off by default because it makes real requests to the
+destination site.
+
 The server url lives under *settings* in the panel (default
 `http://localhost:8321`), so the same build points at a hosted plan B later
 without a code change.

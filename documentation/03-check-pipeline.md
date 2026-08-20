@@ -127,11 +127,37 @@ by [`test_whatsapp_draft_extraction_joins_draft_and_template`](../tests/test_pip
 | `root` | Dotted path to the object the field paths are relative to |
 | `fields` | Output name to input path, or to a list of fallback paths |
 | `derive` | Compute a field by substring-matching another field, lowercased |
+| `harvest` | Pull every URL out of the named fields into a list field |
 | `note` | Provenance. Every ruleset says what real capture verified it |
+
+### Harvested fields
+
+`matchers` and `derive` both assume a value sits at a path. URLs do not: they
+live inside the message copy, and in email inside HTML `href` attributes. The
+`harvest` block names the fields to read them out of.
+
+```json
+"harvest": [
+  {"out": "links", "from": ["body", "android_body", "subject", "template_body"]}
+]
+```
+
+Which fields to read is data; how to recognise a URL is code, in
+[`deeplinks.py`](../app/deeplinks.py). The harvester walks strings, lists and
+nested dicts (rich push buries copy several levels down), de-duplicates while
+keeping order, and trims sentence punctuation so `visit https://acme.in/sale.`
+yields no trailing full stop.
+
+One deliberate exception to that trimming: braces are kept when they close a
+token the URL opened, so `https://acme.in/p/{{product_id}}` survives intact.
+That URL is precisely the one worth reporting, and truncating it at the brace
+would hide it. The field is only set when at least one URL is found, so a
+campaign with no links reports `not_verified` on the link rules rather than
+passing them over an empty list.
 
 ### The shipped rulesets
 
-**[`moengage.json`](../rulesets/moengage.json)**, version 5. Two matchers. The
+**[`moengage.json`](../rulesets/moengage.json)**, version 6. Two matchers. The
 draft matcher pulls 26 fields covering content, sender identity, segmentation,
 and delivery controls. The template matcher reads `/template_meta/{id}` for
 WhatsApp template name, status, body, category, language, and provider.
@@ -207,7 +233,7 @@ Pinned by [`test_missing_route_reports_not_verified_never_guesses`](../tests/tes
 
 ### Logic types
 
-Seven, each a fixed Python function selected by name. Nothing is `eval`'d.
+Nine, each a fixed Python function selected by name. Nothing is `eval`'d.
 
 | Type | Config | Fails when |
 |---|---|---|
@@ -218,6 +244,8 @@ Seven, each a fixed Python function selected by name. Nothing is `eval`'d.
 | `value_in` | `path`, `allowed` | The value is not in the allowed list |
 | `sms_unicode_segments` | `path` | Non-GSM characters increase the billed segment count |
 | `links_resolve` | `path` | Any URL returns 4xx/5xx or is unreachable |
+| `urls_without_tokens` | `path` | A URL still carries an unresolved personalisation token |
+| `deeplinks_land` | `path` | A URL answers, but not from the page it pointed at |
 
 Findings carry placeholders the engine substitutes into the message: `{n}` for a
 match count, `{len}` and `{max}` for lengths, `{value}` for the offending value,
@@ -233,11 +261,69 @@ GSM-7 charset explicitly, computes both segment counts, and only fires when the
 Unicode count is actually higher. A short emoji SMS costs nothing extra and
 produces no finding, which is what keeps the rule from being noise.
 
-**`links_resolve`.** The only rule that touches the network, and only when the
-caller passes `network=True`. Offline, it returns `could_not_verify` with the
-reason rather than passing. Online, it tries HEAD, falls back to GET when HEAD
-returns an error status, follows redirects, caps at 20 URLs, and reports both
-bad statuses and unreachable hosts.
+**The three link types.** `links_resolve`, `urls_without_tokens` and
+`deeplinks_land` share one implementation in
+[`deeplinks.py`](../app/deeplinks.py), because they are three questions about
+the same set of URLs. Every URL is classified first:
+
+| Kind | Example | What can be checked |
+|---|---|---|
+| `web` | `https://acme.in/p/9182` | Everything below |
+| `app` | `myapp://orders/1`, `intent://…` | Nothing over HTTP: it opens an app |
+| `contact` | `mailto:`, `tel:` | Nothing, and nothing is wrong |
+| `malformed` | `notaurl`, `https://` | Nothing: it cannot be opened at all |
+
+`urls_without_tokens` is **offline and deterministic**. A URL that still carries
+`{{product_id}}` is broken for every recipient who taps it, and no network call
+is needed to see that. It is strict and high severity for that reason: an
+unresolved token in copy looks careless, but one in a link is a guaranteed 404.
+
+`links_resolve` asks whether the web URLs answer at all. Online it follows
+redirects, caps at 20 URLs, and reports bad statuses and unreachable hosts.
+Offline it returns `could_not_verify`. Where a campaign also carries `app` or
+`malformed` links, it says so: those cannot be followed by an HTTP client, and
+naming them is the difference between a check and a shrug. **This is where a
+silent pass used to live.** The old implementation filtered non-HTTP URLs away
+and then passed over the empty list, so a push campaign whose only link was a
+deeplink reported clean without anything having been checked. That case is now
+`could_not_verify` naming the scheme and the access that would settle it, and a
+test asserts it.
+
+`deeplinks_land` asks the question that survives a `200`. A deeplink to a
+product that no longer exists usually redirects to the site homepage and answers
+cheerfully, so `links_resolve` is satisfied while the campaign is broken. This
+rule reports two landings:
+
+- **soft 404** — the page answered `200` but its `<title>` says otherwise
+- **homepage fallback** — the link named a specific path and the final URL is
+  the site root
+
+It is **advisory**, because a redirect to a homepage can be a deliberate landing
+choice. A redirect that keeps the path (`http` to `https`, or a locale prefix)
+is not a fallback and is tested as such.
+
+### What a link check cannot tell you
+
+`deeplinks_land` also carries the honest limit. When a URL answers with an HTML
+shell that JavaScript fills in, whether a recipient sees a product page or an
+error is decided by code the checker does not run. Rather than call that page
+good, the rule reports `could_not_verify` with the reason and says a browser run
+would settle it. That is the never-silently-pass rule applied to rendering, and
+it follows the same pattern as the audit's `not_verified` list: the thing that
+could not be checked names the access that would unlock it.
+
+`follow_url` in [`deeplinks.py`](../app/deeplinks.py) returns `renders` as
+`"yes"`, `"no"` or `"unknown"`, so a browser-backed renderer can be added behind
+that contract later without any rule changing.
+
+### Link fetching, in the open
+
+The client identifies itself as `planB-linkcheck/1 (pre-send campaign qa;
+read-only)`. A marketing site's operator should be able to see what this is in
+their logs. Every URL is fetched **once per run** and shared by all three rules
+through a cache on `run_checks`: without it each rule would pull the whole
+campaign's links, doubling the traffic sent at a customer's site and leaving the
+rules free to disagree about what came back.
 
 ### Verdict rollup
 
@@ -254,7 +340,7 @@ Rules that ended in `not_verified` are not counted, because they did not run.
 
 ## The rulepack
 
-[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 3` and holds 18
+[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 4` and holds 20
 rules. The filename is the pack's identity; the `version` field inside is what
 gets stored with every run.
 
@@ -274,10 +360,12 @@ gets stored with every run.
 | 12 | `push_title_length` | medium | strict | push | subject | `length_max` 65 |
 | 13 | `whatsapp_length` | medium | strict | whatsapp | body | `length_max` 1024 |
 | 14 | `links_resolve` | high | strict | all | links | `links_resolve` |
-| 15 | `sms_promo_on_trans_route` | medium | **advisory** | sms | body | `regex_absent` when message_type = TRANS |
-| 16 | `email_preview_text_present` | low | **advisory** | email | | `field_present` email_preview_text |
-| 17 | `email_subject_length` | low | **advisory** | email | subject | `length_max` 60 |
-| 18 | `sms_unicode_cost` | medium | **advisory** | sms | body | `sms_unicode_segments` |
+| 15 | `link_tokens_unresolved` | high | strict | all | links | `urls_without_tokens` |
+| 16 | `deeplink_lands_on_content` | medium | **advisory** | all | links | `deeplinks_land` |
+| 17 | `sms_promo_on_trans_route` | medium | **advisory** | sms | body | `regex_absent` when message_type = TRANS |
+| 18 | `email_preview_text_present` | low | **advisory** | email | | `field_present` email_preview_text |
+| 19 | `email_subject_length` | low | **advisory** | email | subject | `length_max` 60 |
+| 20 | `sms_unicode_cost` | medium | **advisory** | sms | body | `sms_unicode_segments` |
 
 Body-and-subject rules 3 and 10 exclude WhatsApp on purpose: WhatsApp content
 lives in the approved template, not in the campaign draft, so requiring a draft

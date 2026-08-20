@@ -17,6 +17,8 @@ the yaml, never eval'd):
   regex_absent      - a pattern must not appear in a field (e.g. unresolved tokens)
   length_max        - a field must fit the channel's limit
   links_resolve     - every url in a field must answer on the network
+  urls_without_tokens - no url may still carry an unresolved personalisation token
+  deeplinks_land    - every url must land on the page it points at, and render
 """
 
 import re
@@ -26,6 +28,7 @@ from pathlib import Path
 import httpx
 import yaml
 
+from app import deeplinks
 from app.extraction import dotted_get
 
 RULEPACKS_DIR = Path(__file__).resolve().parent.parent / "rulepacks"
@@ -44,6 +47,18 @@ def load_rulepack(name: str = "pack_v1") -> dict:
     return pack
 
 
+def _plural(count: int, noun: str) -> str:
+    return f"1 {noun}" if count == 1 else f"{count} {noun}s"
+
+
+def _describe(items: list) -> str:
+    """a human list of link problems, capped so a message stays readable."""
+    shown = [f"{i['url']} ({i['why']})" for i in items[:3]]
+    if len(items) > 3:
+        shown.append(f"and {len(items) - 3} more")
+    return ", ".join(shown)
+
+
 def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = False) -> dict:
     """evaluate every applicable rule. `campaign` is the extraction result's fields
     plus metadata: {vendor, matched, fields: {...}}. network=False keeps the run
@@ -56,6 +71,7 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
     findings: list[dict] = []
     not_verified: list[dict] = []
     ran_clean = 0
+    link_cache: dict = {}
 
     for rule in pack["rules"]:
         applies = rule.get("applies_to", {}) or {}
@@ -85,7 +101,7 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
             if str(guard_value).strip().lower() != str(guard.get("equals", "")).strip().lower():
                 continue  # rule does not apply to this campaign
 
-        outcome = _evaluate(rule, fields, network=network)
+        outcome = _evaluate(rule, fields, network=network, link_cache=link_cache)
         if outcome is None:
             ran_clean += 1
         elif outcome.get("could_not_verify"):
@@ -116,7 +132,8 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
     }
 
 
-def _evaluate(rule: dict, fields: dict, network: bool) -> dict | None:
+def _evaluate(rule: dict, fields: dict, network: bool,
+              link_cache: dict | None = None) -> dict | None:
     """run one rule. returns None when it passes, a finding dict when it fails, or
     {could_not_verify, reason} when it cannot run."""
     logic = rule.get("logic", {}) or {}
@@ -203,32 +220,114 @@ def _evaluate(rule: dict, fields: dict, network: bool) -> dict | None:
              "billed_segments": unicode_segments, "gsm_segments": gsm_segments},
         )
 
-    if kind == "links_resolve":
-        links = dotted_get(fields, logic["path"]) or []
-        if isinstance(links, str):
-            links = [links]
-        links = [str(u) for u in links if str(u).startswith("http")]
-        if not links:
+    if kind in ("links_resolve", "deeplinks_land", "urls_without_tokens"):
+        classified = deeplinks.classify_all(dotted_get(fields, logic["path"]))
+        if not classified:
             return None
+
+        # offline and deterministic: a token that never resolved is still sitting
+        # in the url, so the link is broken for every recipient at once.
+        if kind == "urls_without_tokens":
+            broken = [c for c in classified if c["tokens"]]
+            if not broken:
+                return None
+            return make(
+                rule.get("finding", "{n} links still contain unresolved tokens.")
+                .replace("{n}", str(len(broken)))
+                .replace("{url}", broken[0]["url"]),
+                {"field": logic["path"],
+                 "urls": [{"url": c["url"], "tokens": c["tokens"]} for c in broken[:10]]},
+            )
+
+        web = [c for c in classified if c["kind"] == deeplinks.KIND_WEB]
+        app_links = [c for c in classified if c["kind"] == deeplinks.KIND_APP]
+        malformed = [c for c in classified if c["kind"] == deeplinks.KIND_MALFORMED]
+
+        # an app-scheme deeplink cannot be opened by an http client, and a
+        # malformed one cannot be opened at all. neither may be read as a pass:
+        # for a push campaign the app deeplink is usually the only link there is.
+        unopenable = (
+            [{"url": c["url"], "why": f"'{c['scheme']}:' opens an app, not a web page"}
+             for c in app_links]
+            + [{"url": c["url"], "why": "not a usable url"} for c in malformed]
+        )
+
+        if not web:
+            if unopenable:
+                return {"could_not_verify": True,
+                        "reason": ("this campaign's links are " + _describe(unopenable)
+                                   + ". checking where they land needs the app itself, "
+                                   "on a device: a link check cannot follow them.")}
+            return None
+
         if not network:
             return {"could_not_verify": True,
                     "reason": "link resolution needs a network run; this was an offline check."}
-        dead = []
-        with httpx.Client(timeout=8.0, follow_redirects=True) as client:
-            for url in links[:20]:
-                try:
-                    response = client.head(url)
-                    if response.status_code >= 400:
-                        response = client.get(url)
-                    if response.status_code >= 400:
-                        dead.append({"url": url, "status": response.status_code})
-                except httpx.HTTPError as error:
-                    dead.append({"url": url, "status": f"unreachable: {type(error).__name__}"})
-        if dead:
+
+        # one fetch per url per run, shared by every link rule. without this the
+        # resolve rule and the landing rule would each pull the whole campaign's
+        # links, doubling the traffic we send at a customer's marketing site and
+        # leaving the two rules free to disagree about what came back.
+        cache = link_cache if link_cache is not None else {}
+        wanted = [entry["url"] for entry in web[:deeplinks.MAX_URLS]]
+        missing = [url for url in wanted if url not in cache]
+        if missing:
+            with httpx.Client(timeout=deeplinks.TIMEOUT_SECONDS, follow_redirects=True,
+                              headers={"user-agent": deeplinks.USER_AGENT}) as client:
+                for url in missing:
+                    cache[url] = deeplinks.follow_url(url, client)
+        followed = [cache[url] for url in wanted]
+
+        if kind == "links_resolve":
+            dead = [f for f in followed if f["problem"] in ("dead", "unreachable")]
+            if dead:
+                return make(
+                    rule.get("finding", "{n} links do not resolve.")
+                    .replace("{n}", str(len(dead))),
+                    {"field": logic["path"],
+                     "dead_links": [{"url": f["url"],
+                                     "status": f["status"] if f["status"] is not None
+                                     else "unreachable: " + f["detail"]} for f in dead],
+                     "unopenable": unopenable},
+                )
+            if unopenable:
+                return {"could_not_verify": True,
+                        "reason": ("every web link resolves, but this campaign also links to "
+                                   + _describe(unopenable)
+                                   + ", which a link check cannot follow.")}
+            return None
+
+        # deeplinks_land: the link answered, but did it answer with the page the
+        # campaign pointed at? a dead deeplink usually redirects to a homepage.
+        astray = [f for f in followed
+                  if f["problem"] in ("soft_404", "homepage_fallback")]
+        unknown = [f for f in followed if f["renders"] == "unknown"]
+
+        if astray:
+            first = astray[0]
             return make(
-                rule.get("finding", "{n} links do not resolve.").replace("{n}", str(len(dead))),
-                {"dead_links": dead},
+                rule.get("finding", "{n} links do not land on the page they point at.")
+                .replace("{n}", str(len(astray)))
+                .replace("{url}", first["url"])
+                .replace("{detail}", first["detail"]),
+                {"field": logic["path"],
+                 "landings": [{"url": f["url"], "final_url": f["final_url"],
+                               "status": f["status"], "problem": f["problem"],
+                               "detail": f["detail"]} for f in astray[:10]],
+                 # a rule reports one outcome, so links that could not be read
+                 # ride along in the evidence rather than vanishing behind the
+                 # finding. they are still unchecked and the reader must see it.
+                 "could_not_read": [{"url": f["url"], "detail": f["detail"]}
+                                    for f in unknown[:10]]},
             )
+
+        if unknown:
+            return {"could_not_verify": True,
+                    "reason": ("every link answered and landed where it pointed, but "
+                               + _plural(len(unknown), "page")
+                               + " could not be read: " + unknown[0]["detail"]
+                               + ". confirming what a recipient sees there needs a "
+                               "browser run, which this check does not do.")}
         return None
 
     return {"could_not_verify": True, "reason": f"unknown rule type '{kind}' in this engine version."}

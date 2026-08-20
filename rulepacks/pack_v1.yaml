@@ -2,7 +2,7 @@
 # every rule: id, version, severity, determinism, optional applies_to.channels,
 # optional requires (dotted field paths that must exist), logic (a fixed type the
 # engine implements), finding (the one-sentence message, lowercase).
-version: 3
+version: 4
 rules:
   - id: campaign_named
     version: 1
@@ -114,12 +114,38 @@ rules:
     finding: "the whatsapp body is {len} characters, over the template limit of {max}."
 
   - id: links_resolve
-    version: 1
+    version: 2
     severity: high
     determinism: strict
     requires: [links]
     logic: { type: links_resolve, path: links }
     finding: "{n} links in this campaign do not resolve. recipients would tap into nothing."
+
+  # a url built per recipient that never got its value. unlike an unresolved
+  # token in copy, which looks silly, an unresolved token in a link is a 404 for
+  # every single person who taps it. offline and deterministic: no network needed
+  # to see that {{...}} is still sitting in the path.
+  - id: link_tokens_unresolved
+    version: 1
+    severity: high
+    determinism: strict
+    requires: [links]
+    logic: { type: urls_without_tokens, path: links }
+    finding: "{n} links still contain an unresolved personalisation token, starting with {url}. every recipient who taps one lands on a broken page."
+
+  # the deeplink case: the link answers, so links_resolve is happy, but it does
+  # not answer with the page the campaign pointed at. a deeplink to a product
+  # that no longer exists typically redirects to the homepage with a cheerful
+  # http 200, which is the failure nobody catches by hand.
+  # advisory: a redirect to the homepage can be a deliberate campaign landing
+  # choice, so this is evidence to read rather than a block.
+  - id: deeplink_lands_on_content
+    version: 1
+    severity: medium
+    determinism: advisory
+    requires: [links]
+    logic: { type: deeplinks_land, path: links }
+    finding: "{n} links answer but do not land on the page they point at. the first is {url}: {detail}."
 
   # born from a real field-test campaign (aug 2026): promotional copy riding the
   # transactional route. trai treats that as route abuse - carriers block sender
