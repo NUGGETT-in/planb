@@ -3,7 +3,11 @@ storage: every capture and every check run, kept.
 
 sqlite for now, deliberately thin (stdlib, no orm). the production plan is postgres
 for the control plane; this module is the seam where that swap happens. the shapes
-mirror the build plan's data model: campaign_capture and check_run.
+mirror the build plan's data model: campaign_capture and check_run, plus
+acknowledgement, which records a marketer marking a finding intentional. that
+table is the only one holding a human judgement rather than a machine result,
+and it is deliberately separate from check_run so a stored verdict is never
+edited by one.
 """
 
 import json
@@ -46,6 +50,40 @@ def init_store() -> None:
                 not_verified_json TEXT NOT NULL,
                 created_at REAL NOT NULL
             )""")
+        _ensure_acknowledgement_table(db)
+
+
+def _ensure_acknowledgement_table(db: sqlite3.Connection) -> None:
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS acknowledgement (
+            campaign_key TEXT NOT NULL,
+            rule_id TEXT NOT NULL,
+            acknowledged INTEGER NOT NULL,
+            updated_at REAL NOT NULL,
+            PRIMARY KEY (campaign_key, rule_id)
+        )""")
+
+
+def set_acknowledgement(campaign_key: str, rule_id: str, acknowledged: bool) -> None:
+    """record (or clear) one marketer judgement. last write wins, so ticking a
+    box back on is the same operation as ticking it off."""
+    with _connect() as db:
+        _ensure_acknowledgement_table(db)
+        db.execute(
+            "INSERT OR REPLACE INTO acknowledgement VALUES (?,?,?,?)",
+            (campaign_key, rule_id, int(bool(acknowledged)), time.time()),
+        )
+
+
+def get_acknowledgements(campaign_key: str) -> set[str]:
+    """the rule ids marked intentional for this campaign."""
+    with _connect() as db:
+        _ensure_acknowledgement_table(db)
+        rows = db.execute(
+            "SELECT rule_id FROM acknowledgement WHERE campaign_key = ? AND acknowledged = 1",
+            (campaign_key,),
+        ).fetchall()
+        return {row["rule_id"] for row in rows}
 
 
 def _ensure_history_table(db: sqlite3.Connection) -> None:

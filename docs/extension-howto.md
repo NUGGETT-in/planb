@@ -32,7 +32,8 @@ The hard lines hold by construction:
 4. Click **run the checks**. The verdict renders in the panel: findings with
    severity, and a *fix in: …* line telling the marketer which dashboard step
    to open — content, audience, delivery controls, or the template picker.
-   The line under the verdict names the campaign that was checked.
+   The line under the verdict names the campaign that was checked. Untick
+   anything deliberate; it sinks to the bottom rather than disappearing.
 5. Fix, reload, re-run. Same capture, same verdict, every time.
 
 ## the flow a customer actually lives with
@@ -49,6 +50,15 @@ Tick **capture campaign screens automatically** in the panel, once. After that:
 The toggle survives closing the browser, which the one-off *start capture* does
 not. Untick it to stop observing entirely. Demo the manual flow when the point
 is the hard lines, and this one when the point is what the job feels like.
+
+Every finding is a checkbox, ticked, meaning still to fix. If one of them is
+deliberate — the sms really is meant to be that long — untick it. The finding
+drops to the bottom of the list and greys out, and the line above the list says
+what is still outstanding. It is never removed, and the verdict chip keeps saying
+what the rules found. Tick it back on and it returns to its place.
+
+That judgement is remembered against the campaign, not the run, so re-checking
+after a fix does not ask again. It does not carry to a different campaign.
 
 Anything not verifiable is listed under *could not verify* with the reason —
 the panel never silently passes, same as everywhere else in plan B.

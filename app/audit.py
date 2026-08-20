@@ -12,9 +12,10 @@ from pathlib import Path
 
 import yaml
 
+from app.acknowledge import campaign_key, decorate_run
 from app.check_engine import load_rulepack
 from app.report import rupees
-from app.store import list_history, list_runs
+from app.store import get_acknowledgements, get_run, list_history, list_runs
 
 _RATES_PATH = Path(__file__).resolve().parent.parent / "rates.yaml"
 
@@ -93,16 +94,36 @@ def waste_findings(records: list[dict]) -> list[dict]:
 
 
 def check_run_findings(limit: int = 200) -> list[dict]:
-    """fold stored pre-send check findings into the audit."""
+    """fold stored pre-send check findings into the audit.
+
+    findings the customer's own team marked intentional are not reported back to
+    them as problems: this document is what they pay for, and selling a decision
+    they already made as a defect is wrong. a run whose findings were all marked
+    that way drops out entirely, and a run with some marked says how many.
+    """
     findings = []
     for run in list_runs(limit=limit):
         if run["verdict"] != "blocked_findings":
             continue
+
+        full = get_run(run["id"])
+        if full is None:
+            continue
+        key = campaign_key(full["vendor"], full["fields"], full["id"])
+        view = decorate_run(full, get_acknowledgements(key))
+        live = view["outstanding"]["live_count"]
+        marked = view["outstanding"]["acknowledged_count"]
+        if not live:
+            continue
+
+        aside = (f" {marked} further finding{'s' if marked > 1 else ''} on this campaign "
+                 f"{'were' if marked > 1 else 'was'} marked intentional by your team and "
+                 f"{'are' if marked > 1 else 'is'} not counted here.") if marked else ""
         findings.append({
             "severity": "high", "group": "message",
             "title": f"pre-send check blocked '{run['campaign_name'] or run['filename']}'",
             "what": f"the {run['channel'] or 'campaign'} draft failed its pre-send check "
-                    f"({run['checks_run']} checks run).",
+                    f"({run['checks_run']} checks run, {live} still outstanding).{aside}",
             "evidence": f"check run {run['id']}, reproducible verdict.",
             "cost_math": "", "annual_waste_paise": 0,
             "fix": "open the run in plan B and fix the listed findings before sending.",

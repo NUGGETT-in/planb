@@ -6,9 +6,10 @@ mapping url patterns to the fields inside the response body. changing what we re
 from a vendor means editing a ruleset file, not shipping software. rulesets are
 interpreted, never evaluated as code.
 
-a ruleset has three sections. `matchers` read values at known paths, `derive`
-computes a field from another by substring, and `harvest` pulls urls out of the
-copy that matchers already extracted. all three are interpreted data.
+a ruleset has four sections. `matchers` read values at known paths, `derive`
+computes a field from another by substring, `harvest` pulls urls out of the copy
+that matchers already extracted, and `identity` takes the vendor's campaign id
+out of the source url. all four are interpreted data.
 
 rulesets grow only from verified captures: every matcher in rulesets/moengage.json
 was written from a real dashboard capture (push and whatsapp from HARs, sms and
@@ -19,6 +20,7 @@ honest 'nothing matched' rather than a guess.
 import fnmatch
 import json
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from app.deeplinks import harvest_urls
 from app.har_parser import HarCapture
@@ -48,6 +50,15 @@ def dotted_get(obj, path: str):
         if current is None:
             return None
     return current
+
+
+def _take(operation: str, url: str) -> str:
+    """the named operations `identity.take` may ask for. fixed functions chosen
+    by name from the ruleset, never evaluated."""
+    if operation == "last_path_segment":
+        path = urlsplit(url).path.rstrip("/")
+        return path.rsplit("/", 1)[-1] if "/" in path else ""
+    return ""
 
 
 def extract_campaign(capture: HarCapture, vendor: str) -> dict:
@@ -85,6 +96,20 @@ def extract_campaign(capture: HarCapture, vendor: str) -> dict:
         for needle, out_value in (derivation.get("contains_map") or {}).items():
             if needle.lower() in source_value:
                 result["fields"][derivation["out"]] = out_value
+                break
+
+    # identity: the vendor's own id for this campaign, taken from the url that
+    # carried the draft rather than from the body. it is what lets a marketer's
+    # acknowledgements survive a re-check, so it is worth having even though no
+    # rule reads it. `take` names a fixed operation, the way logic types do.
+    identity = ruleset.get("identity")
+    if identity:
+        for url in result["sources"]:
+            if not fnmatch.fnmatch(url, identity.get("url_pattern", "")):
+                continue
+            value = _take(identity.get("take", ""), url)
+            if value:
+                result["fields"][identity["out"]] = value
                 break
 
     # harvested fields: urls live inside message copy rather than at a path of

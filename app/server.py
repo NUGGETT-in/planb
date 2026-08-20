@@ -21,10 +21,12 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from app.acknowledge import campaign_key, decorate_run
 from app.check_engine import run_checks
 from app.extraction import extract_campaign
 from app.har_parser import parse_har
-from app.store import get_run, init_store, list_runs, save_capture, save_check_run
+from app.store import (get_acknowledgements, get_run, init_store, list_runs,
+                       save_capture, save_check_run, set_acknowledgement)
 
 RAW_DIR = Path(__file__).resolve().parent.parent / "raw_uploads"
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "templates"))
@@ -108,13 +110,17 @@ def run_page(request: Request, run_id: str):
             "detail": "the link may be stale, or this run was made against a different "
                       "local store. every run ever made on this store is in history.",
         }, status_code=404)
+    key = campaign_key(run["vendor"], run["fields"], run["id"])
+    view = decorate_run(run, get_acknowledgements(key))
     # findings' evidence rendered as compact json for the page
-    for finding in run["findings"]:
+    for finding in view["findings"]:
         if isinstance(finding.get("evidence"), (dict, list)):
             finding["evidence"] = json.dumps(finding["evidence"], ensure_ascii=False)
     from app.summary import build_summary
     return templates.TemplateResponse(request, "result.html", {
         "active": "check", "run": run, "when": _when(run["created_at"]),
+        "findings": view["findings"], "outstanding": view["outstanding"],
+        "campaign_key": key,
         "extracted_keys": sorted(run["fields"].keys()),
         "summary": build_summary(run["fields"]),
     })
@@ -220,6 +226,39 @@ def audit_report(customer: str = "your company", period: str = "collected window
     return HTMLResponse(render_report(assemble_audit(customer, period)))
 
 
+@app.post("/api/acknowledge")
+def acknowledge(
+    run_id: str = Form(...),
+    rule_id: str = Form(...),
+    acknowledged: str = Form(""),
+) -> dict:
+    """tick a finding off as intentional, or tick it back on.
+
+    the judgement is stored against the campaign, not the run, so re-checking
+    the same campaign keeps it. nothing about the stored verdict changes: this
+    only affects how a run is read back.
+    """
+    run = get_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail=f"no check run '{run_id}'.")
+
+    known = {f.get("rule_id") for f in run["findings"]}
+    if rule_id not in known:
+        raise HTTPException(
+            status_code=422,
+            detail=f"'{rule_id}' is not a finding on this run. it has: "
+                   f"{', '.join(sorted(known)) or 'no findings'}.")
+
+    key = campaign_key(run["vendor"], run["fields"], run["id"])
+    is_on = str(acknowledged).strip().lower() in ("1", "true", "yes", "on")
+    set_acknowledgement(key, rule_id, is_on)
+
+    view = decorate_run(run, get_acknowledgements(key))
+    return {"ok": True, "campaign_key": key, "rule_id": rule_id,
+            "acknowledged": is_on, "outstanding": view["outstanding"],
+            "order": [f["rule_id"] for f in view["findings"]]}
+
+
 @app.post("/api/check")
 async def check_api(
     file: UploadFile = File(...),
@@ -232,9 +271,12 @@ async def check_api(
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
     run = get_run(run_id)
+    key = campaign_key(run["vendor"], run["fields"], run["id"])
+    view = decorate_run(run, get_acknowledgements(key))
     from app.summary import build_summary
     return {
         "run_id": run_id,
+        "campaign_key": key,
         "capture": {"vendor": run["vendor"], "matched": run["matched"],
                     "campaign_name": run["fields"].get("campaign_name", ""),
                     "channel": run["fields"].get("channel", ""),
@@ -242,5 +284,9 @@ async def check_api(
         "summary": build_summary(run["fields"]),
         "verdict": run["verdict"], "rulepack_version": run["rulepack_version"],
         "duration_ms": run["duration_ms"], "checks_run": run["checks_run"],
-        "findings": run["findings"], "not_verified": run["not_verified"],
+        # findings carry `acknowledged` and arrive with the marked ones last.
+        # `verdict` above stays the engine's own answer: the stored verdict is
+        # never edited by a judgement, only read alongside one.
+        "findings": view["findings"], "not_verified": run["not_verified"],
+        "outstanding": view["outstanding"],
     }

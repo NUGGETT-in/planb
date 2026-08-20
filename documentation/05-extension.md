@@ -196,6 +196,14 @@ dashboard step:
 It is a heuristic and additive by design: no match means no hint, never a wrong
 one.
 
+Findings render as a **checklist**. Ticked means still to fix; unticking one
+records it as deliberate, which sinks it to the bottom and greys it out without
+removing it, and posts to the server's `/api/acknowledge`. The judgement belongs
+to the campaign, so the next check of it starts where this one left off. If the
+post fails the checkbox goes back to where it was rather than showing a state
+that was never saved. The rules and the reasoning are in
+[07-acknowledgements.md](07-acknowledgements.md).
+
 The `could not verify` list renders below the findings, same as everywhere else
 in the product.
 

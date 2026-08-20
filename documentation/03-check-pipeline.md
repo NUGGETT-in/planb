@@ -128,6 +128,7 @@ by [`test_whatsapp_draft_extraction_joins_draft_and_template`](../tests/test_pip
 | `fields` | Output name to input path, or to a list of fallback paths |
 | `derive` | Compute a field by substring-matching another field, lowercased |
 | `harvest` | Pull every URL out of the named fields into a list field |
+| `identity` | Take the vendor's campaign id out of the source URL |
 | `note` | Provenance. Every ruleset says what real capture verified it |
 
 ### Harvested fields
@@ -157,7 +158,7 @@ passing them over an empty list.
 
 ### The shipped rulesets
 
-**[`moengage.json`](../rulesets/moengage.json)**, version 6. Two matchers. The
+**[`moengage.json`](../rulesets/moengage.json)**, version 7. Two matchers. The
 draft matcher pulls 26 fields covering content, sender identity, segmentation,
 and delivery controls. The template matcher reads `/template_meta/{id}` for
 WhatsApp template name, status, body, category, language, and provider.
@@ -202,6 +203,23 @@ push editors.
 test suite and the demo flow. It exercises the engine end to end without
 pretending to know any real platform's shapes, and it is the only ruleset that
 extracts a `links` field.
+
+### The identity block
+
+```json
+"identity": {"out": "campaign_id",
+             "url_pattern": "*/draft/campaigns/get/*",
+             "take": "last_path_segment"}
+```
+
+MoEngage puts the campaign id in the URL that carried the draft, not in the body,
+so no matcher can reach it. `identity` reads it from the matched source URL.
+`take` names a fixed operation the way a rule's `logic.type` does, and
+`last_path_segment` is the only one implemented.
+
+No rule reads `campaign_id`. It exists so a marketer's acknowledgements stay
+attached to the right campaign across re-checks, which is why they survive the
+campaign being renamed. See [07-acknowledgements.md](07-acknowledgements.md).
 
 ## Stage 3: the check engine
 

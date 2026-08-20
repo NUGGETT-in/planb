@@ -66,8 +66,21 @@
   #viewrun[hidden] { display: none; }
 
   .finding { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-             padding: 11px 13px; margin-bottom: 9px; }
-  .findhead { display: flex; align-items: baseline; gap: 8px; margin-bottom: 5px; }
+             padding: 11px 13px; margin-bottom: 9px;
+             display: flex; gap: 10px; align-items: flex-start; transition: opacity .15s; }
+  .finding .tick { margin: 2px 0 0; flex: none; accent-color: var(--teal); cursor: pointer; }
+  .finding .fbody { flex: 1; min-width: 0; }
+  /* unticked: deliberate. dimmed and sunk, never removed. */
+  .finding.acknowledged { border-style: dashed; opacity: .5; }
+  .finding.acknowledged .rulename { text-decoration: line-through;
+                                    text-decoration-thickness: 1px; }
+  .intentional { display: none; font-size: 10.5px; font-weight: 700; padding: 1px 9px;
+                 border-radius: 20px; background: var(--line); color: var(--gray); }
+  .finding.acknowledged .intentional { display: inline-block; }
+  #outstanding { font-size: 12px; color: var(--gray); margin: 0 2px 9px; }
+  #outstanding[hidden] { display: none; }
+  .findhead { display: flex; align-items: baseline; gap: 8px; margin-bottom: 5px;
+              flex-wrap: wrap; }
   .chip { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 9px;
           border-radius: 20px; text-transform: lowercase; }
   .chip.high { background: var(--red-soft); color: var(--red); }
@@ -132,6 +145,7 @@
   <div class="verdict" id="verdict"></div>
   <div class="which" id="which" hidden></div>
   <a id="viewrun" target="_blank" rel="noopener" hidden>view the full report on plan B →</a>
+  <div id="outstanding" hidden></div>
   <div id="findings"></div>
   <div id="notverified"></div>
   <div id="summary"></div>

@@ -136,6 +136,85 @@ function whereFor(finding) {
   return "";
 }
 
+// one finding as a checklist row. ticked means still to fix; unticking says the
+// finding is deliberate, which sinks it to the bottom and greys it out. nothing
+// is removed, and the verdict chip keeps saying what the rules found.
+function findingCard(f, runId, server) {
+  const div = document.createElement("div");
+  div.className = "finding" + (f.acknowledged ? " acknowledged" : "");
+  div.dataset.rule = f.rule_id || "";
+  const where = whereFor(f);
+  div.innerHTML = '<input class="tick" type="checkbox">'
+    + '<div class="fbody">'
+    + '<div class="findhead"><span class="chip"></span><span class="rulename"></span>'
+    + '<span class="intentional">intentional</span></div>'
+    + '<div class="msg"></div>' + (where ? '<div class="where"></div>' : "")
+    + "</div>";
+
+  const tick = div.querySelector(".tick");
+  tick.checked = !f.acknowledged;
+  tick.title = "untick if this one is deliberate";
+
+  const chip = div.querySelector(".chip");
+  chip.classList.add(f.severity || "medium");
+  chip.textContent = f.determinism === "advisory" ? f.severity + " · advisory" : f.severity;
+  div.querySelector(".rulename").textContent = (f.rule_id || "").replace(/_/g, " ");
+  div.querySelector(".msg").textContent = f.message;
+  if (where) div.querySelector(".where").textContent = where;
+
+  tick.addEventListener("change", () => acknowledge(div, tick, runId, server));
+  return div;
+}
+
+function sinkAcknowledged() {
+  const list = el("findings");
+  [...list.children]
+    .filter((card) => card.classList.contains("acknowledged"))
+    .forEach((card) => list.appendChild(card));
+}
+
+function sayOutstanding(outstanding, total) {
+  const line = el("outstanding");
+  if (!outstanding || !total) {
+    line.hidden = true;
+    return;
+  }
+  const marked = outstanding.acknowledged_count;
+  line.hidden = false;
+  if (!marked) {
+    line.textContent = total + (total === 1 ? " finding" : " findings") + " to fix.";
+  } else if (!outstanding.live_count) {
+    line.textContent = "all " + marked + " marked intentional. nothing outstanding.";
+  } else {
+    line.textContent = outstanding.live_count + " still to fix, " + marked
+      + " marked intentional.";
+  }
+}
+
+async function acknowledge(card, tick, runId, server) {
+  if (!runId || !server) return;
+  const acknowledged = !tick.checked;
+  tick.disabled = true;
+  el("error").textContent = "";
+  try {
+    const body = new FormData();
+    body.append("run_id", runId);
+    body.append("rule_id", card.dataset.rule);
+    body.append("acknowledged", acknowledged ? "1" : "0");
+    const resp = await fetch(server + "/api/acknowledge", { method: "POST", body });
+    if (!resp.ok) throw new Error("the server answered http " + resp.status);
+    const result = await resp.json();
+    card.classList.toggle("acknowledged", result.acknowledged);
+    sinkAcknowledged();
+    sayOutstanding(result.outstanding, el("findings").children.length);
+  } catch (problem) {
+    // never show a state that was not saved
+    tick.checked = !tick.checked;
+    el("error").textContent = "could not save that: " + problem.message;
+  }
+  tick.disabled = false;
+}
+
 function render(result, server) {
   // every run is already stored server-side; this link is the way back to it
   const link = el("viewrun");
@@ -167,19 +246,10 @@ function render(result, server) {
 
   el("findings").innerHTML = "";
   for (const f of result.findings || []) {
-    const div = document.createElement("div");
-    div.className = "finding";
-    const where = whereFor(f);
-    div.innerHTML = `<div class="findhead"><span class="chip"></span><span class="rulename"></span></div>`
-      + `<div class="msg"></div>` + (where ? `<div class="where"></div>` : "");
-    const chip = div.querySelector(".chip");
-    chip.classList.add(f.severity || "medium");
-    chip.textContent = f.determinism === "advisory" ? f.severity + " · advisory" : f.severity;
-    div.querySelector(".rulename").textContent = (f.rule_id || "").replace(/_/g, " ");
-    div.querySelector(".msg").textContent = f.message;
-    if (where) div.querySelector(".where").textContent = where;
-    el("findings").appendChild(div);
+    el("findings").appendChild(findingCard(f, result.run_id, server));
   }
+  sinkAcknowledged();
+  sayOutstanding(result.outstanding, (result.findings || []).length);
 
   // the review list: everything captured, grouped by dashboard step, read-only.
   // the marketer eyeballs the whole campaign here and knows where to change what.
@@ -265,6 +335,7 @@ el("clear").addEventListener("click", async () => {
   el("which").textContent = "";
   el("viewrun").hidden = true;
   el("findings").innerHTML = "";
+  el("outstanding").hidden = true;
   el("notverified").innerHTML = "";
   el("summary").innerHTML = "";
   refresh();

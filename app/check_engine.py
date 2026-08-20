@@ -47,6 +47,20 @@ def load_rulepack(name: str = "pack_v1") -> dict:
     return pack
 
 
+def roll_up(findings: list[dict], ran_clean: int) -> str:
+    """findings -> one of the four verdicts. only strict findings can block.
+
+    shared with app/acknowledge.py, which needs the same arithmetic over the
+    subset of findings a marketer has not marked intentional. one copy, so the
+    two answers cannot drift apart.
+    """
+    if any(f.get("determinism") != "advisory" for f in findings):
+        return "blocked_findings"
+    if findings:
+        return "advisory_only"
+    return "clean" if ran_clean else "incomplete"
+
+
 def _plural(count: int, noun: str) -> str:
     return f"1 {noun}" if count == 1 else f"{count} {noun}s"
 
@@ -112,15 +126,7 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
     findings.sort(key=lambda f: (_SEVERITY_ORDER.get(f["severity"], 9), f["rule_id"]))
     not_verified.sort(key=lambda n: n["rule_id"])
 
-    strict_findings = [f for f in findings if f.get("determinism") != "advisory"]
-    if strict_findings:
-        verdict = "blocked_findings"
-    elif findings:
-        verdict = "advisory_only"
-    elif ran_clean:
-        verdict = "clean"
-    else:
-        verdict = "incomplete"
+    verdict = roll_up(findings, ran_clean)
 
     return {
         "rulepack_version": pack.get("version", 0),

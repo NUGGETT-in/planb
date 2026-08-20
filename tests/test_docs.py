@@ -105,6 +105,10 @@ def test_every_app_module_is_documented_somewhere():
     prose = "\n".join(
         path.read_text(encoding="utf-8") for path in sorted(DOCS.glob("*.md"))
     )
+    # a module named only inside a test's filename is not documentation:
+    # "test_acknowledge.py" in the test table would otherwise satisfy
+    # "acknowledge.py" and let a whole module ship unwritten-about.
+    prose = re.sub(r"\btest_\w+\.py\b", "", prose)
     undocumented = sorted(name for name in modules if name not in prose)
     assert not undocumented, (
         f"these modules are named nowhere in documentation/: {undocumented}"

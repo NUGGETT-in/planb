@@ -42,7 +42,7 @@ store holds customer captures.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-112 tests across ten files (125 cases once parametrisation expands), all offline.
+132 tests across eleven files (145 cases once parametrisation expands), all offline.
 Every HTTP client is monkeypatched, so the suite never touches MoEngage or the
 network.
 
@@ -56,6 +56,7 @@ network.
 | [`test_extension_contract.py`](../tests/test_extension_contract.py) | 5 | The synthetic HAR shape, across classic push, rich push, SMS, and email |
 | [`test_summary.py`](../tests/test_summary.py) | 5 | The campaign review list: grouping, compliance switches, clipping, invented rows |
 | [`test_docs.py`](../tests/test_docs.py) | 5 | The drift guard: docs quote the real versions, rule table, test counts, and every module |
+| [`test_acknowledge.py`](../tests/test_acknowledge.py) | 20 | The findings checklist: sinking without hiding, judgements following a campaign, and the stored verdict staying untouched |
 | [`test_deeplinks.py`](../tests/test_deeplinks.py) | 26 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 14 | Automatic capture: the one-campaign buffer rule, and the consent and read-only lines |
 
@@ -81,6 +82,10 @@ rather than code behaviour, and they are the ones to keep green above all others
   follow is never a pass
 - `test_a_javascript_shell_is_not_called_rendered`, the honest limit of a link
   check, reported rather than hidden
+- `test_the_stored_verdict_is_never_edited_by_a_judgement`, a marketer's opinion
+  is a layer, never an edit
+- `test_acknowledged_findings_sink_but_stay`, a checklist that hid things would
+  be a silent pass by another route
 
 ### CI
 
@@ -112,7 +117,7 @@ See [03-check-pipeline.md](03-check-pipeline.md) for the formats.
 | File | Controls |
 |---|---|
 | [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run (currently version 4, 20 rules) |
-| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 6) |
+| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 7) |
 | [`../rulesets/demo.json`](../rulesets/demo.json) | The synthetic test vendor |
 | [`../rates.yaml`](../rates.yaml) | Per-channel rupee rates for the waste arithmetic |
 
@@ -273,3 +278,5 @@ From [`../CLAUDE.md`](../CLAUDE.md), and it holds:
 2. Commit specific files, lowercase messages.
 3. No secrets in git. `.har` files are customer data: gitignored, never
    committed, even samples from our own accounts.
+
+Next: [07-acknowledgements.md](07-acknowledgements.md).

@@ -18,6 +18,23 @@
   </span>
 </div>
 
+{% if run.findings %}
+<div class="card" id="outstanding" style="display:flex;align-items:center;gap:14px"
+     data-live="{{ outstanding.live_count }}">
+  <span class="chip {{ outstanding.verdict }}" id="outchip">{{ outstanding.verdict.replace("_", " ") }}</span>
+  <span class="muted" id="outtext">
+    {%- if outstanding.acknowledged_count == 0 -%}
+      nothing marked intentional yet.
+    {%- elif outstanding.live_count == 0 -%}
+      all {{ outstanding.acknowledged_count }} findings marked intentional. nothing left
+      outstanding, and every one of them is still listed below.
+    {%- else -%}
+      {{ outstanding.live_count }} still to fix, {{ outstanding.acknowledged_count }} marked intentional.
+    {%- endif -%}
+  </span>
+</div>
+{% endif %}
+
 {% if summary %}
 <h1 style="font-size:17px;margin:26px 0 10px">campaign review</h1>
 <p class="muted" style="margin-bottom:12px">everything captured, grouped by where it lives in the
@@ -40,18 +57,33 @@ dashboard. change anything in moengage's own ui, re-capture, and re-run to confi
 {% endfor %}
 {% endif %}
 
-{% if run.findings %}
+{% if findings %}
 <h1 style="font-size:17px;margin:26px 0 10px">findings</h1>
-{% for f in run.findings %}
-<div class="card">
-  <div style="display:flex;gap:10px;align-items:baseline">
-    <span class="chip {{ f.severity }}">{{ f.severity }}</span>
-    <b>{{ f.rule_id.replace("_", " ") }}</b>
+<p class="muted" style="margin-bottom:12px">tick means still to fix. untick anything
+that is deliberate and it drops to the bottom, greyed out. nothing is ever removed, and
+the verdict above is what the rules found either way.</p>
+<div id="findings" data-run="{{ run.id }}">
+{% for f in findings %}
+<div class="card{% if f.acknowledged %} acknowledged{% endif %}" data-rule="{{ f.rule_id }}">
+  <div class="finding">
+    <input class="tick" type="checkbox" id="tick-{{ f.rule_id }}"
+           {% if not f.acknowledged %}checked{% endif %}
+           aria-label="still to fix: {{ f.rule_id.replace('_', ' ') }}">
+    <div class="fbody">
+      <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap">
+        <span class="chip {{ f.severity }}">{{ f.severity }}</span>
+        <b>{{ f.rule_id.replace("_", " ") }}</b>
+        {% if f.determinism == "advisory" %}<span class="muted">advisory</span>{% endif %}
+        <span class="intentional">marked intentional</span>
+      </div>
+      <p style="margin-top:10px">{{ f.message }}</p>
+      {% if f.evidence %}<p class="muted evidence">{{ f.evidence }}</p>{% endif %}
+    </div>
   </div>
-  <p style="margin-top:10px">{{ f.message }}</p>
-  {% if f.evidence %}<p class="muted" style="margin-top:6px;font-family:ui-monospace,monospace;font-size:12.5px">{{ f.evidence }}</p>{% endif %}
 </div>
 {% endfor %}
+</div>
+<p class="muted" id="ackerror" style="color:var(--red)"></p>
 {% endif %}
 
 {% if run.not_verified %}
@@ -75,4 +107,78 @@ dashboard. change anything in moengage's own ui, re-capture, and re-run to confi
 {% endif %}
 
 <a class="btn" href="/">run another check</a>
+
+{% if findings %}
+<script>
+// the findings checklist. unticking says "this one is deliberate": the card sinks
+// to the bottom and greys out, and the judgement is stored against the campaign
+// so the next check of it starts where this one left off. the stored verdict is
+// never touched - the chip at the top of the page still says what the rules found.
+(function () {
+  var list = document.getElementById("findings");
+  var error = document.getElementById("ackerror");
+  var out = document.getElementById("outstanding");
+
+  function say(live, total) {
+    var marked = total - live;
+    var text = document.getElementById("outtext");
+    if (!text) return;
+    if (!marked) {
+      text.textContent = "nothing marked intentional yet.";
+    } else if (!live) {
+      text.textContent = "all " + marked + " findings marked intentional. nothing left "
+        + "outstanding, and every one of them is still listed below.";
+    } else {
+      text.textContent = live + " still to fix, " + marked + " marked intentional.";
+    }
+  }
+
+  function reorder() {
+    // acknowledged cards to the bottom, order otherwise untouched
+    var cards = Array.prototype.slice.call(list.children);
+    cards.filter(function (c) { return c.classList.contains("acknowledged"); })
+         .forEach(function (c) { list.appendChild(c); });
+  }
+
+  var total = list.children.length;
+
+  list.addEventListener("change", function (event) {
+    var tick = event.target;
+    if (!tick.classList.contains("tick")) return;
+    var card = tick.closest(".card");
+    var acknowledged = !tick.checked;
+
+    tick.disabled = true;
+    error.textContent = "";
+    var body = new FormData();
+    body.append("run_id", list.dataset.run);
+    body.append("rule_id", card.dataset.rule);
+    body.append("acknowledged", acknowledged ? "1" : "0");
+
+    fetch("/api/acknowledge", { method: "POST", body: body })
+      .then(function (response) {
+        if (!response.ok) throw new Error("the server answered http " + response.status);
+        return response.json();
+      })
+      .then(function (result) {
+        card.classList.toggle("acknowledged", result.acknowledged);
+        reorder();
+        if (out) {
+          out.dataset.live = result.outstanding.live_count;
+          var chip = document.getElementById("outchip");
+          chip.className = "chip " + result.outstanding.verdict;
+          chip.textContent = result.outstanding.verdict.replace(/_/g, " ");
+          say(result.outstanding.live_count, total);
+        }
+      })
+      .catch(function (problem) {
+        // put the box back rather than show a state that was never saved
+        tick.checked = !tick.checked;
+        error.textContent = "could not save that: " + problem.message;
+      })
+      .then(function () { tick.disabled = false; });
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}

@@ -84,7 +84,8 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 | Module | Lines | Responsibility |
 |---|---|---|
 | [`server.py`](../app/server.py) | 246 | FastAPI app, nine routes, Jinja templates, CORS for the extension. |
-| [`store.py`](../app/store.py) | 161 | SQLite, three tables, stdlib only. The seam where Postgres swaps in. |
+| [`store.py`](../app/store.py) | 199 | SQLite, four tables, stdlib only. The seam where Postgres swaps in. |
+| [`acknowledge.py`](../app/acknowledge.py) | 97 | A marketer marking a finding intentional, applied when a run is read and never written into it. |
 
 ## Request flow: a HAR upload
 
@@ -116,6 +117,7 @@ have to scrape HTML.
 | GET | `/runs/{run_id}` | One verdict, rendered for a human. |
 | GET | `/history` | Every check run ever made on this store. |
 | POST | `/api/check` | JSON in, JSON out. Used by the extension and by scripts. |
+| POST | `/api/acknowledge` | Mark one finding intentional, or tick it back on. |
 | POST | `/api/collect` | Pull historical stats for a date window, then enrich and store. |
 | POST | `/api/report-import` | Ingest a dashboard report export and backfill names and channels. |
 | GET | `/audit-report` | Render the audit live from everything stored. |
@@ -168,6 +170,22 @@ Collected historical stats. The primary key is
 `INSERT OR REPLACE`, so re-collecting a window overwrites it rather than
 double-counting. That property is tested directly
 ([`test_recollecting_a_window_overwrites`](../tests/test_collector.py)).
+
+### `acknowledgement`
+
+One row per finding a marketer marked intentional, keyed
+`(campaign_key, rule_id)`, written `INSERT OR REPLACE`.
+
+| Column | Notes |
+|---|---|
+| `campaign_key` | `vendor:id:…`, falling back to name, then to one run |
+| `rule_id` | The finding being marked |
+| `acknowledged` | 0 or 1 |
+| `updated_at` | Unix float |
+
+The only table holding a human judgement rather than a machine result, kept apart
+from `check_run` so a stored verdict is never edited by one. See
+[07-acknowledgements.md](07-acknowledgements.md).
 
 ### Raw archives
 
