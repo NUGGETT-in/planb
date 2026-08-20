@@ -24,9 +24,19 @@ _CSV = (
 
 
 def _zip_bytes(text: str) -> bytes:
+    """the same bytes every time it is called.
+
+    a zip entry carries a modification time at two-second resolution, so a
+    plain writestr() returns different bytes either side of a boundary. two
+    tests build this fixture twice - once as the payload the fake server
+    answers with, once to assert the archived file matches byte for byte - and
+    would fail whenever those two calls straddled one. pinning the timestamp
+    makes the fixture a constant, which is what those assertions assume.
+    """
     buffer = io.BytesIO()
+    entry = zipfile.ZipInfo("Report_-_aug_20260814.csv", date_time=(1980, 1, 1, 0, 0, 0))
     with zipfile.ZipFile(buffer, "w") as archive:
-        archive.writestr("Report_-_aug_20260814.csv", text)
+        archive.writestr(entry, text)
     return buffer.getvalue()
 
 

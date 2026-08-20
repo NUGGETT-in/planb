@@ -42,7 +42,7 @@ store holds customer captures.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-132 tests across eleven files (145 cases once parametrisation expands), all offline.
+136 tests across eleven files (149 cases once parametrisation expands), all offline.
 Every HTTP client is monkeypatched, so the suite never touches MoEngage or the
 network.
 
@@ -55,7 +55,7 @@ network.
 | [`test_server.py`](../tests/test_server.py) | 7 | Every route answers, human errors get pages, API errors stay JSON, the channel is named |
 | [`test_extension_contract.py`](../tests/test_extension_contract.py) | 5 | The synthetic HAR shape, across classic push, rich push, SMS, and email |
 | [`test_summary.py`](../tests/test_summary.py) | 5 | The campaign review list: grouping, compliance switches, clipping, invented rows |
-| [`test_docs.py`](../tests/test_docs.py) | 5 | The drift guard: docs quote the real versions, rule table, test counts, and every module |
+| [`test_docs.py`](../tests/test_docs.py) | 9 | The drift guard: docs quote the real versions, rule table, test counts, module line counts, routes, tables, and every module |
 | [`test_acknowledge.py`](../tests/test_acknowledge.py) | 20 | The findings checklist: sinking without hiding, judgements following a campaign, and the stored verdict staying untouched |
 | [`test_deeplinks.py`](../tests/test_deeplinks.py) | 26 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 14 | Automatic capture: the one-campaign buffer rule, and the consent and read-only lines |
@@ -125,7 +125,7 @@ See [03-check-pipeline.md](03-check-pipeline.md) for the formats.
 
 | Path | Contents | In git |
 |---|---|---|
-| `data/app.db` | SQLite: captures, check runs, collected history | No |
+| `data/app.db` | SQLite: captures, check runs, acknowledgements, collected history | No |
 | `raw_uploads/` | Uploaded HAR files, byte-for-byte | No |
 | `raw_collect/` | Collected API responses and downloaded report exports | No |
 | `sample_report.html` | Output of `python -m app.report` | No |
@@ -147,7 +147,7 @@ There is no deployment configuration in the repo yet. What a first deploy has to
 account for:
 
 - **The store.** SQLite works for one process on one box. `store.py` is the named
-  seam for the Postgres swap; every query is plain SQL against three tables.
+  seam for the Postgres swap; every query is plain SQL against four tables.
 - **The raw archives.** `raw_uploads/` and `raw_collect/` are on local disk and
   must survive restarts, or the raw-before-parse rule is decorative. Object
   storage is the obvious replacement, behind the same two helper functions.
@@ -239,15 +239,29 @@ pack v2 with 16 rules (actually v3 with 18, the two email rules undocumented),
 [`summary.py`](../app/summary.py) plus the entire campaign review list, which
 was documented nowhere at all.
 
+**Third pass (20 aug 2026).** Caught by reading rather than by the guard, which
+is the point of the paragraph below. Stale after three features landed in a day:
+`server.py` described as nine routes and 246 lines (ten and 292), the store as
+the store's table count left at its pre-acknowledgement value, four module
+line counts, and the
+sample verdict in [02-architecture.md](02-architecture.md) quoting a rulepack
+version two releases old. The prose about what the audit does with a blocked run
+had also gone quietly wrong, which is the kind of drift that matters more than a
+number.
+
 **The guard.** [`test_docs.py`](../tests/test_docs.py) now reads the real
 rulepack, the real rulesets, and the real test files, and asserts the docs quote
 those numbers correctly. Bumping a pack version without touching the prose fails
 CI. It also asserts every module in `app/` is named somewhere in this folder, so
-the next `summary.py` cannot arrive undocumented.
+the next `summary.py` cannot arrive undocumented — and it strips test filenames
+before checking, because `test_acknowledge.py` appearing in the test table was
+enough to satisfy `acknowledge.py` and let a module ship unwritten-about.
 
 The guard covers counts and coverage, not meaning: it cannot tell whether a new
 rule's description is accurate, only that a rule count and a version are.
-Reviewing the prose is still a human job.
+Reviewing the prose is still a human job. It also does not check module line
+counts, route counts, or table counts quoted in prose, which is exactly what the
+third pass found stale. Those are candidates for the guard to grow into.
 
 ### Deprecated FastAPI startup hook
 

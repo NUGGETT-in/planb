@@ -137,6 +137,7 @@ intent itself, so it never blocks a send.
 | **rulepack** | A versioned YAML file of checks to run against those fields |
 | **finding** | One rule that failed, with severity, message, and evidence |
 | **not_verified** | One rule that could not run, with the reason |
+| **acknowledgement** | A finding a marketer marked intentional. Sinks it in the list; never removes it, and never edits the stored verdict |
 | **directory** | A map of campaign id to name, channel, and status, used to enrich collected stats |
 | **window** | The date range a batch of historical stats covers |
 
@@ -144,9 +145,12 @@ intent itself, so it never blocks a send.
 
 - **The marketer** uses the extension side panel or the upload form, sees a
   verdict, and gets a "fix in: the content step" hint pointing at the dashboard
-  screen to open. Below the verdict is the campaign review list: everything that
-  was captured, grouped by dashboard step, so the whole campaign can be eyeballed
-  on one screen without clicking back through it.
+  screen to open. The findings are a checklist: anything deliberate can be
+  unticked, which sinks it to the bottom and greys it out without removing it,
+  and the judgement is remembered the next time that campaign is checked. Below
+  the verdict is the campaign review list: everything that was captured, grouped
+  by dashboard step, so the whole campaign can be eyeballed on one screen without
+  clicking back through it.
 - **The buyer** reads the audit report: findings ranked by rupee impact, each
   with its arithmetic shown, and a visible list of what could not be checked
   alongside the access that would unlock it.

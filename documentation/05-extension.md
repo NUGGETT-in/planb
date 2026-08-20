@@ -29,10 +29,12 @@ design is defensive:
 - **Captured data dies with the browser session.** Everything lives in
   `chrome.storage.session`, whichever way capture was armed.
 
-## Four layers
+## Four layers, and a file they share
 
 Chrome MV3 isolates extension code from page code, so reaching a page's `fetch`
 requires a relay. Each layer exists because the one next to it cannot do its job.
+`shared.js` is not a layer: it is the definitions two of them have to agree on,
+loaded by both so there is only one copy.
 
 ```
 page world            isolated world        service worker        side panel

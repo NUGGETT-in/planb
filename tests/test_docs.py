@@ -113,3 +113,74 @@ def test_every_app_module_is_documented_somewhere():
     assert not undocumented, (
         f"these modules are named nowhere in documentation/: {undocumented}"
     )
+
+
+_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven",
+          "eight", "nine", "ten", "eleven", "twelve"]
+
+
+def _spelled(count: int) -> str:
+    return _WORDS[count] if count < len(_WORDS) else str(count)
+
+
+def test_module_line_counts_in_the_architecture_doc_are_real():
+    """02-architecture.md's module tables quote a line count each. they went
+    stale on four modules in a day, because nothing was checking them."""
+    doc = _read("documentation", "02-architecture.md")
+    quoted = {
+        name: int(count)
+        for name, count in re.findall(
+            r"\[`(\w+\.py)`\]\(\.\./app/\w+\.py\) \| (\d+) \|", doc)
+    }
+    assert quoted, "the module tables should quote line counts"
+    wrong = {}
+    for name, count in quoted.items():
+        path = ROOT / "app" / name
+        real = len(path.read_text(encoding="utf-8").splitlines())
+        if real != count:
+            wrong[name] = (count, real)
+    assert not wrong, (
+        "module line counts in 02-architecture.md are stale "
+        f"(documented, actual): {wrong}"
+    )
+
+
+def test_every_app_module_has_a_row_in_the_architecture_doc():
+    doc = _read("documentation", "02-architecture.md")
+    listed = set(re.findall(r"\[`(\w+\.py)`\]\(\.\./app/\w+\.py\) \| \d+ \|", doc))
+    modules = {p.name for p in (ROOT / "app").glob("*.py") if p.name != "__init__.py"}
+    assert listed == modules, (
+        f"module table drift. missing rows: {sorted(modules - listed)}; "
+        f"rows for modules that are gone: {sorted(listed - modules)}"
+    )
+
+
+def test_the_route_table_and_the_route_count_match_the_server():
+    server = _read("app", "server.py")
+    real = re.findall(r'@app\.(get|post)\("([^"]+)"\)', server)
+    doc = _read("documentation", "02-architecture.md")
+
+    documented = set(re.findall(r"^\| (?:GET|POST) \| `([^`]+)` \|", doc, re.M))
+    assert documented == {path for _, path in real}, (
+        f"route table drift. undocumented: {sorted({p for _, p in real} - documented)}; "
+        f"documented but gone: {sorted(documented - {p for _, p in real})}"
+    )
+    assert f"{_spelled(len(real))} routes" in doc, (
+        f"02-architecture.md must say the server has {_spelled(len(real))} routes"
+    )
+
+
+def test_the_table_count_matches_the_store():
+    tables = re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", _read("app", "store.py"))
+    spelled = _spelled(len(set(tables)))
+    for doc in ("02-architecture.md", "06-operations.md"):
+        text = _read("documentation", doc)
+        if "tables" not in text:
+            continue
+        # only number words: "the tables" or "these tables" is prose,
+        # not a claim about the schema
+        stale = [w for w in _WORDS[1:] if (w + " tables") in text]
+        assert all(word == spelled for word in stale), (
+            f"{doc} says {sorted(set(stale))} tables; the store has {spelled} "
+            f"({sorted(set(tables))})"
+        )

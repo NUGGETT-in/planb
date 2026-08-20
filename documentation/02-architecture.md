@@ -24,6 +24,7 @@ PLANE A: pre-send check                    PLANE B: historical audit
                   (rulepacks/*.yaml)          (rates.yaml, waste math)
                        ↓                            ↓
               capture + check_run ─────────────→ report.py
+              + acknowledgement                     ↓
                        ↓                            ↓
               /runs/{id}, /history              /audit-report
               + summary.py (review list)
@@ -60,8 +61,8 @@ capture arrived, without the engine changing.
 | Module | Lines | Responsibility |
 |---|---|---|
 | [`har_parser.py`](../app/har_parser.py) | 89 | HAR bytes to a list of captured responses. Format-generic, vendor-blind. |
-| [`extraction.py`](../app/extraction.py) | 106 | Captured responses to one flat field dict, driven by a vendor ruleset. |
-| [`check_engine.py`](../app/check_engine.py) | 327 | Field dict plus rulepack to a verdict. Nine logic types, all fixed functions. |
+| [`extraction.py`](../app/extraction.py) | 131 | Captured responses to one flat field dict, driven by a vendor ruleset. |
+| [`check_engine.py`](../app/check_engine.py) | 339 | Field dict plus rulepack to a verdict. Nine logic types, all fixed functions. |
 | [`deeplinks.py`](../app/deeplinks.py) | 235 | Harvest urls out of campaign copy, classify them, and follow the web ones to whatever finally answers. |
 | [`summary.py`](../app/summary.py) | 90 | The same field dict rendered as the campaign review list, grouped by dashboard step. Render-time only: it stores nothing and no rule reads it. |
 
@@ -74,7 +75,7 @@ Detail: [03-check-pipeline.md](03-check-pipeline.md).
 | [`collector.py`](../app/collector.py) | 174 | Pages MoEngage's campaign-stats API, normalises metrics across variable nesting. |
 | [`enrich.py`](../app/enrich.py) | 114 | Fills missing campaign names and channels from the campaigns/search API. |
 | [`report_ingest.py`](../app/report_ingest.py) | 159 | Downloads and parses a dashboard CSV export, the only route to WhatsApp metadata. |
-| [`audit.py`](../app/audit.py) | 141 | Assembles stored history and check runs into the audit data contract. |
+| [`audit.py`](../app/audit.py) | 162 | Assembles stored history and check runs into the audit data contract. |
 | [`report.py`](../app/report.py) | 233 | Renders that contract as one self-contained HTML document. |
 
 Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
@@ -83,7 +84,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 246 | FastAPI app, nine routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 292 | FastAPI app, ten routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 199 | SQLite, four tables, stdlib only. The seam where Postgres swaps in. |
 | [`acknowledge.py`](../app/acknowledge.py) | 97 | A marketer marking a finding intentional, applied when a run is read and never written into it. |
 
@@ -128,7 +129,7 @@ need not transit the browser.
 
 ## Storage
 
-SQLite at `data/app.db`, created on demand, three tables. No ORM, no migrations
+SQLite at `data/app.db`, created on demand, four tables. No ORM, no migrations
 framework: `CREATE TABLE IF NOT EXISTS` on startup and on first history write.
 
 ### `capture`
@@ -206,7 +207,7 @@ result page and the extension panel:
 
 ```python
 {
-  "rulepack_version": 3,
+  "rulepack_version": 4,
   "verdict": "blocked_findings",
   "duration_ms": 3,
   "checks_run": 7,
@@ -228,6 +229,13 @@ result page and the extension panel:
 
 Findings sort by severity then rule id, and `not_verified` sorts by rule id, so
 two runs over the same input are byte-identical apart from `duration_ms`.
+
+That is the shape `run_checks` returns and the shape that is **stored**. Reading a
+run back adds one key per finding, `acknowledged`, and moves the acknowledged
+ones to the end of the list; `/api/check` and `/runs/{id}` also carry an
+`outstanding` summary alongside the stored verdict. None of that is written down,
+so the stored contract above is unaffected. See
+[07-acknowledgements.md](07-acknowledgements.md).
 
 ### The extraction contract
 
@@ -320,6 +328,6 @@ mistake the gap for an unfinished feature.
 
 **SQLite as a named seam.** The store's docstring says the production plan is
 Postgres for the control plane and that this module is where the swap happens.
-Every query is plain SQL against three tables, so that swap is contained.
+Every query is plain SQL against four tables, so that swap is contained.
 
 Next: [03-check-pipeline.md](03-check-pipeline.md).

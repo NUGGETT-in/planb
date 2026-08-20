@@ -204,6 +204,12 @@ single change to an audit's totals.
 with a `blocked_findings` verdict becomes a message-integrity finding naming the
 campaign and the run id. This is the one place the two planes meet.
 
+Findings the customer's own team marked intentional are set aside first. A run
+whose findings were all marked drops out entirely, and a run with some marked
+reports the rest and says how many were set aside. Selling a customer a decision
+they already made as a defect would be wrong; deleting it silently would be
+worse. See [07-acknowledgements.md](07-acknowledgements.md).
+
 These findings carry no rupee figure. The pre-send engine sets
 `estimated_saving_paise` to 0 on every finding today, so only collected history
 contributes to the money total (see [06-operations.md](06-operations.md)).

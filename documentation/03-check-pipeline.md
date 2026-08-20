@@ -57,8 +57,11 @@ in the ruleset:
 3. For each output field, resolve its input path or paths against the root.
 4. Mark `matched = True` and record the URL in `sources`.
 
-Then apply `derive` rules, which compute fields from substring maps over already
-extracted values.
+Then, in order: `identity` takes the campaign id out of a matched source URL,
+`derive` computes fields from substring maps over already extracted values, and
+`harvest` pulls urls out of the copy those matchers produced. Harvest runs last
+for a reason - it reads extracted fields, so everything it reads must already be
+there.
 
 ### `dotted_get`
 
@@ -201,8 +204,9 @@ push editors.
 
 **[`demo.json`](../rulesets/demo.json)**, version 1. A synthetic vendor for the
 test suite and the demo flow. It exercises the engine end to end without
-pretending to know any real platform's shapes, and it is the only ruleset that
-extracts a `links` field.
+pretending to know any real platform's shapes. It is the only ruleset that reads
+`links` from a path of their own; MoEngage harvests them out of the copy instead,
+because that is where they live.
 
 ### The identity block
 

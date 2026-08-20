@@ -15,7 +15,7 @@ sent, without ever writing to a customer's system.
 | [02-architecture.md](02-architecture.md) | The system map, the two data planes, module-by-module reference, the storage schema, and the contracts that hold it together |
 | [03-check-pipeline.md](03-check-pipeline.md) | The pre-send half: HAR parsing, extraction rulesets, the check engine, every rule, and how to add your own |
 | [04-audit-pipeline.md](04-audit-pipeline.md) | The audit half: historical collection, enrichment, report ingestion, waste arithmetic, and the deliverable |
-| [05-extension.md](05-extension.md) | The browser extension: its four layers, its message flow, and why it stays read-only by construction |
+| [05-extension.md](05-extension.md) | The browser extension: its four layers, its shared definitions, its message flow, and why it stays read-only by construction |
 | [06-operations.md](06-operations.md) | Running, testing, configuring, and deploying it, plus the known gaps and doc drift |
 | [07-acknowledgements.md](07-acknowledgements.md) | The findings checklist: marking a finding intentional without letting it disappear |
 
