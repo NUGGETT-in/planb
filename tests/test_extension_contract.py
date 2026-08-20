@@ -125,6 +125,44 @@ def test_rich_push_editor_content_extracts_from_the_backup_paths():
                    for f in verdict["findings"])
 
 
+# the in-app v4 editor (verified from a real HAR, aug 2026): draft from
+# /v3/campaigns/inapp/draft/{id}/partial, everything under data.campaignState
+# with {value, isValid} wrappers. the creative is a widget tree, deliberately
+# unmapped - so no body rule may claim an in-app body is empty.
+_INAPP_DRAFT = {
+    "db_name": "x",
+    "data": {"campaignState": {
+        "stepShellState": {
+            "campaignName": {"value": "inapp smoke test", "isValid": True},
+            "platforms": {"value": ["Android", "iOS"], "isValid": True},
+            "segmentation": {"value": {"included_filters": {"filters": [{}]}}},
+        },
+        "campaignShellState": {
+            "triggerType": {"value": "APP_OPEN", "isValid": True},
+            "campaignPriority": {"value": 3, "isValid": True},
+        },
+    }},
+}
+
+
+def test_inapp_draft_extracts_and_never_claims_an_empty_body():
+    har = _panel_har([
+        ("https://dashboard-01.moengage.com/v3/campaigns/inapp/draft/abc123def456/partial",
+         _INAPP_DRAFT),
+    ])
+    extracted = extract_campaign(parse_har(har), vendor="moengage")
+    assert extracted["matched"] is True
+    assert extracted["fields"]["channel"] == "inapp"
+    assert extracted["fields"]["campaign_name"] == "inapp smoke test"
+    # identity comes from the url segment after 'draft', for acknowledgements
+    assert extracted["fields"]["campaign_id"] == "abc123def456"
+    assert extracted["fields"]["inapp_trigger"] == "APP_OPEN"
+
+    verdict = run_checks(extracted, network=False)
+    # the widget-tree body is unmapped; the false-positive class stays dead
+    assert not any(f["rule_id"] == "body_present" for f in verdict["findings"])
+
+
 # the email draft shape, verified from a live extension capture (aug 2026):
 # campaignType "Email Campaign", subject/body under email_subject/email_content.
 _EMAIL_DRAFT = {

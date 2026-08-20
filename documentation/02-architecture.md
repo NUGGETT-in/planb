@@ -61,7 +61,7 @@ capture arrived, without the engine changing.
 | Module | Lines | Responsibility |
 |---|---|---|
 | [`har_parser.py`](../app/har_parser.py) | 89 | HAR bytes to a list of captured responses. Format-generic, vendor-blind. |
-| [`extraction.py`](../app/extraction.py) | 131 | Captured responses to one flat field dict, driven by a vendor ruleset. |
+| [`extraction.py`](../app/extraction.py) | 147 | Captured responses to one flat field dict, driven by a vendor ruleset. |
 | [`check_engine.py`](../app/check_engine.py) | 339 | Field dict plus rulepack to a verdict. Nine logic types, all fixed functions. |
 | [`deeplinks.py`](../app/deeplinks.py) | 235 | Harvest urls out of campaign copy, classify them, and follow the web ones to whatever finally answers. |
 | [`summary.py`](../app/summary.py) | 90 | The same field dict rendered as the campaign review list, grouped by dashboard step. Render-time only: it stores nothing and no rule reads it. |

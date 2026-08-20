@@ -42,7 +42,7 @@ store holds customer captures.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-136 tests across eleven files (149 cases once parametrisation expands), all offline.
+137 tests across eleven files (150 cases once parametrisation expands), all offline.
 Every HTTP client is monkeypatched, so the suite never touches MoEngage or the
 network.
 
@@ -53,7 +53,7 @@ network.
 | [`test_report.py`](../tests/test_report.py) | 7 | Totals, cost ranking, required sections, escaping, the naming rule |
 | [`test_report_ingest.py`](../tests/test_report_ingest.py) | 7 | Signature auth, zip and gzip unpacking, tolerant CSV headers, the directory bridge |
 | [`test_server.py`](../tests/test_server.py) | 7 | Every route answers, human errors get pages, API errors stay JSON, the channel is named |
-| [`test_extension_contract.py`](../tests/test_extension_contract.py) | 5 | The synthetic HAR shape, across classic push, rich push, SMS, and email |
+| [`test_extension_contract.py`](../tests/test_extension_contract.py) | 6 | The synthetic HAR shape, across classic push, rich push, SMS, email, and in-app |
 | [`test_summary.py`](../tests/test_summary.py) | 5 | The campaign review list: grouping, compliance switches, clipping, invented rows |
 | [`test_docs.py`](../tests/test_docs.py) | 9 | The drift guard: docs quote the real versions, rule table, test counts, module line counts, routes, tables, and every module |
 | [`test_acknowledge.py`](../tests/test_acknowledge.py) | 20 | The findings checklist: sinking without hiding, judgements following a campaign, and the stored verdict staying untouched |
@@ -116,8 +116,8 @@ See [03-check-pipeline.md](03-check-pipeline.md) for the formats.
 
 | File | Controls |
 |---|---|
-| [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run (currently version 4, 20 rules) |
-| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 7) |
+| [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run (currently version 5, 20 rules) |
+| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 8) |
 | [`../rulesets/demo.json`](../rulesets/demo.json) | The synthetic test vendor |
 | [`../rates.yaml`](../rates.yaml) | Per-channel rupee rates for the waste arithmetic |
 

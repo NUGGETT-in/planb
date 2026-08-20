@@ -161,7 +161,7 @@ passing them over an empty list.
 
 ### The shipped rulesets
 
-**[`moengage.json`](../rulesets/moengage.json)**, version 7. Two matchers. The
+**[`moengage.json`](../rulesets/moengage.json)**, version 8. Three matchers. The
 draft matcher pulls 26 fields covering content, sender identity, segmentation,
 and delivery controls. The template matcher reads `/template_meta/{id}` for
 WhatsApp template name, status, body, category, language, and provider.
@@ -362,7 +362,7 @@ Rules that ended in `not_verified` are not counted, because they did not run.
 
 ## The rulepack
 
-[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 4` and holds 20
+[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 5` and holds 20
 rules. The filename is the pack's identity; the `version` field inside is what
 gets stored with every run.
 

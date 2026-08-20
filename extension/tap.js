@@ -11,7 +11,8 @@
   // the dashboard fetches with relative urls; the server's extraction filters by
   // host, so every captured url must be made absolute against the page.
   const absolute = (url) => { try { return new URL(url, location.href).href; } catch (e) { return String(url); } };
-  const interesting = (url) => /\/draft\/campaigns\/get\/|\/template_meta\//.test(String(url));
+  const interesting = (url) =>
+    /\/draft\/campaigns\/get\/|\/template_meta\/|\/campaigns\/inapp\/draft\//.test(String(url));
   const looksLikeApi = (url) => /moengage|\/v\d\//.test(String(url));
   const post = (msg) => window.postMessage(Object.assign({ source: "planb-tap" }, msg), "*");
   const capture = (url, body) => {

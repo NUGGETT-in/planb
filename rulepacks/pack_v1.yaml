@@ -2,7 +2,7 @@
 # every rule: id, version, severity, determinism, optional applies_to.channels,
 # optional requires (dotted field paths that must exist), logic (a fixed type the
 # engine implements), finding (the one-sentence message, lowercase).
-version: 4
+version: 5
 rules:
   - id: campaign_named
     version: 1
@@ -19,11 +19,15 @@ rules:
     logic: { type: field_present, path: subject }
     finding: "the email has no subject line."
 
+  # v3: inapp removed - the in-app creative is a widget tree the extraction
+  # deliberately does not flatten yet, so claiming its body is empty would be
+  # the rich-push false positive all over again. it returns when widget-walking
+  # exists.
   - id: body_present
-    version: 2
+    version: 3
     severity: high
     determinism: strict
-    applies_to: { channels: [email, push, sms, inapp] }
+    applies_to: { channels: [email, push, sms] }
     logic: { type: field_present, path: body }
     finding: "the message body is empty."
 

@@ -1,6 +1,6 @@
 {
   "vendor": "moengage",
-  "version": 7,
+  "version": 8,
   "host_contains": "moengage.com",
   "matchers": [
     {
@@ -47,6 +47,18 @@
       }
     },
     {
+      "url_pattern": "*/campaigns/inapp/draft/*",
+      "root": "data.campaignState",
+      "fields": {
+        "campaign_name": "stepShellState.campaignName.value",
+        "platforms": "stepShellState.platforms.value",
+        "segment_filters": "stepShellState.segmentation.value.included_filters",
+        "inapp_trigger": "campaignShellState.triggerType.value",
+        "inapp_priority": "campaignShellState.campaignPriority.value"
+      },
+      "set": { "campaign_type": "in-app campaign" }
+    },
+    {
       "url_pattern": "*/template_meta/????????????????????????",
       "root": "data",
       "fields": {
@@ -74,7 +86,7 @@
       }
     }
   ],
-  "note": "version 7: the campaign id is taken from the draft url, which is where moengage puts it. no rule reads it; it is what keeps a marketer's acknowledgements attached to the right campaign across re-checks. version 6: links are harvested out of the copy fields above rather than read from a path - moengage stores no link list, the urls live inside the message body (and inside html hrefs for email). this is what lets the link and deeplink rules run on a real capture at all. version 5: push has two editor generations, both verified from real captures: the classic editor puts content at {PLATFORM}.title/.body; the merlin-era rich-push editor nests it under ANDROID.moeFeatures.richPush (html) with plain-text backups at ANDROID.moeBackup.msgtitle/.msg - the backups are what we read (clean text, sane lengths). version 4: all four channels verified against real captures (august 2026): push + whatsapp from HARs, sms + email captured live by the extension. field mapping lists mean fallback paths, first hit wins. sms: body under 'message', sender under selectedConnector, messageType TRANS/PROMO. email: campaignType 'Email Campaign', subject under email_subject, body under email_content (plain; the full html lives in var_N.email_content), sender/from under email_sender_name/email_from_id. whatsapp: content under whatsapp_data; template body + approval status arrive separately from /template_meta/{id} (24-char id; the ????-pattern deliberately excludes /template_meta/filter, status vocabulary: ACTIVE).",
+  "note": "version 8: in-app campaigns verified from a real HAR of the v4 editor (aug 2026): the draft arrives from /v3/campaigns/inapp/draft/{id}/partial as data.campaignState, every field wrapped in {value, isValid}; name/platforms/segmentation under stepShellState, trigger/priority/delivery controls under campaignShellState; the creative itself is a widget tree under abVariationState.variations.{dynamic-id} - deliberately NOT mapped yet (walking widget trees for text is its own job), so body rules must not claim in-app bodies are empty. the body has no campaignType; the matcher-level `set` states what the url proves. version 7: the campaign id is taken from the draft url, which is where moengage puts it. no rule reads it; it is what keeps a marketer's acknowledgements attached to the right campaign across re-checks. version 6: links are harvested out of the copy fields above rather than read from a path - moengage stores no link list, the urls live inside the message body (and inside html hrefs for email). this is what lets the link and deeplink rules run on a real capture at all. version 5: push has two editor generations, both verified from real captures: the classic editor puts content at {PLATFORM}.title/.body; the merlin-era rich-push editor nests it under ANDROID.moeFeatures.richPush (html) with plain-text backups at ANDROID.moeBackup.msgtitle/.msg - the backups are what we read (clean text, sane lengths). version 4: all four channels verified against real captures (august 2026): push + whatsapp from HARs, sms + email captured live by the extension. field mapping lists mean fallback paths, first hit wins. sms: body under 'message', sender under selectedConnector, messageType TRANS/PROMO. email: campaignType 'Email Campaign', subject under email_subject, body under email_content (plain; the full html lives in var_N.email_content), sender/from under email_sender_name/email_from_id. whatsapp: content under whatsapp_data; template body + approval status arrive separately from /template_meta/{id} (24-char id; the ????-pattern deliberately excludes /template_meta/filter, status vocabulary: ACTIVE).",
   "harvest": [
     {
       "out": "links",
@@ -89,9 +101,16 @@
       ]
     }
   ],
-  "identity": {
-    "out": "campaign_id",
-    "url_pattern": "*/draft/campaigns/get/*",
-    "take": "last_path_segment"
-  }
+  "identity": [
+    {
+      "out": "campaign_id",
+      "url_pattern": "*/draft/campaigns/get/*",
+      "take": "last_path_segment"
+    },
+    {
+      "out": "campaign_id",
+      "url_pattern": "*/campaigns/inapp/draft/*",
+      "take": "segment_after:draft"
+    }
+  ]
 }

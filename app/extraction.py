@@ -58,6 +58,14 @@ def _take(operation: str, url: str) -> str:
     if operation == "last_path_segment":
         path = urlsplit(url).path.rstrip("/")
         return path.rsplit("/", 1)[-1] if "/" in path else ""
+    if operation.startswith("segment_after:"):
+        # the id sits after a named segment: /campaigns/inapp/draft/{id}/partial
+        marker = operation.split(":", 1)[1]
+        segments = [s for s in urlsplit(url).path.split("/") if s]
+        for position, segment in enumerate(segments[:-1]):
+            if segment == marker:
+                return segments[position + 1]
+        return ""
     return ""
 
 
@@ -86,6 +94,11 @@ def extract_campaign(capture: HarCapture, vendor: str) -> dict:
                     if value is not None and out_name not in result["fields"]:
                         result["fields"][out_name] = value
                         break
+            # matcher constants: facts the url itself proves (an inapp draft url
+            # is an inapp campaign) that the body carries nowhere. data, not code.
+            for out_name, value in (matcher.get("set") or {}).items():
+                if out_name not in result["fields"]:
+                    result["fields"][out_name] = value
             result["matched"] = True
             result["sources"].append(response.url)
 
@@ -103,13 +116,16 @@ def extract_campaign(capture: HarCapture, vendor: str) -> dict:
     # acknowledgements survive a re-check, so it is worth having even though no
     # rule reads it. `take` names a fixed operation, the way logic types do.
     identity = ruleset.get("identity")
-    if identity:
+    identities = identity if isinstance(identity, list) else ([identity] if identity else [])
+    for candidate in identities:
+        if "campaign_id" in result["fields"] or candidate.get("out") in result["fields"]:
+            break
         for url in result["sources"]:
-            if not fnmatch.fnmatch(url, identity.get("url_pattern", "")):
+            if not fnmatch.fnmatch(url, candidate.get("url_pattern", "")):
                 continue
-            value = _take(identity.get("take", ""), url)
+            value = _take(candidate.get("take", ""), url)
             if value:
-                result["fields"][identity["out"]] = value
+                result["fields"][candidate["out"]] = value
                 break
 
     # harvested fields: urls live inside message copy rather than at a path of
