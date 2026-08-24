@@ -7,5 +7,9 @@ httpx==0.28.1
 pyyaml==6.0.2
 jinja2==3.1.4
 
+# campaign brief sheets arrive as xlsx with one tab per channel: the tab is
+# where the channel lives, so a csv export would lose it.
+openpyxl==3.1.5
+
 # tests
 pytest==8.4.2

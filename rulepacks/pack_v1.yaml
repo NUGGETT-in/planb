@@ -35,7 +35,7 @@ rules:
     version: 1
     severity: high
     determinism: strict
-    applies_to: { channels: [whatsapp] }
+    applies_to: { channels: [whatsapp], inputs: [campaign] }
     logic: { type: field_present, path: wa_template_id }
     finding: "no whatsapp template is attached. the campaign cannot send without one."
 
@@ -43,7 +43,7 @@ rules:
     version: 1
     severity: high
     determinism: strict
-    applies_to: { channels: [whatsapp] }
+    applies_to: { channels: [whatsapp], inputs: [campaign] }
     requires: [template_status]
     logic: { type: value_in, path: template_status, allowed: [ACTIVE, active] }
     finding: "the whatsapp template is '{value}', not active. meta pauses or rejects templates without warning, and a campaign on an inactive template silently fails."
@@ -75,6 +75,7 @@ rules:
 
   - id: unresolved_tokens
     version: 1
+    applies_to: { inputs: [campaign] }
     severity: high
     determinism: strict
     requires: [body]
@@ -85,7 +86,7 @@ rules:
     version: 2
     severity: high
     determinism: strict
-    applies_to: { channels: [email, push] }
+    applies_to: { channels: [email, push], inputs: [campaign] }
     requires: [subject]
     logic: { type: regex_absent, path: subject, pattern: "\\{\\{[^}]*\\}\\}|\\{#[^#]*#\\}" }
     finding: "{n} personalisation tokens are unresolved in the subject or title. someone would see the raw token."
@@ -131,6 +132,7 @@ rules:
   # to see that {{...}} is still sitting in the path.
   - id: link_tokens_unresolved
     version: 1
+    applies_to: { inputs: [campaign] }
     severity: high
     determinism: strict
     requires: [links]
@@ -195,3 +197,63 @@ rules:
     requires: [body]
     logic: { type: sms_unicode_segments, path: body }
     finding: "unicode characters ({chars}) switch this {len}-char sms from gsm to ucs-2 encoding: {segs} billed segments instead of {gsm}. that multiplies the cost of every single send."
+
+  # --- the brief: what this campaign was asked to be -------------------------
+  # these compare the captured campaign against the sheet somebody filled in
+  # before it existed. with no brief attached they report could_not_verify, not
+  # a pass: nobody having written the intent down is a thing worth saying.
+  #
+  # strict on facts, advisory on wording. a wrong discount or the wrong segment
+  # is a mistake with a number attached; a subject line reworded after the brief
+  # was written is normal editing, and blocking on it would train people to stop
+  # reading the findings.
+
+  - id: brief_channel_matches
+    version: 1
+    applies_to: { inputs: [campaign] }
+    severity: high
+    determinism: strict
+    logic: { type: matches_brief, path: channel, compare: equals_normalised }
+    finding: "the brief asked for this on {expected}, and it is built as {actual}."
+
+  - id: brief_segment_matches
+    version: 1
+    applies_to: { inputs: [campaign] }
+    severity: high
+    determinism: strict
+    logic: { type: matches_brief, path: target_audience, compare: equals_normalised }
+    finding: "this is going to a different audience than the brief asked for. the brief says {expected}, the campaign says {actual}."
+
+  # the one that catches money. "40% off" in the brief and "30% off" in the
+  # campaign is the mistake nobody spots by reading, and it ships to everyone.
+  - id: brief_offer_matches
+    version: 1
+    applies_to: { inputs: [campaign] }
+    severity: high
+    determinism: strict
+    logic: { type: matches_brief, path: body, compare: numbers_match }
+    finding: "the numbers in the copy do not match the brief: {detail}. an offer that differs from what was signed off goes out to every recipient."
+
+  - id: brief_subject_matches
+    version: 1
+    applies_to: { inputs: [campaign] }
+    severity: medium
+    determinism: advisory
+    logic: { type: matches_brief, path: subject, compare: equals_normalised }
+    finding: "the subject differs from the brief. brief: {expected}. campaign: {actual}."
+
+  - id: brief_copy_matches
+    version: 1
+    applies_to: { inputs: [campaign] }
+    severity: medium
+    determinism: advisory
+    logic: { type: matches_brief, path: body, compare: equals_normalised }
+    finding: "the copy differs from the approved script: {detail}."
+
+  - id: brief_send_time_matches
+    version: 1
+    applies_to: { inputs: [campaign] }
+    severity: medium
+    determinism: advisory
+    logic: { type: matches_brief, path: send_time, compare: equals_normalised }
+    finding: "the send time differs from the brief. brief: {expected}. campaign: {actual}."

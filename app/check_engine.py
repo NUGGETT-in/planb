@@ -19,6 +19,7 @@ the yaml, never eval'd):
   links_resolve     - every url in a field must answer on the network
   urls_without_tokens - no url may still carry an unresolved personalisation token
   deeplinks_land    - every url must land on the page it points at, and render
+  matches_brief     - a field must match what the campaign's brief asked for
 """
 
 import re
@@ -29,6 +30,7 @@ import httpx
 import yaml
 
 from app import deeplinks
+from app.brief import compare as brief_compare
 from app.extraction import dotted_get
 
 RULEPACKS_DIR = Path(__file__).resolve().parent.parent / "rulepacks"
@@ -73,7 +75,8 @@ def _describe(items: list) -> str:
     return ", ".join(shown)
 
 
-def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = False) -> dict:
+def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = False,
+               brief: dict | None = None, input_kind: str = "campaign") -> dict:
     """evaluate every applicable rule. `campaign` is the extraction result's fields
     plus metadata: {vendor, matched, fields: {...}}. network=False keeps the run
     offline; network-dependent rules then report could_not_verify."""
@@ -88,6 +91,15 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
     link_cache: dict = {}
 
     for rule in pack["rules"]:
+        # a rule may declare which inputs it is about. the pack is run over two
+        # different things now: a captured campaign, and a brief describing one.
+        # most rules suit both - an over-length sms is over-length either way -
+        # but some are about a campaign only. a brief cannot be compared with
+        # itself, and a token in a brief is the template doing its job rather
+        # than a token that failed to resolve.
+        inputs = (rule.get("applies_to", {}) or {}).get("inputs")
+        if inputs and input_kind not in inputs:
+            continue
         applies = rule.get("applies_to", {}) or {}
         rule_channels = [str(c).lower() for c in applies.get("channels", [])]
         if rule_channels and channel and channel not in rule_channels:
@@ -115,7 +127,8 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
             if str(guard_value).strip().lower() != str(guard.get("equals", "")).strip().lower():
                 continue  # rule does not apply to this campaign
 
-        outcome = _evaluate(rule, fields, network=network, link_cache=link_cache)
+        outcome = _evaluate(rule, fields, network=network, link_cache=link_cache,
+                            brief=brief)
         if outcome is None:
             ran_clean += 1
         elif outcome.get("could_not_verify"):
@@ -139,7 +152,8 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
 
 
 def _evaluate(rule: dict, fields: dict, network: bool,
-              link_cache: dict | None = None) -> dict | None:
+              link_cache: dict | None = None,
+              brief: dict | None = None) -> dict | None:
     """run one rule. returns None when it passes, a finding dict when it fails, or
     {could_not_verify, reason} when it cannot run."""
     logic = rule.get("logic", {}) or {}
@@ -335,5 +349,54 @@ def _evaluate(rule: dict, fields: dict, network: bool,
                                + ". confirming what a recipient sees there needs a "
                                "browser run, which this check does not do.")}
         return None
+
+    if kind == "matches_brief":
+        path = logic["path"]
+        actual = dotted_get(fields, path)
+
+        # no brief is not a pass. it means nobody wrote down what this campaign
+        # was supposed to be, or the row could not be identified - and which of
+        # those it is matters to whoever has to fix it, so the matcher's own
+        # reason is carried through rather than flattened into one message.
+        if not brief:
+            return {"could_not_verify": True,
+                    "reason": "no brief is attached to this campaign, so there is "
+                              "nothing to check it against. upload the sheet that "
+                              "describes it."}
+        if brief.get("unmatched_reason"):
+            return {"could_not_verify": True, "reason": brief["unmatched_reason"]}
+        if brief.get("ambiguous"):
+            return {"could_not_verify": True,
+                    "reason": "more than one row in the brief claims this campaign, so "
+                              "which one it is meant to match is ambiguous. give each "
+                              "campaign a single row."}
+
+        expected = (brief.get("expectations") or {}).get(path)
+        if expected in (None, "", []):
+            return {"could_not_verify": True,
+                    "reason": f"the brief says nothing about {path}, so there is no "
+                              "expectation to compare this against."}
+        if actual in (None, "", []):
+            return {"could_not_verify": True,
+                    "reason": f"the brief asks for a {path}, but none was captured "
+                              "from the campaign, so they cannot be compared."}
+
+        outcome = brief_compare(expected, actual, logic.get("compare", "equals_normalised"))
+        if outcome["match"]:
+            return None
+        return make(
+            rule.get("finding", "the {field} does not match the brief: {detail}.")
+            .replace("{field}", path)
+            .replace("{detail}", outcome["detail"])
+            .replace("{expected}", str(outcome["expected"])[:120])
+            .replace("{actual}", str(outcome["actual"])[:120]),
+            {"field": path, "compared": outcome["how"],
+             "brief_says": outcome["expected"], "campaign_says": outcome["actual"],
+             # which snapshot this was judged against, so a verdict can always
+             # name the exact intent it used even after the sheet moves on
+             "brief_key": brief.get("campaign_key", ""),
+             "brief_id": brief.get("brief_id", ""),
+             "brief_hash": brief.get("content_hash", "")},
+        )
 
     return {"could_not_verify": True, "reason": f"unknown rule type '{kind}' in this engine version."}

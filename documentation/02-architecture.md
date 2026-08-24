@@ -62,7 +62,9 @@ capture arrived, without the engine changing.
 |---|---|---|
 | [`har_parser.py`](../app/har_parser.py) | 89 | HAR bytes to a list of captured responses. Format-generic, vendor-blind. |
 | [`extraction.py`](../app/extraction.py) | 147 | Captured responses to one flat field dict, driven by a vendor ruleset. |
-| [`check_engine.py`](../app/check_engine.py) | 339 | Field dict plus rulepack to a verdict. Nine logic types, all fixed functions. |
+| [`check_engine.py`](../app/check_engine.py) | 402 | Field dict plus rulepack to a verdict. Ten logic types, all fixed functions. |
+| [`brief.py`](../app/brief.py) | 408 | A sheet saying what a campaign was asked to be: workbook parsing, snapshotting, normalised comparison. |
+| [`brief_match.py`](../app/brief_match.py) | 133 | Which sheet row is the campaign on screen. Pin, then channel and name, then candidates for a human. |
 | [`deeplinks.py`](../app/deeplinks.py) | 235 | Harvest urls out of campaign copy, classify them, and follow the web ones to whatever finally answers. |
 | [`summary.py`](../app/summary.py) | 90 | The same field dict rendered as the campaign review list, grouped by dashboard step. Render-time only: it stores nothing and no rule reads it. |
 
@@ -84,9 +86,10 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 292 | FastAPI app, ten routes, Jinja templates, CORS for the extension. |
-| [`store.py`](../app/store.py) | 199 | SQLite, four tables, stdlib only. The seam where Postgres swaps in. |
-| [`acknowledge.py`](../app/acknowledge.py) | 97 | A marketer marking a finding intentional, applied when a run is read and never written into it. |
+| [`server.py`](../app/server.py) | 430 | FastAPI app, thirteen routes, Jinja templates, CORS for the extension. |
+| [`store.py`](../app/store.py) | 319 | SQLite, six tables, stdlib only. The seam where Postgres swaps in. |
+| [`acknowledge.py`](../app/acknowledge.py) | 76 | A marketer marking a finding intentional, applied when a run is read and never written into it. |
+| [`identity.py`](../app/identity.py) | 39 | The key a campaign keeps across re-checks. Depends on nothing, so anything may use it. |
 
 ## Request flow: a HAR upload
 
@@ -119,6 +122,9 @@ have to scrape HTML.
 | GET | `/history` | Every check run ever made on this store. |
 | POST | `/api/check` | JSON in, JSON out. Used by the extension and by scripts. |
 | POST | `/api/acknowledge` | Mark one finding intentional, or tick it back on. |
+| POST | `/api/brief-upload` | Upload the sheet saying what campaigns were asked to be. |
+| GET | `/api/briefs` | The brief snapshots on file. |
+| POST | `/api/brief-pin` | Confirm which sheet row a campaign is, or clear it. |
 | POST | `/api/collect` | Pull historical stats for a date window, then enrich and store. |
 | POST | `/api/report-import` | Ingest a dashboard report export and backfill names and channels. |
 | GET | `/audit-report` | Render the audit live from everything stored. |
@@ -129,7 +135,7 @@ need not transit the browser.
 
 ## Storage
 
-SQLite at `data/app.db`, created on demand, four tables. No ORM, no migrations
+SQLite at `data/app.db`, created on demand, six tables. No ORM, no migrations
 framework: `CREATE TABLE IF NOT EXISTS` on startup and on first history write.
 
 ### `capture`
@@ -171,6 +177,29 @@ Collected historical stats. The primary key is
 `INSERT OR REPLACE`, so re-collecting a window overwrites it rather than
 double-counting. That property is tested directly
 ([`test_recollecting_a_window_overwrites`](../tests/test_collector.py)).
+
+### `brief`
+
+One row per uploaded snapshot. Snapshots are never updated in place: an edited
+sheet is a new brief, so a verdict can always name the exact intent it used.
+
+| Column | Notes |
+|---|---|
+| `id` | 12 hex chars |
+| `vendor`, `filename` | Where it came from |
+| `raw_ref` | The archived bytes in `raw_briefs/` |
+| `content_hash` | First 16 of sha256, shown on the run page |
+| `campaigns_json` | Campaign key to expectations |
+| `created_at` | Unix float. Newest snapshot mentioning a campaign wins. |
+
+See [08-briefs.md](08-briefs.md).
+
+### `brief_pin`
+
+One row per campaign whose sheet row a human has confirmed, keyed on
+`campaign_key`. The sheet carries no MoEngage id, so channel and name are all
+there is to match on and a small share of real campaigns share both. A pin is
+stored against the campaign's own id, so it survives a rename on either side.
 
 ### `acknowledgement`
 
@@ -328,6 +357,6 @@ mistake the gap for an unfinished feature.
 
 **SQLite as a named seam.** The store's docstring says the production plan is
 Postgres for the control plane and that this module is where the swap happens.
-Every query is plain SQL against four tables, so that swap is contained.
+Every query is plain SQL against six tables, so that swap is contained.
 
 Next: [03-check-pipeline.md](03-check-pipeline.md).

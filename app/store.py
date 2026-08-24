@@ -4,6 +4,7 @@ storage: every capture and every check run, kept.
 sqlite for now, deliberately thin (stdlib, no orm). the production plan is postgres
 for the control plane; this module is the seam where that swap happens. the shapes
 mirror the build plan's data model: campaign_capture and check_run, plus
+brief (a snapshot of what a campaign was asked to be) and
 acknowledgement, which records a marketer marking a finding intentional. that
 table is the only one holding a human judgement rather than a machine result,
 and it is deliberately separate from check_run so a stored verdict is never
@@ -51,6 +52,125 @@ def init_store() -> None:
                 created_at REAL NOT NULL
             )""")
         _ensure_acknowledgement_table(db)
+        _ensure_brief_table(db)
+        _ensure_pin_table(db)
+
+
+def _ensure_brief_table(db: sqlite3.Connection) -> None:
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS brief (
+            id TEXT PRIMARY KEY,
+            vendor TEXT NOT NULL,
+            filename TEXT NOT NULL,
+            raw_ref TEXT NOT NULL,
+            content_hash TEXT NOT NULL,
+            campaigns_json TEXT NOT NULL,
+            created_at REAL NOT NULL
+        )""")
+
+
+def save_brief(vendor: str, filename: str, raw_ref: str, content_hash: str,
+               campaigns: dict) -> str:
+    """store one snapshot of a brief. snapshots are never updated in place: an
+    edited sheet is a new brief, so a verdict can always name the exact intent
+    it was checked against."""
+    brief_id = uuid.uuid4().hex[:12]
+    with _connect() as db:
+        _ensure_brief_table(db)
+        db.execute("INSERT INTO brief VALUES (?,?,?,?,?,?,?)",
+                   (brief_id, vendor, filename, raw_ref, content_hash,
+                    json.dumps(campaigns), time.time()))
+    return brief_id
+
+
+def latest_brief(vendor: str) -> dict | None:
+    """the newest snapshot for this vendor, whole.
+
+    matching needs the entire sheet, not one row: telling a marketer "no row is
+    a push campaign called X, did you mean one of these" requires seeing the
+    rows that did not match.
+    """
+    with _connect() as db:
+        _ensure_brief_table(db)
+        row = db.execute(
+            "SELECT * FROM brief WHERE vendor = ? ORDER BY created_at DESC LIMIT 1",
+            (vendor,)).fetchone()
+    if row is None:
+        return None
+    return {"brief_id": row["id"], "filename": row["filename"],
+            "content_hash": row["content_hash"], "created_at": row["created_at"],
+            "campaigns": json.loads(row["campaigns_json"])}
+
+
+def _ensure_pin_table(db: sqlite3.Connection) -> None:
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS brief_pin (
+            campaign_key TEXT PRIMARY KEY,
+            brief_row_key TEXT NOT NULL,
+            updated_at REAL NOT NULL
+        )""")
+
+
+def set_brief_pin(campaign_key: str, brief_row_key: str) -> None:
+    """a human confirming which sheet row this campaign is.
+
+    stored against the campaign's own key, which is its moengage id where one
+    was captured, so the pin survives the campaign being renamed and survives
+    the sheet being re-uploaded.
+    """
+    with _connect() as db:
+        _ensure_pin_table(db)
+        db.execute("INSERT OR REPLACE INTO brief_pin VALUES (?,?,?)",
+                   (campaign_key, brief_row_key, time.time()))
+
+
+def clear_brief_pin(campaign_key: str) -> None:
+    with _connect() as db:
+        _ensure_pin_table(db)
+        db.execute("DELETE FROM brief_pin WHERE campaign_key = ?", (campaign_key,))
+
+
+def get_brief_pin(campaign_key: str) -> str:
+    with _connect() as db:
+        _ensure_pin_table(db)
+        row = db.execute(
+            "SELECT brief_row_key FROM brief_pin WHERE campaign_key = ?",
+            (campaign_key,)).fetchone()
+        return row["brief_row_key"] if row else ""
+
+
+def brief_for_campaign(vendor: str, key: str) -> dict | None:
+    """the most recent snapshot that has a row for this campaign.
+
+    newest wins because a re-uploaded sheet is the team correcting the intent.
+    a campaign no brief mentions returns None, which the rules report as
+    could_not_verify rather than as a pass.
+    """
+    with _connect() as db:
+        _ensure_brief_table(db)
+        rows = db.execute(
+            "SELECT * FROM brief WHERE vendor = ? ORDER BY created_at DESC", (vendor,),
+        ).fetchall()
+    for row in rows:
+        campaigns = json.loads(row["campaigns_json"])
+        if key in campaigns:
+            found = dict(campaigns[key])
+            found["brief_id"] = row["id"]
+            found["content_hash"] = row["content_hash"]
+            found["filename"] = row["filename"]
+            found["created_at"] = row["created_at"]
+            return found
+    return None
+
+
+def list_briefs(limit: int = 20) -> list[dict]:
+    with _connect() as db:
+        _ensure_brief_table(db)
+        rows = db.execute(
+            "SELECT * FROM brief ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+        return [{"id": r["id"], "vendor": r["vendor"], "filename": r["filename"],
+                 "content_hash": r["content_hash"], "created_at": r["created_at"],
+                 "campaigns": len(json.loads(r["campaigns_json"]))} for r in rows]
 
 
 def _ensure_acknowledgement_table(db: sqlite3.Connection) -> None:

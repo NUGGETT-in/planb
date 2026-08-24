@@ -255,7 +255,7 @@ Pinned by [`test_missing_route_reports_not_verified_never_guesses`](../tests/tes
 
 ### Logic types
 
-Nine, each a fixed Python function selected by name. Nothing is `eval`'d.
+Ten, each a fixed Python function selected by name. Nothing is `eval`'d.
 
 | Type | Config | Fails when |
 |---|---|---|
@@ -268,6 +268,7 @@ Nine, each a fixed Python function selected by name. Nothing is `eval`'d.
 | `links_resolve` | `path` | Any URL returns 4xx/5xx or is unreachable |
 | `urls_without_tokens` | `path` | A URL still carries an unresolved personalisation token |
 | `deeplinks_land` | `path` | A URL answers, but not from the page it pointed at |
+| `matches_brief` | `path`, `compare` | The field differs from what the campaign's brief asked for |
 
 Findings carry placeholders the engine substitutes into the message: `{n}` for a
 match count, `{len}` and `{max}` for lengths, `{value}` for the offending value,
@@ -362,7 +363,7 @@ Rules that ended in `not_verified` are not counted, because they did not run.
 
 ## The rulepack
 
-[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 5` and holds 20
+[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 5` and holds 26
 rules. The filename is the pack's identity; the `version` field inside is what
 gets stored with every run.
 
@@ -388,6 +389,18 @@ gets stored with every run.
 | 18 | `email_preview_text_present` | low | **advisory** | email | | `field_present` email_preview_text |
 | 19 | `email_subject_length` | low | **advisory** | email | subject | `length_max` 60 |
 | 20 | `sms_unicode_cost` | medium | **advisory** | sms | body | `sms_unicode_segments` |
+| 21 | `brief_channel_matches` | high | strict | all | | `matches_brief` channel |
+| 22 | `brief_segment_matches` | high | strict | all | | `matches_brief` target_audience |
+| 23 | `brief_offer_matches` | high | strict | all | | `matches_brief` body, numbers |
+| 24 | `brief_subject_matches` | medium | **advisory** | all | | `matches_brief` subject |
+| 25 | `brief_copy_matches` | medium | **advisory** | all | | `matches_brief` body |
+| 26 | `brief_send_time_matches` | medium | **advisory** | all | | `matches_brief` send_time |
+
+Rules 21 to 26 compare the campaign against the sheet describing what it was
+asked to be, and report `could_not_verify` when no brief is attached rather than
+passing. They carry no `requires`: the logic type reports every missing-input
+case itself, with a reason naming which side is missing. See
+[08-briefs.md](08-briefs.md).
 
 Body-and-subject rules 3 and 10 exclude WhatsApp on purpose: WhatsApp content
 lives in the approved template, not in the campaign draft, so requiring a draft
@@ -436,6 +449,11 @@ rules:
     logic: { type: length_max, path: body, max: 160 }
     finding: "the sms body is {len} characters; over 160 it bills as multiple segments."
 ```
+
+`applies_to` also accepts `inputs`, naming which subject a rule is about. The
+pack runs over two things now: a captured campaign, and a brief describing one.
+Omitted means both; `inputs: [campaign]` means the rule has nothing to say about
+a brief. Nine rules use it, and the reasoning is in [08-briefs.md](08-briefs.md).
 
 Rules carry their own `version` alongside the pack version, so an individual
 rule's history is traceable when the pack moves.

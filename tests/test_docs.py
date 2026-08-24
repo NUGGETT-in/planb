@@ -85,10 +85,8 @@ def test_operations_doc_counts_the_real_test_suite():
     )
     total = sum(actual.values())
     # the prose spells the file count as a word, the way the rest of the docs do
-    words = ["zero", "one", "two", "three", "four", "five", "six", "seven",
-             "eight", "nine", "ten", "eleven", "twelve"]
     count = len(actual)
-    spelled = words[count] if count < len(words) else str(count)
+    spelled = _spelled(count)
     assert f"{total} tests across {spelled} files" in ops, (
         f"06-operations.md must say {total} tests across {spelled} files"
     )
@@ -116,7 +114,8 @@ def test_every_app_module_is_documented_somewhere():
 
 
 _WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven",
-          "eight", "nine", "ten", "eleven", "twelve"]
+          "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen",
+          "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]
 
 
 def _spelled(count: int) -> str:

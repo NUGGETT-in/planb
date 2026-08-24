@@ -25,8 +25,12 @@ from app.acknowledge import campaign_key, decorate_run
 from app.check_engine import run_checks
 from app.extraction import extract_campaign
 from app.har_parser import parse_har
-from app.store import (get_acknowledgements, get_run, init_store, list_runs,
-                       save_capture, save_check_run, set_acknowledgement)
+from app.brief import brief_as_campaign, parse_brief
+from app.brief_match import resolve as resolve_brief
+from app.store import (clear_brief_pin, get_acknowledgements, get_brief_pin, get_run,
+                       init_store, latest_brief, list_briefs, list_runs, save_brief,
+                       save_capture, save_check_run, set_acknowledgement,
+                       set_brief_pin)
 
 RAW_DIR = Path(__file__).resolve().parent.parent / "raw_uploads"
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "templates"))
@@ -65,10 +69,65 @@ def _process(data: bytes, filename: str, vendor: str, network: bool) -> str:
 
     capture = parse_har(data)
     extracted = extract_campaign(capture, vendor=vendor)
-    verdict = run_checks(extracted, network=network)
+
+    # the brief is looked up once, here, and the snapshot it returns is what the
+    # rules compare against. reading the sheet live at every render would mean an
+    # unchanged capture could change its verdict, which the determinism rule
+    # forbids - so the snapshot is fixed at check time and stored with the run.
+    key = campaign_key(vendor, extracted.get("fields", {}))
+    snapshot = latest_brief(vendor)
+    match = resolve_brief(vendor, extracted.get("fields", {}),
+                          (snapshot or {}).get("campaigns", {}), get_brief_pin(key))
+    brief = match["brief"]
+    if brief is not None and snapshot:
+        brief = dict(brief, brief_id=snapshot["brief_id"],
+                     content_hash=snapshot["content_hash"])
+    elif snapshot and match["reason"]:
+        # a sheet exists but this campaign's row could not be identified. that is
+        # a different problem from having no sheet, and says so.
+        brief = {"unmatched_reason": match["reason"]}
+    verdict = run_checks(extracted, network=network, brief=brief)
 
     capture_id = save_capture(filename, vendor, raw_name, extracted)
     return save_check_run(capture_id, verdict)
+
+
+def _brief_context(run: dict) -> dict:
+    """what to say on a run page about the intent it was checked against.
+
+    the snapshot used at check time is named in the findings themselves. this
+    resolves again against what is on file now, so a sheet edited since the run
+    is reported as exactly that, and an unmatched campaign can offer the human a
+    list of rows to pin rather than a dead end.
+    """
+    used_hash, used_id = "", ""
+    for finding in run.get("findings", []):
+        evidence = finding.get("evidence")
+        if isinstance(evidence, dict) and evidence.get("brief_hash"):
+            used_hash = evidence["brief_hash"]
+            used_id = evidence.get("brief_id", "")
+            break
+
+    key = campaign_key(run["vendor"], run["fields"], run["id"])
+    pin = get_brief_pin(key)
+    snapshot = latest_brief(run["vendor"])
+    match = resolve_brief(run["vendor"], run["fields"],
+                          (snapshot or {}).get("campaigns", {}), pin)
+    return {
+        "campaign_key": key,
+        "have_sheet": bool(snapshot),
+        "filename": (snapshot or {}).get("filename", ""),
+        "on_file_hash": (snapshot or {}).get("content_hash", ""),
+        "used_hash": used_hash,
+        "used_id": used_id,
+        "matched": match["matched"],
+        "matched_how": match["reason"],
+        "matched_key": match["key"],
+        "candidates": match["candidates"],
+        "pinned_to": pin,
+        "changed_since": bool(used_hash and snapshot
+                              and snapshot.get("content_hash") != used_hash),
+    }
 
 
 @app.get("/healthz")
@@ -120,7 +179,7 @@ def run_page(request: Request, run_id: str):
     return templates.TemplateResponse(request, "result.html", {
         "active": "check", "run": run, "when": _when(run["created_at"]),
         "findings": view["findings"], "outstanding": view["outstanding"],
-        "campaign_key": key,
+        "campaign_key": key, "brief": _brief_context(run),
         "extracted_keys": sorted(run["fields"].keys()),
         "summary": build_summary(run["fields"]),
     })
@@ -259,6 +318,84 @@ def acknowledge(
             "order": [f["rule_id"] for f in view["findings"]]}
 
 
+@app.post("/api/brief-pin")
+def brief_pin(run_id: str = Form(...), brief_row_key: str = Form("")) -> dict:
+    """confirm which sheet row this campaign is, or clear that confirmation.
+
+    the sheet carries no moengage id - a brief is written before the campaign
+    exists - so channel and name are all there is to match on, and a small share
+    of real campaigns share both. rather than guess between them, plan B asks
+    once and remembers the answer against the campaign's own id.
+    """
+    run = get_run(run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail=f"no check run '{run_id}'.")
+    key = campaign_key(run["vendor"], run["fields"], run["id"])
+
+    if not brief_row_key:
+        clear_brief_pin(key)
+        return {"ok": True, "campaign_key": key, "pinned_to": ""}
+
+    snapshot = latest_brief(run["vendor"]) or {"campaigns": {}}
+    if brief_row_key not in snapshot["campaigns"]:
+        raise HTTPException(
+            status_code=422,
+            detail=f"'{brief_row_key}' is not a row in the current brief. re-upload "
+                   "the sheet, or pick one of the candidates offered on the run.")
+    set_brief_pin(key, brief_row_key)
+    return {"ok": True, "campaign_key": key, "pinned_to": brief_row_key,
+            "detail": "re-run the check to compare against that row."}
+
+
+@app.post("/api/brief-upload")
+async def brief_upload(file: UploadFile = File(...), vendor: str = Form("moengage")) -> dict:
+    """take a csv export of the sheet that says what campaigns were asked to be.
+
+    a file, not a live connection: the same access model as a HAR. the bytes are
+    archived before parsing, and the parsed snapshot is immutable, so a verdict
+    can always name the exact intent it was checked against.
+    """
+    data = await file.read()
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=422,
+                            detail="that file is over 10 mb. a campaign brief should "
+                                   "be a sheet, not a database export.")
+    parsed = parse_brief(file.filename or "brief.csv", data, vendor=vendor)
+    if not parsed["ok"]:
+        raise HTTPException(status_code=422, detail=parsed["detail"])
+
+    brief_id = save_brief(vendor, file.filename or "brief.csv", parsed["raw_ref"],
+                          parsed["content_hash"], parsed["campaigns"])
+
+    # every brief is itself checked against the rulepack. a campaign can match
+    # its brief exactly and still be broken, because the brief asked for
+    # something unsendable - and that is a fix upstream, not in the dashboard.
+    unsendable = {}
+    for key, entry in parsed["campaigns"].items():
+        if entry.get("ambiguous"):
+            continue
+        verdict = run_checks(brief_as_campaign(entry), input_kind="brief")
+        if verdict["findings"]:
+            unsendable[key] = {
+                "campaign_name": entry.get("campaign_name", ""),
+                "verdict": verdict["verdict"],
+                "findings": [{"rule_id": f["rule_id"], "severity": f["severity"],
+                              "message": f["message"]} for f in verdict["findings"]],
+            }
+
+    return {"ok": True, "brief_id": brief_id, "detail": parsed["detail"],
+            "content_hash": parsed["content_hash"],
+            "rows": len(parsed["rows"]), "campaigns": len(parsed["campaigns"]),
+            "ambiguous": sorted(k for k, v in parsed["campaigns"].items()
+                                if v.get("ambiguous")),
+            "problems_with_the_brief_itself": unsendable}
+
+
+@app.get("/api/briefs")
+def briefs() -> dict:
+    return {"briefs": list_briefs()}
+
+
 @app.post("/api/check")
 async def check_api(
     file: UploadFile = File(...),
@@ -289,4 +426,5 @@ async def check_api(
         # never edited by a judgement, only read alongside one.
         "findings": view["findings"], "not_verified": run["not_verified"],
         "outstanding": view["outstanding"],
+        "brief": _brief_context(run),
     }

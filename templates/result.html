@@ -35,6 +35,32 @@
 </div>
 {% endif %}
 
+{% if brief %}
+<div class="card">
+  <b style="font-size:14px">the brief</b>
+  {% if brief.changed_since %}
+  <p class="muted" style="margin-top:8px;color:var(--amber)">this verdict was checked
+  against brief <code>{{ brief.used_hash }}</code>. the sheet on file for this campaign
+  has changed since ({{ brief.on_file_hash }}). re-run the check to judge it against the
+  current one.</p>
+  {% elif brief.used_hash %}
+  <p class="muted" style="margin-top:8px">checked against
+  {% if brief.filename %}<code>{{ brief.filename }}</code>, {% endif %}snapshot
+  <code>{{ brief.used_hash }}</code>. a brief is fixed at check time, so this verdict
+  always means the same thing.</p>
+  {% elif brief.on_file %}
+  <p class="muted" style="margin-top:8px">a brief exists for this campaign
+  (<code>{{ brief.on_file_hash }}</code>) but this run predates it. re-run the check to
+  compare against it.</p>
+  {% else %}
+  <p class="muted" style="margin-top:8px">no brief is attached to this campaign, so
+  nothing said what it was supposed to be. the brief checks below report that rather
+  than passing. upload the sheet at <code>POST /api/brief-upload</code>.</p>
+  {% endif %}
+  <p class="muted" style="margin-top:6px">matched on <code>{{ brief.campaign_key }}</code></p>
+</div>
+{% endif %}
+
 {% if summary %}
 <h1 style="font-size:17px;margin:26px 0 10px">campaign review</h1>
 <p class="muted" style="margin-bottom:12px">everything captured, grouped by where it lives in the

@@ -24,34 +24,13 @@ it does not carry to a different campaign, because "this sms is deliberately
 long" is true of one campaign and not of the next.
 """
 
-import re
-
 from app.check_engine import roll_up
+from app.identity import campaign_key
 
-# the id a campaign keeps across re-checks. the vendor's own id when extraction
-# found one, which is the only genuinely stable answer. a campaign renamed
-# between runs keeps its acknowledgements; two campaigns sharing a name do not
-# share them.
-_UNSAFE = re.compile(r"[^a-z0-9]+")
-
-
-def campaign_key(vendor: str, fields: dict, run_id: str = "") -> str:
-    """a stable identity for the campaign a run checked.
-
-    falls back through name to the run's own id. the last fallback deliberately
-    scopes acknowledgements to that single run rather than risking them landing
-    on an unrelated campaign: a key that might collide is worse than one that
-    does not persist.
-    """
-    campaign_id = str(fields.get("campaign_id") or "").strip()
-    if campaign_id:
-        return f"{vendor}:id:{campaign_id}"
-
-    name = str(fields.get("campaign_name") or "").strip().lower()
-    if name:
-        return f"{vendor}:name:{_UNSAFE.sub('-', name).strip('-')}"
-
-    return f"{vendor}:run:{run_id}"
+# campaign_key lives in app/identity.py: briefs need the same answer, and
+# reaching for it through this module was an import cycle. re-exported here
+# because this is where callers already look for it.
+__all__ = ["campaign_key", "apply_to_findings", "outstanding", "decorate_run"]
 
 
 def apply_to_findings(findings: list[dict], acknowledged_rule_ids) -> list[dict]:
