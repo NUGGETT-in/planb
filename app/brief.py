@@ -34,6 +34,7 @@ two rules this module exists to enforce.
 """
 
 import csv
+import difflib
 import hashlib
 import io
 import re
@@ -65,6 +66,11 @@ _HEADER_ALIASES = {
     "template": "template_name", "template name": "template_name",
     "sender": "sms_sender", "sender id": "sms_sender", "sender_id": "sms_sender",
     "offer": "offer", "discount": "offer",
+    # a team with real sign-off discipline can say so in the sheet, and the copy
+    # rules go back to exact matching for that row. see brief_copy_matches.
+    "copy status": "copy_status", "copy_status": "copy_status",
+    "approval": "copy_status", "approval status": "copy_status",
+    "sign off": "copy_status", "sign-off": "copy_status", "signoff": "copy_status",
     # the columns a real moengage-shaped workbook uses
     "message / body": "body", "email body": "body", "card description": "body",
     "subject line": "subject", "card title": "subject",
@@ -354,8 +360,39 @@ def numbers_in(value) -> list[str]:
     return found
 
 
+# how alike two pieces of copy have to be before the difference is just editing.
+# a subject reworded between the brief and the build is the normal life of a
+# campaign; a rule that fires on every campaign teaches people to scroll past
+# findings, which costs more than the drift it reports. measured against the
+# rewrites in the v1 test sheets: polished lines land around 0.75-0.95, a
+# genuinely different message lands under 0.5.
+COPY_SAME_ENOUGH = 0.62
+
+
+def similarity(expected, actual) -> float:
+    """0-1 on the normalised words. the same measure the brief matcher uses to
+    suggest candidates, so drift and matching cannot disagree about what 'close'
+    means."""
+    return difflib.SequenceMatcher(None, normalise_text(expected),
+                                   normalise_text(actual)).ratio()
+
+
 def compare(expected, actual, how: str) -> dict:
     """-> {match: bool, how, expected, actual, detail}. never raises."""
+    if how == "materially_rewritten":
+        # the numbers rule already owns offers and prices, strictly. this one is
+        # only about whether the message is still the message that was asked for.
+        ratio = similarity(expected, actual)
+        if ratio >= COPY_SAME_ENOUGH:
+            return {"match": True, "how": how, "expected": str(expected),
+                    "actual": str(actual),
+                    "detail": f"reworded but recognisably the same copy ({ratio:.0%} alike)"}
+        return {"match": False, "how": how, "expected": str(expected),
+                "actual": str(actual),
+                "detail": (f"only {ratio:.0%} of the approved copy survives. "
+                           + _first_difference(normalise_text(expected),
+                                               normalise_text(actual)))}
+
     if how == "numbers_match":
         want, got = numbers_in(expected), numbers_in(actual)
         missing = [n for n in want if n not in got]

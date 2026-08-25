@@ -381,7 +381,18 @@ def _evaluate(rule: dict, fields: dict, network: bool,
                     "reason": f"the brief asks for a {path}, but none was captured "
                               "from the campaign, so they cannot be compared."}
 
-        outcome = brief_compare(expected, actual, logic.get("compare", "equals_normalised"))
+        # a rule may ask for a stricter comparison when the sheet itself says the
+        # copy was signed off. a team with real approval discipline gets exact
+        # matching; a team without one is not nagged about normal editing.
+        how = logic.get("compare", "equals_normalised")
+        strict_if = logic.get("strict_if") or {}
+        if strict_if:
+            marker = str((brief.get("expectations") or {}).get(strict_if.get("path", ""), ""))
+            wanted = [str(v).strip().lower() for v in (strict_if.get("in") or [])]
+            if marker.strip().lower() in wanted and marker.strip():
+                how = strict_if.get("compare", "equals_normalised")
+
+        outcome = brief_compare(expected, actual, how)
         if outcome["match"]:
             return None
         return make(

@@ -204,11 +204,27 @@ def test_the_wrong_audience_is_caught(client):
     assert finding["severity"] == "high"
 
 
-def test_wording_differences_are_advisory_not_blocking(client):
+def test_wording_differences_are_not_a_finding_at_all(client):
     """a subject reworded after the brief was written is normal editing.
-    blocking on it would train people to stop reading findings."""
+
+    v2 of the copy rules: this used to raise an advisory finding, which meant
+    nearly every campaign carried one, and a finding that is always there is one
+    people learn to scroll past. 'today' becoming 'now' is not drift.
+    """
     upload_brief(client)
     payload = check(client, name="Diwali Sale", message="Hi {{first_name}}, 40% off now.")
+    state, _ = outcome(payload, "brief_copy_matches")
+    assert state == "passed"
+
+
+def test_a_replaced_message_is_advisory_not_blocking(client):
+    """when the copy really is a different message, say so - but never block:
+    the brief is a plan, and plans legitimately change after they are written.
+    the money case stays strict in brief_offer_matches."""
+    upload_brief(client)
+    payload = check(client, name="Diwali Sale",
+                    message="Your KYC verification is pending. Complete it to keep "
+                            "your account active.")
     state, finding = outcome(payload, "brief_copy_matches")
     assert state == "finding"
     assert finding["determinism"] == "advisory"
@@ -422,3 +438,59 @@ def test_customer_data_directories_are_all_ignored():
     for pattern in ("raw_uploads/", "raw_collect/", "raw_briefs/", "*.har",
                     "*.xlsx", "data/"):
         assert pattern in ignored, f".gitignore must cover {pattern}"
+
+
+# --- copy drift: material rewrites only, so the rule stays worth reading ------
+
+def _brief_for(body="", subject="", copy_status=""):
+    expectations = {"channel": "sms"}
+    if body:
+        expectations["body"] = body
+    if subject:
+        expectations["subject"] = subject
+    if copy_status:
+        expectations["copy_status"] = copy_status
+    return {"campaign_key": "k", "brief_id": "b", "content_hash": "h",
+            "campaign_name": "t", "expectations": expectations}
+
+
+def _check_copy(brief, fields):
+    campaign = {"vendor": "moengage", "matched": True,
+                "fields": dict({"campaign_name": "t", "channel": "sms"}, **fields)}
+    verdict = run_checks(campaign, brief=brief)
+    return [f["rule_id"] for f in verdict["findings"]]
+
+
+def test_reworded_copy_is_not_a_finding():
+    """the normal life of a campaign: the brief is written, then the copy is
+    polished. this used to fire on nearly every campaign."""
+    brief = _brief_for(body="Hey there! Summer Sale is here. Enjoy 40% OFF on your favourites.")
+    fired = _check_copy(brief, {"body": "Hey there! 🌞 Summer Sale is here! Enjoy up to 40% OFF "
+                                        "on your favorite products."})
+    assert "brief_copy_matches" not in fired
+
+
+def test_replaced_copy_is_still_a_finding():
+    """a different message entirely is what the rule is for."""
+    brief = _brief_for(body="Hey there! Summer Sale is here. Enjoy 40% OFF on your favourites.")
+    fired = _check_copy(brief, {"body": "Your KYC verification is pending. Complete it today "
+                                        "to keep your account active."})
+    assert "brief_copy_matches" in fired
+
+
+def test_signed_off_copy_goes_back_to_exact_matching():
+    """a team that marks copy final in the sheet gets the strict comparison."""
+    brief = _brief_for(body="Enjoy 40% off this weekend.", copy_status="Approved")
+    fired = _check_copy(brief, {"body": "Enjoy 40% off this weekend!!"})
+    assert "brief_copy_matches" in fired
+    # and without the marker, the same pair is just editing
+    loose = _brief_for(body="Enjoy 40% off this weekend.")
+    assert "brief_copy_matches" not in _check_copy(loose, {"body": "Enjoy 40% off this weekend!!"})
+
+
+def test_numbers_stay_strict_however_the_copy_reads():
+    """tightening the wording rules must not soften the money rule."""
+    brief = _brief_for(body="Enjoy 40% OFF everything this weekend, only at our store.")
+    fired = _check_copy(brief, {"body": "Enjoy 50% OFF everything this weekend, only at our store."})
+    assert "brief_offer_matches" in fired      # the number still blocks
+    assert "brief_copy_matches" not in fired   # the wording alone does not

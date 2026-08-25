@@ -2,7 +2,7 @@
 # every rule: id, version, severity, determinism, optional applies_to.channels,
 # optional requires (dotted field paths that must exist), logic (a fixed type the
 # engine implements), finding (the one-sentence message, lowercase).
-version: 5
+version: 6
 rules:
   - id: campaign_named
     version: 1
@@ -234,21 +234,41 @@ rules:
     logic: { type: matches_brief, path: body, compare: numbers_match }
     finding: "the numbers in the copy do not match the brief: {detail}. an offer that differs from what was signed off goes out to every recipient."
 
+  # v2: these two used to fire on any wording difference, which is most campaigns
+  # - copy is routinely polished after the brief is written. a finding that
+  # appears every time is one people learn to scroll past, and that costs more
+  # than the drift it reports. they now fire only when the message has actually
+  # been replaced rather than reworded. the money case is not weakened: numbers
+  # stay strict in brief_offer_matches above.
+  #
+  # a team that does sign copy off can say so in the sheet (a "copy status"
+  # column reading final, approved, locked or signed off) and exact matching
+  # comes back for that row.
   - id: brief_subject_matches
-    version: 1
+    version: 2
     applies_to: { inputs: [campaign] }
     severity: medium
     determinism: advisory
-    logic: { type: matches_brief, path: subject, compare: equals_normalised }
-    finding: "the subject differs from the brief. brief: {expected}. campaign: {actual}."
+    logic:
+      type: matches_brief
+      path: subject
+      compare: materially_rewritten
+      strict_if: { path: copy_status, in: [final, approved, locked, signed off],
+                   compare: equals_normalised }
+    finding: "the subject is not the one the brief asked for: {detail}. brief: {expected}. campaign: {actual}."
 
   - id: brief_copy_matches
-    version: 1
+    version: 2
     applies_to: { inputs: [campaign] }
     severity: medium
     determinism: advisory
-    logic: { type: matches_brief, path: body, compare: equals_normalised }
-    finding: "the copy differs from the approved script: {detail}."
+    logic:
+      type: matches_brief
+      path: body
+      compare: materially_rewritten
+      strict_if: { path: copy_status, in: [final, approved, locked, signed off],
+                   compare: equals_normalised }
+    finding: "the copy is not the message the brief asked for: {detail}."
 
   - id: brief_send_time_matches
     version: 1

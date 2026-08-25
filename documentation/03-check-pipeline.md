@@ -363,7 +363,7 @@ Rules that ended in `not_verified` are not counted, because they did not run.
 
 ## The rulepack
 
-[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 5` and holds 26
+[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 6` and holds 26
 rules. The filename is the pack's identity; the `version` field inside is what
 gets stored with every run.
 
