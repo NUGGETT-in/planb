@@ -347,24 +347,91 @@ def brief_pin(run_id: str = Form(...), brief_row_key: str = Form("")) -> dict:
             "detail": "re-run the check to compare against that row."}
 
 
-@app.post("/api/brief-upload")
-async def brief_upload(file: UploadFile = File(...), vendor: str = Form("moengage")) -> dict:
-    """take a csv export of the sheet that says what campaigns were asked to be.
+def _brief_problems(loaded: dict | None) -> dict:
+    """the rulepack run against what the brief asks for.
 
-    a file, not a live connection: the same access model as a HAR. the bytes are
-    archived before parsing, and the parsed snapshot is immutable, so a verdict
-    can always name the exact intent it was checked against.
+    computed from the snapshot on every render rather than only at upload, so
+    the page says the same thing on a refresh as it did the moment the sheet
+    was loaded. cheap: it is the same field dict the checks already take.
     """
-    data = await file.read()
-    if len(data) > 10 * 1024 * 1024:
-        raise HTTPException(status_code=422,
-                            detail="that file is over 10 mb. a campaign brief should "
-                                   "be a sheet, not a database export.")
-    parsed = parse_brief(file.filename or "brief.csv", data, vendor=vendor)
-    if not parsed["ok"]:
-        raise HTTPException(status_code=422, detail=parsed["detail"])
+    problems = {}
+    for key, entry in ((loaded or {}).get("campaigns", {}) or {}).items():
+        if entry.get("ambiguous"):
+            continue
+        verdict = run_checks(brief_as_campaign(entry), input_kind="brief")
+        if verdict["findings"]:
+            problems[key] = {
+                "campaign_name": entry.get("campaign_name", ""),
+                "verdict": verdict["verdict"],
+                "findings": [{"rule_id": f["rule_id"], "severity": f["severity"],
+                              "message": f["message"]} for f in verdict["findings"]],
+            }
+    return problems
 
-    brief_id = save_brief(vendor, file.filename or "brief.csv", parsed["raw_ref"],
+
+def _brief_page_context(vendor: str = "moengage", unsendable: dict | None = None) -> dict:
+    """what the briefs page shows: the snapshot in force, plus earlier ones.
+
+    the rows are flattened here rather than in the template so the page can say
+    what each row actually asks for - a brief that specifies nothing is a row
+    worth seeing, not an empty cell.
+    """
+    from app.store import latest_brief, list_briefs
+
+    loaded = latest_brief(vendor)
+    rows = []
+    for key, entry in sorted((loaded or {}).get("campaigns", {}).items()):
+        expectations = entry.get("expectations") or {}
+        says = [f"{name.replace('_', ' ')}: {str(value)[:60]}"
+                for name, value in sorted(expectations.items())
+                if name != "channel" and value not in (None, "", [])]
+        rows.append({
+            "campaign_name": entry.get("campaign_name", "") or key,
+            "channel": expectations.get("channel", ""),
+            "ambiguous": bool(entry.get("ambiguous")),
+            "says": says,
+        })
+    return {
+        "active": "briefs", "loaded": loaded, "rows": rows,
+        "unsendable": unsendable if unsendable is not None else _brief_problems(loaded),
+        "history": [dict(b, when=_when(b["created_at"])) for b in list_briefs()],
+    }
+
+
+@app.get("/briefs")
+def briefs_page(request: Request, vendor: str = "moengage"):
+    return templates.TemplateResponse(request, "briefs.html", _brief_page_context(vendor))
+
+
+@app.post("/briefs")
+async def briefs_form(request: Request, file: UploadFile = File(...),
+                      vendor: str = Form("moengage")):
+    """the same upload the api takes, answered as a page. a human loading a
+    sheet in a browser should never meet raw json, and should see what the
+    sheet turned into rather than a success message."""
+    data = await file.read()
+    try:
+        result = await _ingest_brief(data, file.filename or "brief.csv", vendor)
+    except ValueError as error:
+        return templates.TemplateResponse(request, "error.html", {
+            "message": "that brief could not be loaded.", "detail": str(error),
+        }, status_code=422)
+    return templates.TemplateResponse(
+        request, "briefs.html",
+        _brief_page_context(vendor, result["problems_with_the_brief_itself"]))
+
+
+async def _ingest_brief(data: bytes, filename: str, vendor: str) -> dict:
+    """parse, snapshot and check one brief sheet. shared by the page and the api
+    so the two entry points cannot drift. raises ValueError with a plain message."""
+    if len(data) > 10 * 1024 * 1024:
+        raise ValueError("that file is over 10 mb. a campaign brief should be a sheet, "
+                         "not a database export.")
+    parsed = parse_brief(filename, data, vendor=vendor)
+    if not parsed["ok"]:
+        raise ValueError(parsed["detail"])
+
+    brief_id = save_brief(vendor, filename, parsed["raw_ref"],
                           parsed["content_hash"], parsed["campaigns"])
 
     # every brief is itself checked against the rulepack. a campaign can match
@@ -389,6 +456,24 @@ async def brief_upload(file: UploadFile = File(...), vendor: str = Form("moengag
             "ambiguous": sorted(k for k, v in parsed["campaigns"].items()
                                 if v.get("ambiguous")),
             "problems_with_the_brief_itself": unsendable}
+
+
+@app.post("/api/brief-upload")
+async def brief_upload(file: UploadFile = File(...), vendor: str = Form("moengage")) -> dict:
+    """take the sheet that says what campaigns were asked to be.
+
+    a file, not a live connection: the same access model as a HAR. the bytes are
+    archived before parsing, and the parsed snapshot is immutable, so a verdict
+    can always name the exact intent it was checked against.
+
+    the browser form at /briefs runs the same ingest and renders it as a page;
+    this returns json and raises 422, the same split /check and /api/check have.
+    """
+    data = await file.read()
+    try:
+        return await _ingest_brief(data, file.filename or "brief.csv", vendor)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
 
 
 @app.get("/api/briefs")

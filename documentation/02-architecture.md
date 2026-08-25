@@ -86,7 +86,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 430 | FastAPI app, thirteen routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 515 | FastAPI app, fifteen routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 319 | SQLite, six tables, stdlib only. The seam where Postgres swaps in. |
 | [`acknowledge.py`](../app/acknowledge.py) | 76 | A marketer marking a finding intentional, applied when a run is read and never written into it. |
 | [`identity.py`](../app/identity.py) | 39 | The key a campaign keeps across re-checks. Depends on nothing, so anything may use it. |
@@ -119,6 +119,8 @@ have to scrape HTML.
 | GET | `/` | Upload form plus the five most recent runs. |
 | POST | `/check` | Form upload. Redirects to the verdict page. |
 | GET | `/runs/{run_id}` | One verdict, rendered for a human. |
+| GET | `/briefs` | The brief sheet in force, what each row asks for, and earlier snapshots. |
+| POST | `/briefs` | Browser form: load a sheet, answered as the page rather than json. |
 | GET | `/history` | Every check run ever made on this store. |
 | POST | `/api/check` | JSON in, JSON out. Used by the extension and by scripts. |
 | POST | `/api/acknowledge` | Mark one finding intentional, or tick it back on. |

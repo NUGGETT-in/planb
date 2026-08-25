@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}briefs · plan B{% endblock %}
+{% block content %}
+<h1>briefs</h1>
+<p class="sub">the sheet that says what campaigns were asked to be. with one loaded, plan B
+checks three things instead of one: is the campaign well formed, does it match the brief, and
+is what the brief asked for even sendable.</p>
+
+<div class="card">
+  <form action="/briefs" method="post" enctype="multipart/form-data">
+    <label>platform</label>
+    <select name="vendor">
+      <option value="moengage">moengage</option>
+      <option value="demo">demo (synthetic)</option>
+    </select>
+    <label>brief sheet</label>
+    <input type="file" name="file"
+           accept=".xlsx,.xls,.csv,.tsv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+           required>
+    <button type="submit">load the brief</button>
+  </form>
+  <p class="muted" style="margin-top:14px">an xlsx workbook with one tab per channel
+  (push, sms, rcs, email, whatsapp, in-app), or a single csv. every row needs a campaign
+  name; the rest of the columns are matched by their headers, so
+  <code>message / body</code>, <code>approved copy</code> and <code>segment / filter</code>
+  all land in the right place.</p>
+  <p class="muted">the sheet is snapshotted when you load it. editing it afterwards never
+  rewrites a verdict that has already been given, and re-loading it makes a new snapshot.</p>
+</div>
+
+{% if loaded %}
+<h1 style="font-size:17px;margin:26px 0 10px">what is loaded now</h1>
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
+    <b style="font-size:14px">{{ loaded.filename }}</b>
+    <span class="muted">{{ loaded.campaigns | length }} campaign(s) · snapshot
+      <code>{{ loaded.content_hash }}</code></span>
+  </div>
+  <p class="muted" style="margin-top:6px">this is the snapshot every check is compared
+  against. a campaign not listed here is reported as "no brief row", never as a pass.</p>
+  <table style="margin-top:12px">
+    <tr><th>campaign</th><th>channel</th><th>the brief asks for</th></tr>
+    {% for row in rows %}
+    <tr>
+      <td>{{ row.campaign_name }}{% if row.ambiguous %}
+        <span class="chip medium" style="margin-left:6px">ambiguous</span>{% endif %}</td>
+      <td>{{ row.channel or "—" }}</td>
+      <td class="muted">
+        {%- if row.ambiguous -%}
+          more than one row claims this name and channel, so nothing is compared until
+          the sheet gives it a single row
+        {%- else -%}
+          {{ row.says | join(" · ") or "nothing to compare" }}
+        {%- endif -%}
+      </td>
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+{% else %}
+<div class="card">
+  <p class="muted">no brief is loaded. the brief checks report that rather than passing:
+  nobody having written down what a campaign was meant to be is itself worth saying.</p>
+</div>
+{% endif %}
+
+{% if unsendable %}
+<h1 style="font-size:17px;margin:26px 0 10px">problems with the brief itself</h1>
+<p class="muted" style="margin-bottom:12px">these are the rulepack run against what the brief
+asks for. a campaign can match its brief exactly and still be broken, because the brief asked
+for something unsendable — and that is a fix upstream, before anyone builds it.</p>
+{% for key, item in unsendable.items() %}
+<div class="card">
+  <b style="font-size:14px">{{ item.campaign_name }}</b>
+  {% for f in item.findings %}
+  <div style="margin-top:10px">
+    <span class="chip {{ f.severity }}">{{ f.severity }}</span>
+    <b style="margin-left:6px">{{ f.rule_id.replace("_", " ") }}</b>
+    <p style="margin-top:4px">{{ f.message }}</p>
+  </div>
+  {% endfor %}
+</div>
+{% endfor %}
+{% endif %}
+
+{% if history %}
+<h1 style="font-size:17px;margin:26px 0 10px">earlier snapshots</h1>
+<div class="card">
+  <table>
+    <tr><th>when</th><th>file</th><th>campaigns</th><th>snapshot</th></tr>
+    {% for b in history %}
+    <tr>
+      <td>{{ b.when }}</td>
+      <td>{{ b.filename }}</td>
+      <td>{{ b.campaigns }}</td>
+      <td><code>{{ b.content_hash }}</code></td>
+    </tr>
+    {% endfor %}
+  </table>
+  <p class="muted" style="margin-top:10px">kept so a verdict can always name the exact intent
+  it was judged against, even after the sheet moves on.</p>
+</div>
+{% endif %}
+{% endblock %}

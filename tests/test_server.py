@@ -83,3 +83,67 @@ def test_api_response_names_the_channel(client):
     out = client.post("/api/check", files={"file": ("t.har", har, "application/json")}).json()
     assert out["capture"]["channel"] == "sms"
     assert out["capture"]["campaign_name"] == "channel smoke"
+
+
+# --- the briefs page: a human loads a sheet in a browser, not with curl ------
+
+BRIEF_SHEET = (
+    "Campaign Name,Channel,Segment,Approved Copy\n"
+    "Diwali Sale,sms,lapsed users,\"Enjoy 40% off this weekend\"\n"
+)
+
+
+def test_briefs_page_answers_and_is_in_the_nav(client):
+    page = client.get("/briefs")
+    assert page.status_code == 200
+    assert "no brief is loaded" in page.text
+    assert 'href="/briefs"' in client.get("/").text
+
+
+def test_loading_a_sheet_in_the_browser_shows_what_it_became(client):
+    """the form answers with the page, not json: a human should see the rows the
+    sheet turned into, and never a raw payload."""
+    page = client.post("/briefs", files={"file": ("brief.csv", BRIEF_SHEET.encode(), "text/csv")})
+    assert page.status_code == 200
+    assert "what is loaded now" in page.text
+    assert "Diwali Sale" in page.text
+    assert "lapsed users" in page.text          # what the brief asks for is shown
+    assert "{" not in page.text.split("<body>")[1][:200]   # no json leaking into the page
+
+
+def test_a_bad_sheet_gets_a_human_page_and_the_api_stays_json(client):
+    bad = b"Subject,Copy\nhello,world\n"        # no campaign name column
+    page = client.post("/briefs", files={"file": ("brief.csv", bad, "text/csv")})
+    assert page.status_code == 422
+    assert "that didn't work" in page.text
+    assert "campaign id or campaign name" in page.text
+
+    api = client.post("/api/brief-upload", files={"file": ("brief.csv", bad, "text/csv")})
+    assert api.status_code == 422
+    assert "detail" in api.json()
+
+
+def test_the_page_and_the_api_load_the_same_snapshot(client):
+    """one ingest behind both doors: a sheet loaded in the browser is the same
+    snapshot the api would have made, hash for hash."""
+    from_api = client.post("/api/brief-upload",
+                           files={"file": ("b.csv", BRIEF_SHEET.encode(), "text/csv")}).json()
+    client.post("/briefs", files={"file": ("b.csv", BRIEF_SHEET.encode(), "text/csv")})
+    listed = client.get("/api/briefs").json()["briefs"]
+    assert listed[0]["content_hash"] == from_api["content_hash"]
+    assert len(listed) == 2, "each load is its own snapshot, kept"
+
+
+def test_brief_problems_survive_a_refresh(client):
+    """an unsendable brief row is a property of the sheet, not of the moment it
+    was uploaded: the page must say the same thing when someone comes back to
+    it."""
+    over_length = ("Campaign Name,Channel,Approved Copy\n"
+                   "Monsoon Blast,sms,\"" + "a" * 200 + "\"\n")
+    posted = client.post("/briefs", files={"file": ("b.csv", over_length.encode(), "text/csv")})
+    assert "problems with the brief itself" in posted.text
+    assert "sms length" in posted.text   # rule ids render as words
+
+    refreshed = client.get("/briefs")
+    assert "problems with the brief itself" in refreshed.text
+    assert "Monsoon Blast" in refreshed.text
