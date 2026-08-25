@@ -5,6 +5,13 @@ raw_collect/
 *.har
 !tests/fixtures/*.har
 
+# brief sheets are customer data too, and business-sensitive in their own right:
+# unreleased offers, audience definitions and send plans. same rule as hars.
+raw_briefs/
+*.xlsx
+*.xls
+*.csv
+
 # secrets
 .env
 *.env

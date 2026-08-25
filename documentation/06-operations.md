@@ -42,7 +42,7 @@ store holds customer captures.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-168 tests across twelve files (184 cases once parametrisation expands), all offline.
+169 tests across twelve files (185 cases once parametrisation expands), all offline.
 Every HTTP client is monkeypatched, so the suite never touches MoEngage or the
 network.
 
@@ -56,7 +56,7 @@ network.
 | [`test_extension_contract.py`](../tests/test_extension_contract.py) | 6 | The synthetic HAR shape, across classic push, rich push, SMS, email, and in-app |
 | [`test_summary.py`](../tests/test_summary.py) | 5 | The campaign review list: grouping, compliance switches, clipping, invented rows |
 | [`test_docs.py`](../tests/test_docs.py) | 9 | The drift guard: docs quote the real versions, rule table, test counts, module line counts, routes, tables, and every module |
-| [`test_brief.py`](../tests/test_brief.py) | 31 | Briefs: parsing a sheet, normalised comparison, all three comparisons, snapshotting, and never guessing a brief onto a campaign |
+| [`test_brief.py`](../tests/test_brief.py) | 32 | Briefs: parsing a sheet, normalised comparison, all three comparisons, snapshotting, and never guessing a brief onto a campaign |
 | [`test_acknowledge.py`](../tests/test_acknowledge.py) | 20 | The findings checklist: sinking without hiding, judgements following a campaign, and the stored verdict staying untouched |
 | [`test_deeplinks.py`](../tests/test_deeplinks.py) | 26 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 14 | Automatic capture: the one-campaign buffer rule, and the consent and read-only lines |

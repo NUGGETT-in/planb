@@ -17,6 +17,7 @@ sheet; and a brief is never guessed onto a campaign, because comparing against
 somebody else's intent produces confident wrong findings.
 """
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -406,3 +407,18 @@ def test_the_upload_refuses_a_file_that_is_not_a_brief(client):
                            data={"vendor": "moengage"})
     assert response.status_code == 422
     assert "campaign id or campaign name" in response.json()["detail"]
+
+
+def test_customer_data_directories_are_all_ignored():
+    """every archive of customer data must be gitignored, briefs included.
+
+    a brief sheet is a customer's unreleased offers, audiences and send plan:
+    business-sensitive in its own right, and it lands in raw_briefs/ the moment
+    someone uploads one. this pins the same protection hars have had since the
+    first capture, so a new archive directory can never quietly arrive without
+    one.
+    """
+    ignored = (Path(__file__).resolve().parent.parent / ".gitignore").read_text(encoding="utf-8")
+    for pattern in ("raw_uploads/", "raw_collect/", "raw_briefs/", "*.har",
+                    "*.xlsx", "data/"):
+        assert pattern in ignored, f".gitignore must cover {pattern}"
