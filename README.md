@@ -1,41 +1,131 @@
-# plan B · audit machine
+# plan B
 
-Phase 1 of the build plan (`../10-build-plan.md`): the thing that lets us charge for a paid audit. A marketer hands us a HAR file saved from their campaign screen, we parse the campaign out of it, run the check suite, and return a verdict with findings and rupee costs.
+**A read-only QA layer for lifecycle messaging.** Marketing teams send millions of
+push, SMS, WhatsApp, email and in-app messages, and a surprising number of them
+fail silently: an empty body, a paused template, a dead link, a 40% offer that
+went out as 50%. plan B catches those before the send, and prices what already
+went wrong after it.
 
-The product name is plan B, a working name until a final one is chosen. The folder keeps its phase-based name.
+*plan B is a working name until we pick a real one. Renaming is a template and
+parameter change, and a test enforces that it stays that way.*
 
-## What is real right now
+---
 
-- **HAR parsing** — HAR is a standard browser format, so the parser is fully built and tested.
-- **Extraction rulesets** — extraction is data, not code (a JSON ruleset per vendor mapping URL patterns to fields). The MoEngage ruleset is at version 8, verified against real captures of five channels (push and WhatsApp from HARs, SMS and email captured live by the extension, august 2026). Version 5 added the merlin-era rich-push editor, which stores content under different paths than the classic one; version 6 started harvesting links out of message copy; version 7 takes the campaign id out of the draft url; version 8 adds the in-app v4 editor (a different endpoint and shape than every other channel).
-- **The check engine** — YAML rulepacks, deterministic, versioned, with the verdict contract from the build plan §12: findings carry severity and evidence, checks that cannot run report `could_not_verify` and never silently pass.
-- **The rules** — rulepack version 6, 26 rules. The platform-agnostic ones (unresolved personalisation tokens, empty subject, channel length limits), the sms route and encoding rules, and the email polish rules. Vendor-dependent rules ship as the access arrives.
-- **Link and deeplink checking** — every url in the copy is followed to see what a recipient would actually land on: dead links, links still carrying an unresolved token, and links that answer `200` from the wrong page, which is what a deeplink to a deleted product usually does. App-scheme deeplinks and javascript-rendered pages cannot be judged by a link check, and say so rather than passing.
-- **The browser extension** — the phase-2 front door. It observes the campaign draft your own dashboard session already loaded, and posts it to the same pipeline a manual upload uses. Switch on automatic capture and opening a campaign screen is enough; there is nothing to click first, and a second switch refreshes the campaign as you run the checks so they read what was actually entered rather than the draft as it opened. Read-only by construction: it never issues a request, never touches the page, and captures nothing until you turn it on.
-- **Briefs** — upload the sheet that says what campaigns were asked to be, and plan B checks three things instead of one: is the campaign well formed, does it match the brief, and is what the brief asked for even sendable. A wrong discount or the wrong audience blocks; reworded copy is advisory. Briefs are snapshotted, so editing the sheet never rewrites an existing verdict.
-- **The findings checklist** — anything a marketer knows is deliberate can be unticked. It drops to the bottom of the list and greys out, and the judgement is remembered the next time that campaign is checked. Nothing is ever removed, and the stored verdict still says what the rules found.
-- **The campaign review list** — every captured field on one screen, grouped by the dashboard step that owns it, so a marketer can eyeball the whole campaign and knows exactly where to change anything. Read-only, like everything here: the fix happens in the vendor's own ui, and a re-capture confirms it took.
+## The one-minute version
+
+There are two halves, and they share a store.
+
+**Before the send.** A marketer builds a campaign in MoEngage. Our browser
+extension sees the draft their own dashboard just loaded, sends it to the plan B
+server, and 26 rules run against it in about 30ms. An opt-in switch refreshes the
+campaign as the checks run, so what is judged is what was actually typed rather
+than the draft as the screen first opened. The panel says blocked,
+advisory or clean, with each finding naming the dashboard step to fix it in.
+
+**After the send.** We pull what a customer actually sent through MoEngage's
+documented APIs, work out what the failures cost in rupees, and render the audit
+report we charge ₹50,000 for. Every figure on it shows its own arithmetic.
+
+**And the middle.** Upload the brief sheet — what the campaigns were *asked* to
+be — and we also check the campaign against its own intent. That is the feature
+that catches the wrong discount.
+
+## The five hard lines
+
+These are not preferences. Each one is enforced by a test, and changing one needs
+Pavan's sign-off (see [CLAUDE.md](CLAUDE.md), which is the short version of this
+list and wins over anything here).
+
+| Line | What it means in practice |
+|---|---|
+| **Read-only, permanently** | Nothing in this codebase writes to a customer's platform. There is no code path that could. |
+| **Human-authorised capture** | Nothing is captured until a person turns it on, and it stays revocable. No scraping, no automated navigation, no background polling. |
+| **Deterministic** | The same capture checked twice returns an identical verdict. No LLM sits in the verdict path. |
+| **Never silently pass** | A check that cannot run says `could_not_verify` with a reason. A finding a marketer marks intentional greys out and sinks — it never disappears. |
+| **Raw before parse** | Every input is archived byte-for-byte before anything reads it, so a parser bug is always recoverable. |
+
+## How the pieces fit
+
+```
+        capture                    the deterministic core              what you see
+  ┌────────────────────┐      ┌───────────────────────────┐     ┌────────────────────┐
+  │ browser extension  │      │ har_parser.py             │     │ the panel          │
+  │ HAR hand-over      │ ───▶ │ extraction.py  (rulesets) │ ──▶ │ /runs/{id}         │
+  │ documented APIs    │      │ check_engine.py (rulepack)│     │ /history           │
+  │ brief sheets       │      │ brief.py, deeplinks.py    │     │ /audit-report      │
+  └────────────────────┘      └───────────────────────────┘     └────────────────────┘
+                                          │
+                                    store.py (sqlite)
+```
+
+The two middle stages are driven by **data files, not code**:
+
+- `rulesets/moengage.json` says *what to read* from a vendor (currently the
+  MoEngage ruleset is at version 8, covering five channels and two push editor
+  generations). Adding a field is a JSON edit.
+- `rulepacks/pack_v1.yaml` says *what to check*.
+  It is at rulepack version 6, 26 rules; adding a check built from an existing
+  logic type is a YAML edit.
+
+Only a genuinely new *kind* of check touches Python. That is why the same engine
+handled push, WhatsApp, SMS, email and in-app as each real capture arrived.
 
 ## Run it
 
 ```powershell
-.venv-win\Scripts\python.exe -m uvicorn app.server:app --host 127.0.0.1 --port 8321
+python -m venv .venv-win
+.venv-win\Scripts\python.exe -m pip install -r requirements.txt
+.venv-win\Scripts\python.exe -m uvicorn app.server:app --port 8321
 ```
 
-(or double-click `start-planb.bat`.) Open http://127.0.0.1:8321, upload a `.har`, get a verdict.
+Or double-click `start-planb.bat`. Then open <http://127.0.0.1:8321>.
 
-Tests: `.venv-win\Scripts\python.exe -m pytest -q`
+The extension loads unpacked: `chrome://extensions` → Developer mode → **Load
+unpacked** → pick the `extension/` folder. Full walkthrough in
+[docs/extension-howto.md](docs/extension-howto.md).
 
-Full reference documentation lives in [`documentation/`](documentation/README.md).
+Tests: `.venv-win\Scripts\python.exe -m pytest -q` (195, all offline — the suite
+never touches MoEngage or the network).
 
-## How to capture the HAR
+## Working on it
 
-The extension does this in a click ([how-to](docs/extension-howto.md)). By hand:
+Branch, test, PR, merge. The one-page version is in
+[CONTRIBUTING.md](CONTRIBUTING.md); the short form:
 
-1. Open the campaign in the platform's dashboard (logged in as yourself).
-2. Press F12 to open browser devtools, go to the Network tab, tick "Preserve log".
-3. Reload the page, click through the campaign's steps (audience, content, schedule).
-4. Right-click in the Network list, "Save all as HAR with content".
-5. Upload that file here.
+```bash
+git checkout -b your-feature
+# work, and add tests for what you changed
+.venv-win/Scripts/python.exe -m pytest -q
+git push -u origin your-feature      # then open a PR on GitHub
+```
 
-The product never logs in anywhere and never drives anyone's dashboard. A human hands over their own file, or arms an observer that watches what their own browser already fetched. That is the whole access model of this phase.
+Changes reach `main` by PR with CI green. GitHub cannot enforce that for us yet
+(branch protection needs a paid plan on a private repo), so for now it is an
+agreement between the three of us rather than a locked door — which makes it
+worth honouring rather than less.
+
+Two habits that keep this codebase honest, both worth knowing before your first
+change:
+
+- **Rulesets grow only from verified captures.** Every matcher was written from a
+  real dashboard capture. If we have not seen a screen, extraction returns an
+  honest "nothing matched" rather than a guess.
+- **The docs are tested.** `tests/test_docs.py` fails if the documentation quotes
+  a version, rule count, route or test count that is no longer true. If you bump
+  the rulepack, the docs change in the same commit.
+
+## Where to read more
+
+| Doc | For |
+|---|---|
+| [documentation/01-overview.md](documentation/01-overview.md) | The product, the problem, the vocabulary |
+| [documentation/02-architecture.md](documentation/02-architecture.md) | System map, module reference, storage schema |
+| [documentation/03-check-pipeline.md](documentation/03-check-pipeline.md) | Every rule, and how to add one |
+| [documentation/04-audit-pipeline.md](documentation/04-audit-pipeline.md) | Collection, waste arithmetic, the deliverable |
+| [documentation/05-extension.md](documentation/05-extension.md) | The extension's four layers |
+| [documentation/06-operations.md](documentation/06-operations.md) | Running, testing, config, and the known gaps |
+| [documentation/07-acknowledgements.md](documentation/07-acknowledgements.md) | The findings checklist |
+| [documentation/08-briefs.md](documentation/08-briefs.md) | Briefs: parsing, matching, the three comparisons |
+
+The onboarding pack one folder up (`../09-prd.md`, `../10-build-plan.md`) is the
+source of truth for the product and wins over everything in this repo.
