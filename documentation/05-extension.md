@@ -300,8 +300,33 @@ post fails the checkbox goes back to where it was rather than showing a state
 that was never saved. The rules and the reasoning are in
 [07-acknowledgements.md](07-acknowledgements.md).
 
+**An empty checklist says so.** A campaign with no findings used to render
+nothing at all between the verdict and the could-not-verify list, and nothing at
+all is exactly what a checklist that failed to draw looks like. That ambiguity
+was reported as a bug in the rendering, and the rendering turned out to be fine:
+the run had no findings. The line now always speaks - *nothing to tick: no rule
+found a problem with this campaign*, or, when the verdict is `incomplete`,
+*nothing to tick: not enough was captured to judge this campaign*. Those are
+opposite answers and a test asserts they never read the same.
+
 The `could not verify` list renders below the findings, same as everywhere else
-in the product.
+in the product, with one grouping. All six `brief_*` checks report
+could_not_verify for the same single reason when no sheet is attached, so the
+panel repeated one sentence six times and pushed the rest of itself off a strip
+320px wide. They are counted into one line - *6 brief checks: no brief is
+attached to this campaign. the console lists them* - and printed in full to the
+side panel's console.
+
+Counted, not dropped. A check that could not run may get quieter; it may never
+go silent, and a console nobody opens does not satisfy the never-silently-pass
+rule. The number stays on screen, every non-brief reason is still named in full,
+and the run page still lists all of them individually.
+
+**The console.** Every check writes its whole answer to the side panel's console
+- right-click the panel, *inspect* - as one collapsed group: the verdict, the
+run id, the findings as a table, and every could-not-verify row with its reason.
+The panel is a narrow strip where every line competes for room; the console has
+room and costs none.
 
 **The campaign review list** renders above the findings, from the `summary` array
 `/api/check` returns. The panel does not build it: the server computes it once in

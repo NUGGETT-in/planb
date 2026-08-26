@@ -24,6 +24,12 @@ const WHERE = [
 // PLANB_SCRIPTS, PLANB_SCRIPT_IDS, MOENGAGE_TAB, the buffer rule and the
 // freshness test all come from shared.js
 
+// the brief checks. with no sheet attached all six report could_not_verify for
+// the same one reason, so the panel said nothing six times over and the useful
+// lines underneath scrolled away. counted into one line here, spelled out in
+// full in the console.
+const BRIEF_RULE = /^brief_/;
+
 let tabId = null;
 let autocapture = PLANB_AUTOCAPTURE_DEFAULT;
 let autoreload = PLANB_AUTORELOAD_DEFAULT;
@@ -31,6 +37,9 @@ let autoreload = PLANB_AUTORELOAD_DEFAULT;
 // redraws the panel - which would hand the button back mid-reload and let a
 // second click start a second one.
 let checking = false;
+// the verdict of the check on screen. acknowledging redraws the outstanding
+// line, and that line reads differently when there was nothing to tick.
+let lastVerdict = "";
 
 async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -226,21 +235,26 @@ function sinkAcknowledged() {
     .forEach((card) => list.appendChild(card));
 }
 
-function sayOutstanding(outstanding, total) {
+// an empty checklist and a broken one look identical when both draw nothing,
+// which is how a panel that had no findings to show got reported as a panel
+// whose checklist would not render. say which it is, always.
+function sayOutstanding(outstanding, total, verdict) {
   const line = el("outstanding");
-  if (!outstanding || !total) {
-    line.hidden = true;
+  line.hidden = false;
+  if (!total) {
+    line.textContent = verdict === "incomplete"
+      ? "nothing to tick: not enough was captured to judge this campaign."
+      : "nothing to tick: no rule found a problem with this campaign.";
     return;
   }
-  const marked = outstanding.acknowledged_count;
-  line.hidden = false;
+  const marked = (outstanding && outstanding.acknowledged_count) || 0;
+  const live = outstanding ? outstanding.live_count : total;
   if (!marked) {
     line.textContent = total + (total === 1 ? " finding" : " findings") + " to fix.";
-  } else if (!outstanding.live_count) {
+  } else if (!live) {
     line.textContent = "all " + marked + " marked intentional. nothing outstanding.";
   } else {
-    line.textContent = outstanding.live_count + " still to fix, " + marked
-      + " marked intentional.";
+    line.textContent = live + " still to fix, " + marked + " marked intentional.";
   }
 }
 
@@ -259,7 +273,7 @@ async function acknowledge(card, tick, runId, server) {
     const result = await resp.json();
     card.classList.toggle("acknowledged", result.acknowledged);
     sinkAcknowledged();
-    sayOutstanding(result.outstanding, el("findings").children.length);
+    sayOutstanding(result.outstanding, el("findings").children.length, lastVerdict);
   } catch (problem) {
     // never show a state that was not saved
     tick.checked = !tick.checked;
@@ -285,12 +299,15 @@ function render(result, server) {
     clean: ["clean", "no findings - clear to send"],
     incomplete: ["incomplete", "not enough captured to judge - reload the campaign screen"],
   };
+  lastVerdict = result.verdict;
+  logResult(result);
   const [cls, text] = labels[result.verdict] || ["incomplete", result.verdict];
   const channel = (result.capture && result.capture.channel) || "";
   const name = (result.capture && result.capture.campaign_name) || "";
   verdict.className = "verdict " + cls;
   verdict.textContent = (channel ? channel + " campaign · " : "")
-    + `${text} (${result.checks_run} checks, ${result.duration_ms} ms)`;
+    + `${text} (${result.checks_run} check${result.checks_run === 1 ? "" : "s"}, `
+    + `${result.duration_ms} ms)`;
   // with capture running unattended, say which campaign this verdict is about:
   // it is the one line that catches a stale buffer before anyone acts on it
   const which = el("which");
@@ -302,7 +319,7 @@ function render(result, server) {
     el("findings").appendChild(findingCard(f, result.run_id, server));
   }
   sinkAcknowledged();
-  sayOutstanding(result.outstanding, (result.findings || []).length);
+  sayOutstanding(result.outstanding, (result.findings || []).length, result.verdict);
 
   // the review list: everything captured, grouped by dashboard step, read-only.
   // the marketer eyeballs the whole campaign here and knows where to change what.
@@ -334,20 +351,70 @@ function render(result, server) {
     }
   }
 
+  renderNotVerified(result.not_verified || []);
+}
+
+// the checks that could not run.
+//
+// the six brief checks all report the same one reason when no sheet is
+// attached, so the panel repeated a single sentence six times and pushed
+// everything else out of a strip 320px wide. they are counted into one line
+// here and printed in full to the console.
+//
+// counted, not dropped: a check that could not run may get quieter, never
+// silent. the number stays on screen, the run page still lists every one, and
+// the console carries the detail for anyone who wants it.
+function renderNotVerified(list) {
   const nv = el("notverified");
   nv.innerHTML = "";
-  if ((result.not_verified || []).length) {
-    const head = document.createElement("div");
-    head.className = "nv-head";
-    head.textContent = "could not verify";
-    nv.appendChild(head);
-    for (const item of result.not_verified) {
-      const line = document.createElement("div");
-      line.className = "nv";
-      line.textContent = `${item.rule_id}: ${item.reason}`;
-      nv.appendChild(line);
-    }
+  if (!list.length) return;
+
+  const head = document.createElement("div");
+  head.className = "nv-head";
+  head.textContent = "could not verify";
+  nv.appendChild(head);
+
+  const say = (text) => {
+    const line = document.createElement("div");
+    line.className = "nv";
+    line.textContent = text;
+    nv.appendChild(line);
+  };
+
+  const briefs = list.filter((item) => BRIEF_RULE.test(item.rule_id || ""));
+  for (const item of list) {
+    if (!BRIEF_RULE.test(item.rule_id || "")) say(`${item.rule_id}: ${item.reason}`);
   }
+  if (briefs.length) {
+    say(`${briefs.length} brief check${briefs.length === 1 ? "" : "s"}: `
+        + "no brief is attached to this campaign. the console lists them.");
+  }
+}
+
+// the panel is a narrow strip and every line competes for it. the whole answer
+// goes to the console, where it costs no room: right-click the panel and pick
+// inspect to read it.
+function logResult(result) {
+  const findings = result.findings || [];
+  const notVerified = result.not_verified || [];
+  console.groupCollapsed(
+    `plan B: ${result.verdict} · ${result.checks_run} check(s) · `
+    + `${findings.length} finding(s) · ${notVerified.length} could not verify`);
+  console.log("run", result.run_id || "(unsaved)", result.capture || {});
+  if (findings.length) {
+    console.log("findings");
+    console.table(findings.map((f) => ({
+      rule: f.rule_id, severity: f.severity, determinism: f.determinism,
+      acknowledged: !!f.acknowledged, message: f.message,
+    })));
+  } else {
+    console.log("findings: none. nothing to tick is not the same as nothing rendered.");
+  }
+  if (notVerified.length) {
+    console.log("could not verify");
+    console.table(notVerified.map((n) => ({ rule: n.rule_id, reason: n.reason })));
+  }
+  console.groupEnd();
 }
 
 el("start").addEventListener("click", async () => {

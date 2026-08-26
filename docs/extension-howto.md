@@ -88,8 +88,16 @@ what the rules found. Tick it back on and it returns to its place.
 That judgement is remembered against the campaign, not the run, so re-checking
 after a fix does not ask again. It does not carry to a different campaign.
 
+If a campaign has no findings at all, the line above the list says so rather
+than leaving a blank — *nothing to tick: no rule found a problem*, or *not enough
+was captured to judge this campaign* when the capture was too thin to check.
+
 Anything not verifiable is listed under *could not verify* with the reason —
-the panel never silently passes, same as everywhere else in plan B.
+the panel never silently passes, same as everywhere else in plan B. The brief
+checks are the one grouping: with no sheet attached all six say the same thing,
+so the panel shows the count on one line and the console shows each. Right-click
+the panel and pick *inspect* to read the full answer of any check: verdict,
+findings, and every could-not-verify row with its reason.
 
 Under *settings*, **also open the campaign's links and check where they land**
 turns on link checking. With it on, plan B follows every web link in the copy and
