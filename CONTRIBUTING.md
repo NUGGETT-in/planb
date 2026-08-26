@@ -19,8 +19,15 @@ Then open a pull request on GitHub. CI runs the suite on every push and every PR
 When it is green and someone has looked at it, merge it — you may merge your own
 PR, and you should delete the branch afterwards.
 
-`main` is protected: it takes changes by PR with CI green. That applies to all of
-us, including Claude.
+`main` takes changes by PR with CI green. That applies to all of us, including
+Claude.
+
+**A note on enforcement.** GitHub will not protect `main` on a private repo
+without a paid plan, so nothing physically stops a direct push today. Until that
+changes this is an agreement, not a gate: push to a branch, open the PR, let CI
+run. If we would rather have the door locked than the habit trusted, GitHub Team
+is about $4 per person per month and turns on branch protection, required checks
+and required reviews.
 
 **Branch names**: whatever describes the change — `inapp-widget-text`,
 `fix-stale-buffer`. Short and lowercase.

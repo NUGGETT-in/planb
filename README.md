@@ -97,7 +97,10 @@ git checkout -b your-feature
 git push -u origin your-feature      # then open a PR on GitHub
 ```
 
-`main` is protected: CI has to be green and the change has to arrive by PR.
+Changes reach `main` by PR with CI green. GitHub cannot enforce that for us yet
+(branch protection needs a paid plan on a private repo), so for now it is an
+agreement between the three of us rather than a locked door — which makes it
+worth honouring rather than less.
 
 Two habits that keep this codebase honest, both worth knowing before your first
 change:
