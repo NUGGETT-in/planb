@@ -24,6 +24,10 @@ design is defensive:
   are two ways to give it, and both start with a person: *start capture* arms
   the current browser session, and the *capture campaign screens automatically*
   toggle arms until it is switched off. The toggle is off on a fresh install.
+- It **moves nothing on screen** unless separately asked. The one exception is
+  the refresh described below: it reloads the page the marketer is already on,
+  on the click they were making anyway, on its own opt-in that is off on a
+  fresh install and never implied by turning capture on.
 - **Nothing leaves the browser on its own.** Running the checks is a click in
   every mode. Automatic capture fills a local buffer; it never posts one.
 - **Captured data dies with the browser session.** Everything lives in
@@ -40,11 +44,12 @@ loaded by both so there is only one copy.
 page world            isolated world        service worker        side panel
 tap.js         ──→    bridge.js      ──→    background.js   ←──→  panel.js
 patches fetch         postMessage to        buffers per tab       arms capture,
-and XHR               chrome.runtime        keeps the badge       posts to server
+and XHR               chrome.runtime        keeps the badge       refreshes, posts
                                                   ↑                    ↑
                                                   └──── shared.js ─────┘
                                              script definitions, the consent
-                                             default, the one-campaign rule
+                                             defaults, the one-campaign rule,
+                                             the freshness test
 ```
 
 ### `tap.js`, the observer
@@ -75,6 +80,12 @@ say "observer active, saw 14 dashboard calls, captured 2". That distinction
 matters when debugging: seeing calls but capturing none means the user is on the
 wrong screen, not that the extension is broken, and the panel says exactly that.
 
+The tap does not navigate, and a test enforces it: it greps `tap.js` for every
+way of moving a page — `location.assign`, `location.replace`, `location.reload`,
+assigning `location.href`, `window.open`, `pushState`, `replaceState`,
+`history.back` — and fails if any appears. The refresh's reload is Chrome's,
+asked for by the panel on a click.
+
 ### `bridge.js`, the relay
 
 The page world cannot reach `chrome.runtime`. This script runs in the isolated
@@ -87,9 +98,15 @@ forwarding anything.
 The panel and the service worker both arm capture and both reason about the
 buffer, so the rules live in one file loaded by each (`importScripts` in the
 worker, a script tag in the panel). It holds the content-script definitions,
-`PLANB_AUTOCAPTURE_DEFAULT` (the consent default, `false`), and `planbAbsorb`,
-the buffer rule described under the next heading. A test asserts neither side
-keeps a private copy.
+both consent defaults (`PLANB_AUTOCAPTURE_DEFAULT` and `PLANB_AUTORELOAD_DEFAULT`,
+each `false`), `MOENGAGE_TAB` (the host test), `planbAbsorb` (the buffer rule
+described under the next heading) and `planbNewestDraft` (how the refresh knows
+it worked). A test asserts neither side keeps a private copy of any of them.
+
+Both `planbAbsorb` and `planbNewestDraft` are pure functions, which is what lets
+[`test_autocapture.py`](../tests/test_autocapture.py) mirror them in Python and
+then cross-check the mirror by running the real JavaScript under `node` over the
+same inputs. Node is not a project dependency; that test skips when it is absent.
 
 ### `background.js`, the buffer
 
@@ -103,6 +120,16 @@ under `cap_{tabId}`, and tap health under `meta_{tabId}`.
 - Capped at 50 entries per tab.
 - Sets a badge with the capture count so state is visible without opening the
   panel, and clears the badge when the panel clears a tab.
+
+Every message it accepts is re-checked against `MOENGAGE_TAB` before it acts.
+The observer is registered for MoEngage only, so this is belt and braces.
+
+Each of those writes is a read, a change and a write back, and the messages
+arrive independently: a `seen` ping and a capture can land while the other is
+mid-flight, and the later one would write back a stale copy. They go through one
+queue and take turns. The worker holds **no** ability to reload a tab — the test
+harness throws if it tries — because a service worker that could reload on its
+own initiative is precisely what the hard line forbids.
 
 The one thing it does unasked is re-register the observer when the browser
 starts, and only when the user has already switched automatic capture on. That
@@ -140,6 +167,64 @@ removed. The verdict line in the panel also names the campaign it checked, which
 is the last line of defence if a buffer is ever stale for a reason the rule does
 not cover.
 
+#### The refresh, and the trigger that did not work
+
+**The problem.** The tap loads with the page, and the draft JSON the checks read
+is fetched while the page boots. A marketer who opens a campaign, fills in three
+steps and then runs the checks is checking the draft **as it was when the screen
+opened** — not what they just typed. Reloading the page by hand solved this,
+which meant the feature only worked for people who knew to do it.
+
+**Why a reload, and not a refetch.** Asking the dashboard for the draft ourselves
+would be one line. It is also the read-only line: the tap observes requests the
+dashboard made for its own reasons and is never allowed to make one. Reloading
+makes the dashboard fetch its own draft again. It is the only refresh available,
+and that is a constraint worth keeping rather than working around.
+
+**The first trigger was wrong, and this is why it is written down.** The original
+build counted the pages of the wizard by watching the URL — `pushState`,
+`popstate`, `hashchange` — and reloaded on the third. It shipped with that
+assumption stated as unverified in this document, and a live page counter in the
+panel so one real session would settle it. One session settled it: **MoEngage
+does not change its URL between wizard steps.** The counter sat on page 1 however
+far a marketer clicked, so the trigger could never fire. The counting machinery
+was removed rather than left in place, because code that can never fire is a
+promise the product cannot keep.
+
+**The trigger is the check itself.** Clicking *run the checks* is the moment the
+marketer says they are finished, and it needs no vendor knowledge at all: it
+works on every channel, every editor generation, and on a dashboard whose URLs we
+have never seen. It also costs nothing extra — that click was already being made.
+
+**What happens on the click**, in [`panel.js`](../extension/panel.js):
+
+1. Note when the newest draft response in the buffer arrived (`planbNewestDraft`).
+2. Reload the tab.
+3. Wait for a capture whose newest draft is newer than that. The wait is
+   event-driven — the worker writing the capture wakes the panel — so nothing
+   polls, and it is bounded by `PLANB_REFRESH_WAIT_MS`.
+4. Run the check either way, and say which happened.
+
+**Freshness is measured, never assumed.** Step 3 is the whole difference between
+this and hoping. `planbNewestDraft` ignores template metadata, because that also
+arrives on a reload and would make every reload look successful. It matches both
+editor generations, because the in-app v4 editor puts the campaign id inside its
+path where `PLANB_CAMPAIGN_ID` cannot see it — freshness could not have been
+built on the campaign id.
+
+**A refresh that did not land is never silent.** If the reload produces no new
+draft — the tab is not a campaign screen, capture is off, the dashboard was too
+slow — the check still runs on what is held, and the panel says so in amber above
+the verdict, naming the reason. Quietly grading a stale draft and presenting it
+as the campaign now is the exact failure this feature exists to prevent, and it
+would be invisible. A test pins each of those three reasons.
+
+**What is still not known.** Whether MoEngage saves the draft server-side when a
+marketer moves between steps. If it does not, a reload loses unsaved work. Every
+capture we hold shows the draft being fetched from the server by id, which is
+consistent with it being saved, but consistent is not verified — so the switch
+ships off, and the panel says to save first if something has just been typed.
+
 ### `panel.js`, the surface
 
 The side panel. It arms and disarms capture, renders the verdict, and talks to
@@ -168,6 +253,15 @@ It just does not need arming again tomorrow.
 While the toggle is on, the *start capture* button is disabled and says so on
 hover. One control owns the observer at a time, so there is never a button that
 silently fights the checkbox.
+
+The panel owns the second switch too, *refresh the campaign before checking it*,
+and the freshness line under it.
+
+The panel's own **reload page** button was removed once the refresh worked. The
+usual objection — that an automatic convenience should not remove the control it
+automates — does not apply here, because the control was never ours to remove:
+reloading a page is `ctrl+r`, and the panel's status line says so where it used
+to point at the button.
 
 **Why there is no "campaign screen" URL pattern.** The obvious implementation of
 "capture when they open a campaign" is to match the dashboard's create and edit
@@ -288,8 +382,8 @@ Minimum Chrome version 123, which is what `registerContentScripts` with
 1. Open a campaign draft in the MoEngage dashboard.
 2. Click the plan B icon. The side panel opens.
 3. Click **start capture**. Both scripts register and inject.
-4. Reload, or click through the campaign's steps. The panel counts calls seen
-   and responses captured.
+4. Reload the page (`ctrl+r`), or click through the campaign's steps. The panel
+   counts calls seen and responses captured.
 5. Click **run the checks**. The captures become a HAR, get posted, and the
    verdict renders in the panel, naming the campaign it checked, with fix hints.
 6. Every run is stored server-side, so **view the full run** opens `/runs/{id}`.
@@ -299,5 +393,10 @@ With automatic capture switched on, steps 3 and 4 disappear: opening a campaign
 screen, or creating a new campaign, captures it. The marketer opens the panel
 and clicks **run the checks**. Moving on to the next campaign needs nothing at
 all, because the buffer follows whichever campaign is on screen.
+
+With the refresh switched on as well, step 4 stops depending on anyone
+remembering to reload: **run the checks** reloads the campaign first and waits
+for its draft, so what is checked is what the marketer has just finished
+entering. The button says *refresh and run the checks* while that is on.
 
 Next: [06-operations.md](06-operations.md).

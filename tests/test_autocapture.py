@@ -73,6 +73,30 @@ def absorb(buffer, entry, limit=None):
     return out
 
 
+def _wait_ms() -> int:
+    found = re.search(r"const PLANB_REFRESH_WAIT_MS = (\d+);", SHARED)
+    assert found, "shared.js must define PLANB_REFRESH_WAIT_MS"
+    return int(found.group(1))
+
+
+def _draft_pattern() -> re.Pattern:
+    found = re.search(r"const PLANB_DRAFT_URL = /(.+)/;", SHARED)
+    assert found, "shared.js must define PLANB_DRAFT_URL as a regex literal"
+    return re.compile(found.group(1).replace(r"\/", "/"))
+
+
+def newest_draft(entries):
+    """python mirror of planbNewestDraft. comparing this across a reload is how
+    the panel knows a refresh actually produced a draft rather than assuming."""
+    pattern = _draft_pattern()
+    newest = 0
+    for entry in entries or []:
+        at = entry.get("at") or 0
+        if pattern.search(str(entry.get("url", ""))) and at > newest:
+            newest = at
+    return newest
+
+
 # ------------------------------------------------------------------ fixtures
 
 def draft_entry(name, campaign_id, body="hello there"):
@@ -184,6 +208,96 @@ def test_an_evicting_capture_still_produces_a_normal_verdict():
     assert extracted["fields"]["campaign_name"] == "campaign b"
 
 
+# ------------------------------------------------------------- the refresh
+
+def test_a_reloaded_draft_is_recognised_as_fresher():
+    """the panel reloads the tab and then waits for exactly this to change. if
+    it cannot tell old from new, the refresh is a guess."""
+    before = [dict(draft_entry("campaign a", "aaa111"), at=1000)]
+    assert newest_draft(before) == 1000
+    after = [dict(draft_entry("campaign a", "aaa111", body="edited"), at=2000)]
+    assert newest_draft(after) > newest_draft(before)
+
+
+def test_freshness_ignores_everything_that_is_not_a_draft():
+    """template metadata arrives on a reload too, and arrives on its own when a
+    marketer picks a template. only a draft means the campaign was re-read."""
+    held = [dict(draft_entry("campaign a", "aaa111"), at=1000)]
+    later = held + [dict(template_entry("t" * 24), at=5000)]
+    assert newest_draft(later) == 1000, (
+        "a template response must not be mistaken for a refreshed campaign"
+    )
+
+
+def test_the_in_app_editor_counts_as_a_draft_too():
+    """the v4 in-app editor names the campaign inside its path, so
+    PLANB_CAMPAIGN_ID does not match it. freshness must not depend on that."""
+    inapp = [{"url": DASHBOARD + "/v3/campaigns/inapp/draft/aaa111/partial",
+              "body": "{}", "at": 4000}]
+    assert newest_draft(inapp) == 4000
+    assert campaign_of(inapp[0]["url"]) is None, (
+        "guard on the reason this test exists: the campaign-id regex genuinely "
+        "does not match the in-app url, so freshness cannot be built on it"
+    )
+
+
+def test_an_empty_buffer_is_not_fresh():
+    assert newest_draft([]) == 0
+    assert newest_draft(None) == 0
+
+
+def test_automatic_refresh_is_off_until_a_human_turns_it_on():
+    assert "const PLANB_AUTORELOAD_DEFAULT = false;" in SHARED, (
+        "the refresh reloads the marketer's own page: it must default to off, "
+        "and turning capture on must never imply it"
+    )
+    panel = (EXT / "panel.js").read_text(encoding="utf-8")
+    assert 'el("autoreload")' in panel, "the panel must own a separate switch"
+
+
+def test_the_refresh_is_the_panel_s_job_and_never_the_worker_s():
+    """the reload happens on a click the marketer makes. a service worker that
+    could reload a tab on its own initiative is the thing the hard line forbids,
+    so it must hold neither the switch nor the call."""
+    worker = (EXT / "background.js").read_text(encoding="utf-8")
+    assert "chrome.tabs.reload" not in worker
+    assert "autoreload" not in worker
+
+
+def test_the_refresh_gives_up_rather_than_waiting_forever():
+    panel = (EXT / "panel.js").read_text(encoding="utf-8")
+    assert "PLANB_REFRESH_WAIT_MS" in panel, "the wait must be bounded"
+    assert 0 < _wait_ms() <= 30000, "a check that hangs for half a minute is broken"
+    assert "clearTimeout" in panel and "removeListener" in panel, (
+        "the wait must clean up after itself either way"
+    )
+
+
+def test_a_refresh_that_did_not_land_is_never_silent():
+    """the hard line the whole feature could quietly break: checking the older
+    capture and presenting the verdict as if it described the campaign now."""
+    panel = (EXT / "panel.js").read_text(encoding="utf-8")
+    assert "could not refresh - " in panel, (
+        "a failed refresh must say so next to the verdict, not fall through"
+    )
+    body = panel[panel.index('el("run").addEventListener'):]
+    assert "sayFreshness" in body, "the run path must report its own freshness"
+    for reason in ("not a moengage campaign screen", "capture is off",
+                   "did not load its draft again in time"):
+        assert reason in panel, "unexplained refresh failure: " + reason
+
+
+def test_the_tap_never_navigates():
+    """the tap observes responses. the reload is chrome's, asked for by the
+    panel on a click; nothing in the page's own world moves the page."""
+    tap = (EXT / "tap.js").read_text(encoding="utf-8")
+    for banned in (r"location\.assign", r"location\.replace", r"location\.reload",
+                   r"window\.open", r"history\.pushState", r"history\.replaceState",
+                   r"history\.go\(", r"history\.back\(",
+                   r"location(\.href)?\s*=(?!=)"):
+        assert not re.search(banned, tap), "the tap navigates with " + banned
+
+
 # ------------------------------------------------------------- the hard lines
 
 def test_automatic_capture_is_off_until_a_human_turns_it_on():
@@ -220,11 +334,16 @@ def test_the_tap_is_only_ever_injected_into_moengage_tabs():
     """arming covers tabs that are already open, and the tab query's url filter
     is documented as ignored when permissions do not back it. we also hold
     localhost permission for the plan B site itself, so the host test in
-    panel.js is what actually keeps the observer where it belongs."""
-    panel = (EXT / "panel.js").read_text(encoding="utf-8")
-    found = re.search(r"const MOENGAGE_TAB = /(.+)/i;", panel)
-    assert found, "panel.js must test the host before injecting"
+    shared.js is what actually keeps the observer where it belongs - and, since
+    the reload landed, what keeps the reload there too."""
+    found = re.search(r"const MOENGAGE_TAB = /(.+)/i;", SHARED)
+    assert found, "shared.js must define the host test"
     host = re.compile(found.group(1).replace(r"\/", "/"), re.I)
+
+    for user in ("panel.js", "background.js"):
+        text = (EXT / user).read_text(encoding="utf-8")
+        assert "MOENGAGE_TAB.test(" in text, user + " must apply the host test"
+        assert "const MOENGAGE_TAB" not in text, user + " kept a private copy"
 
     for allowed in ("https://dashboard-01.moengage.com/v4/campaigns",
                     "https://moengage.com/x", "https://app.moengage.com"):
@@ -303,6 +422,107 @@ def test_the_python_mirror_agrees_with_the_real_javascript():
     assert from_js == from_py, (
         "extension/shared.js and the python mirror in this file disagree"
     )
+
+
+# the mirror above proves the freshness rule. this proves the worker around it:
+# that it buffers under the right key, refuses messages from anywhere but
+# moengage, and does not let a seen ping clobber a capture. a stubbed chrome,
+# and the real background.js.
+WORKER_HARNESS = """
+const fs = require("fs"), vm = require("vm");
+const session = {}, local = {}, badges = [], listeners = {};
+const chrome = {
+  sidePanel: { setPanelBehavior() {} },
+  runtime: { onStartup: { addListener() {} }, onInstalled: { addListener() {} },
+             onMessage: { addListener: (fn) => (listeners.msg = fn) } },
+  scripting: { getRegisteredContentScripts: async () => [],
+               registerContentScripts: async () => {} },
+  action: { setBadgeBackgroundColor() {}, setBadgeText: (o) => badges.push(o.text) },
+  tabs: { reload: (id) => { throw new Error("the worker reloaded tab " + id); } },
+  storage: {
+    // real storage serialises, so a reader gets a copy and two writers can lose
+    // each other's work. sharing one object here would hide exactly the race the
+    // worker's queue exists to prevent, so the stub copies too.
+    session: { get: async (k) => (k in session ? JSON.parse(JSON.stringify({ [k]: session[k] })) : {}),
+               set: async (o) => Object.assign(session, JSON.parse(JSON.stringify(o))),
+               onChanged: { addListener() {} } },
+    local: { get: async (k) => (k in local ? { [k]: local[k] } : {}) },
+  },
+};
+const dir = process.argv[2];
+const ctx = { self: {}, chrome, console,
+  importScripts: (f) => vm.runInContext(fs.readFileSync(dir + "/" + f, "utf8"), ctx) };
+vm.createContext(ctx);
+vm.runInContext(fs.readFileSync(dir + "/background.js", "utf8"), ctx);
+
+const script = JSON.parse(process.argv[3]);
+const settle = () => new Promise((r) => setTimeout(r, 20));
+(async () => {
+  const out = [];
+  for (const step of script) {
+    for (const msg of step.send || []) {
+      listeners.msg(msg, { tab: { id: 7, url: step.from } });
+    }
+    await settle();
+    const meta = session.meta_7 || {};
+    out.push({ label: step.label, captured: (session.cap_7 || []).length,
+               seen: meta.seen || 0, ready: !!meta.ready,
+               urls: (session.cap_7 || []).map((e) => e.url) });
+  }
+  console.log(JSON.stringify(out));
+})();
+"""
+
+MOENGAGE = "https://dashboard-01.moengage.com"
+CAMPAIGN_SCREEN = MOENGAGE + "/v4/campaigns/push/create/aaa111"
+
+
+def _drafted(campaign):
+    return {"type": "planb_captured", "body": "{}",
+            "url": MOENGAGE + "/draft/campaigns/get/" + campaign}
+
+
+def test_the_worker_buffers_what_it_should_and_refuses_the_rest():
+    """the wiring, driven through the real service worker."""
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed; the rules themselves are mirrored above")
+
+    script = [
+        {"label": "a campaign screen loads", "from": CAMPAIGN_SCREEN,
+         "send": [{"type": "planb_ready"}, {"type": "planb_seen"},
+                  _drafted("aaa111"), {"type": "planb_seen"}]},
+        {"label": "the same draft again", "from": CAMPAIGN_SCREEN,
+         "send": [_drafted("aaa111")]},
+        {"label": "a different campaign", "from": CAMPAIGN_SCREEN,
+         "send": [_drafted("bbb222")]},
+        {"label": "messages from elsewhere", "from": "http://localhost:8321/history",
+         "send": [{"type": "planb_ready"}, {"type": "planb_seen"},
+                  _drafted("ccc333")]},
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        harness = Path(tmp) / "worker.js"
+        harness.write_text(WORKER_HARNESS, encoding="utf-8")
+        result = subprocess.run([node, str(harness), str(EXT), json.dumps(script)],
+                                capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    got = {row["label"]: row for row in json.loads(result.stdout)}
+
+    assert got["a campaign screen loads"]["captured"] == 1
+    assert got["a campaign screen loads"]["seen"] == 2, (
+        "a seen ping and a capture are separate writes to one tab's record. "
+        "without a queue the later one wins with a stale copy and a count is lost"
+    )
+    assert got["the same draft again"]["captured"] == 1, "newest wins, no duplicate"
+    assert got["a different campaign"]["captured"] == 1, "campaign a was evicted"
+    assert "bbb222" in got["a different campaign"]["urls"][0]
+
+    elsewhere = got["messages from elsewhere"]
+    assert elsewhere["captured"] == 1 and "bbb222" in elsewhere["urls"][0], (
+        "the host test: nothing captured off moengage, and the real buffer "
+        "left alone"
+    )
+    assert elsewhere["seen"] == got["a different campaign"]["seen"]
 
 
 def test_panel_and_worker_share_one_copy_of_the_rules():

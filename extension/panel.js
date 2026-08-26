@@ -21,10 +21,16 @@ const WHERE = [
   [/link|url/i, "fix in: the links inside your content"],
 ];
 
-// PLANB_SCRIPTS, PLANB_SCRIPT_IDS and the buffer rules come from shared.js
+// PLANB_SCRIPTS, PLANB_SCRIPT_IDS, MOENGAGE_TAB, the buffer rule and the
+// freshness test all come from shared.js
 
 let tabId = null;
 let autocapture = PLANB_AUTOCAPTURE_DEFAULT;
+let autoreload = PLANB_AUTORELOAD_DEFAULT;
+// a check in flight. the refresh waits on a storage write, and that same write
+// redraws the panel - which would hand the button back mid-reload and let a
+// second click start a second one.
+let checking = false;
 
 async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -51,12 +57,11 @@ async function arm(persist) {
 // the observer loads with a page, so pages already open when capture is armed
 // would otherwise need a reload. inject into them once, now.
 //
-// the url filter below is a convenience, not the guard: chrome documents it as
-// ignored when the permissions do not back it, which would hand us every tab.
-// we also hold localhost host permission, so an unchecked loop could tap the
-// plan B site itself. the explicit host test is what keeps the tap on moengage.
-const MOENGAGE_TAB = /^https?:\/\/([^/]+\.)?moengage\.com(\/|$)/i;
-
+// the url filter in the query below is a convenience, not the guard: chrome
+// documents it as ignored when the permissions do not back it, which would hand
+// us every tab. we also hold localhost host permission, so an unchecked loop
+// could tap the plan B site itself. MOENGAGE_TAB, from shared.js, is the test
+// that actually keeps us on moengage - the worker applies the same one.
 async function injectOpenTabs() {
   let tabs = [];
   try {
@@ -90,16 +95,15 @@ async function refresh() {
   el("start").title = autocapture
     ? "automatic capture is on. turn it off to control capture by hand."
     : "";
-  el("reload").disabled = !on;
 
   let status, dotState;
   if (!on) {
-    status = "capture is off. click start, then reload the campaign page.";
+    status = "capture is off. click start, then reload the campaign page (ctrl+r).";
     dotState = "";
   } else if (!meta.ready) {
     status = autocapture
       ? "automatic capture is on. open or reload a campaign screen and it captures itself."
-      : "armed. reload the campaign page so the observer loads with it.";
+      : "armed. reload the campaign page (ctrl+r) so the observer loads with it.";
     dotState = "armed";
   } else {
     status = `observer active · saw ${meta.seen || 0} dashboard call(s) · captured ${list.length}.`;
@@ -110,8 +114,57 @@ async function refresh() {
   }
   el("capcount").textContent = status;
   el("dot").className = "dot" + (dotState ? " " + dotState : "");
-  el("run").disabled = !list.length;
-  el("clear").disabled = !list.length;
+  el("run").textContent = autoreload ? "refresh and run the checks" : "run the checks";
+  el("run").disabled = checking || !list.length;
+  el("clear").disabled = checking || !list.length;
+}
+
+// what the last check was told about its own freshness. a refresh that did not
+// land must never be silent: the verdict would describe the campaign as it was
+// when the screen opened, and nobody would know.
+function sayFreshness(text) {
+  const line = el("step");
+  line.textContent = text || "";
+  line.hidden = !text;
+  line.className = "step" + (text && text.indexOf("could not") === 0 ? " stale" : "");
+}
+
+// reload the campaign tab and wait for the dashboard to re-fetch its own draft.
+// -> {ok, why}. never throws, never waits forever, and never claims a refresh
+// it did not observe.
+async function refreshCampaign() {
+  const tab = await activeTab();
+  if (!tab || tab.id == null || !MOENGAGE_TAB.test(tab.url || "")) {
+    return { ok: false, why: "the tab in front is not a moengage campaign screen" };
+  }
+  if (!(await armed())) {
+    return { ok: false, why: "capture is off, so a reload would have been observed by nobody" };
+  }
+  tabId = tab.id;
+  const key = "cap_" + tabId;
+  const since = planbNewestDraft(await captures());
+
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      chrome.storage.session.onChanged.removeListener(watch);
+      clearTimeout(timer);
+      resolve(result);
+    };
+    // event-driven: the worker writes the capture, and that write wakes us.
+    // nothing here polls the page or the dashboard.
+    const watch = (changes) => {
+      const list = changes[key] && changes[key].newValue;
+      if (list && planbNewestDraft(list) > since) finish({ ok: true, why: "" });
+    };
+    const timer = setTimeout(
+      () => finish({ ok: false, why: "the campaign screen did not load its draft again in time" }),
+      PLANB_REFRESH_WAIT_MS);
+    chrome.storage.session.onChanged.addListener(watch);
+    chrome.tabs.reload(tabId);
+  });
 }
 
 function toHar(list) {
@@ -320,12 +373,6 @@ el("start").addEventListener("click", async () => {
   refresh();
 });
 
-el("reload").addEventListener("click", async () => {
-  const tab = await activeTab();
-  if (tab) { tabId = tab.id; chrome.tabs.reload(tab.id); }
-  refresh();
-});
-
 el("clear").addEventListener("click", async () => {
   if (tabId != null) {
     await chrome.storage.session.remove(["cap_" + tabId, "meta_" + tabId]);
@@ -338,20 +385,44 @@ el("clear").addEventListener("click", async () => {
   el("outstanding").hidden = true;
   el("notverified").innerHTML = "";
   el("summary").innerHTML = "";
+  sayFreshness("");
   refresh();
 });
 
 el("run").addEventListener("click", async () => {
   el("error").textContent = "";
+  checking = true;
+  el("run").disabled = true;
+
+  // with the switch on, the campaign is reloaded first so the dashboard fetches
+  // its draft again and the checks read what is on screen now. if that does not
+  // land we still check, and say plainly that the capture is the older one: a
+  // check that quietly grades a stale draft is the failure this feature exists
+  // to prevent, and it would be invisible.
+  if (autoreload) {
+    sayFreshness("reloading the campaign so the checks read what is on screen now...");
+    const outcome = await refreshCampaign();
+    sayFreshness(outcome.ok
+      ? "refreshed: the dashboard reloaded its draft just now."
+      : "could not refresh - " + outcome.why + ". checked the capture already held, "
+        + "which may describe the campaign as it was earlier.");
+  } else {
+    sayFreshness("");
+  }
+
   const list = await captures();
-  if (!list.length) return;
+  if (!list.length) {
+    el("error").textContent = "nothing captured for this tab yet.";
+    checking = false;
+    refresh();
+    return;
+  }
   const server = el("server").value.trim().replace(/\/+$/, "");
   const body = new FormData();
   body.append("file", new Blob([JSON.stringify(toHar(list))], { type: "application/json" }),
               "extension-capture.har");
   body.append("vendor", "moengage");
   if (el("livelinks").checked) body.append("network", "1");
-  el("run").disabled = true;
   try {
     const resp = await fetch(server + "/api/check", { method: "POST", body });
     if (!resp.ok) {
@@ -363,6 +434,7 @@ el("run").addEventListener("click", async () => {
     el("error").textContent = "check failed: " + e.message +
       " - is the plan B server running at " + server + "?";
   }
+  checking = false;
   el("run").disabled = false;
 });
 
@@ -392,6 +464,16 @@ el("autocapture").addEventListener("change", async () => {
   refresh();
 });
 
+// the second consent switch. capture watches; this one reloads the page the
+// marketer is looking at, so it is opt-in separately and is never implied by
+// turning capture on.
+el("autoreload").addEventListener("change", async () => {
+  autoreload = el("autoreload").checked;
+  await chrome.storage.local.set({ autoreload });
+  sayFreshness("");
+  refresh();
+});
+
 el("server").addEventListener("change", () =>
   chrome.storage.local.set({ server: el("server").value.trim() }));
 el("livelinks").addEventListener("change", () =>
@@ -401,11 +483,14 @@ chrome.storage.session.onChanged.addListener(refresh);
 chrome.tabs.onActivated.addListener((info) => { tabId = info.tabId; refresh(); });
 
 (async () => {
-  const got = await chrome.storage.local.get(["server", "livelinks", "autocapture"]);
+  const got = await chrome.storage.local.get(
+    ["server", "livelinks", "autocapture", "autoreload"]);
   if (got.server) el("server").value = got.server;
   el("livelinks").checked = !!got.livelinks;
   autocapture = got.autocapture === undefined ? PLANB_AUTOCAPTURE_DEFAULT : !!got.autocapture;
   el("autocapture").checked = autocapture;
+  autoreload = got.autoreload === undefined ? PLANB_AUTORELOAD_DEFAULT : !!got.autoreload;
+  el("autoreload").checked = autoreload;
   // the worker re-arms at browser start; if that failed, put it right on open
   if (autocapture && !(await armed())) await arm(true).catch(() => {});
   const tab = await activeTab();

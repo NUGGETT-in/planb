@@ -41,21 +41,38 @@ async function bump(tabId, patch) {
   await chrome.storage.session.set({ [key]: meta });
 }
 
+// every write here is a read, a change and a write back, and the messages that
+// do it arrive independently: a seen ping and a capture can land while the other
+// is mid-flight, and the later one would write back a stale copy. one queue, so
+// they take turns. this is not polling: it holds no timer and does nothing at
+// all until a message arrives.
+let writes = Promise.resolve();
+
+function queue(work) {
+  writes = writes.then(work).catch(() => {});
+}
+
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (!msg || !sender.tab || sender.tab.id == null) return;
+  // the observer is registered for moengage only, so this is belt and braces -
+  // and belt and braces is the right amount for something that reloads a page.
+  if (!MOENGAGE_TAB.test(sender.tab.url || "")) return;
   const tabId = sender.tab.id;
 
-  if (msg.type === "planb_ready") bump(tabId, () => ({ ready: true }));
-  if (msg.type === "planb_seen") bump(tabId, (m) => ({ seen: (m.seen || 0) + 1 }));
+  if (msg.type === "planb_ready") queue(() => bump(tabId, () => ({ ready: true })));
+  if (msg.type === "planb_seen") {
+    queue(() => bump(tabId, (m) => ({ seen: (m.seen || 0) + 1 })));
+  }
 
   if (msg.type === "planb_captured") {
     const key = "cap_" + tabId;
-    chrome.storage.session.get(key).then((got) => {
+    queue(async () => {
+      const got = await chrome.storage.session.get(key);
       const before = got[key] || [];
       const entry = { url: msg.url, body: msg.body, at: Date.now() };
       // absorb holds the one-campaign-at-a-time rule, shared with the panel
       const list = planbAbsorb(before, entry, PLANB_BUFFER_LIMIT);
-      chrome.storage.session.set({ [key]: list });
+      await chrome.storage.session.set({ [key]: list });
       // badge = captured count, so the state is visible without opening the panel
       chrome.action.setBadgeBackgroundColor({ color: "#028090" });
       chrome.action.setBadgeText({ tabId, text: String(list.length) });

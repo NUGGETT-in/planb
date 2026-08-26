@@ -86,6 +86,18 @@ storage never leaks into the checks.
 it (`if value is not None and out_name not in result["fields"]`). Ordering in the
 ruleset is therefore meaningful.
 
+**Matcher constants.** A matcher may carry a `set` block of fields the URL proves
+but the body never states:
+
+```json
+{"url_pattern": "*/campaigns/inapp/draft/*", "set": {"campaign_type": "in-app campaign"}}
+```
+
+An in-app draft URL *is* an in-app campaign, and the in-app body carries no
+`campaignType` for `derive` to read, so without this the channel could not be
+determined at all. It obeys first-write-wins like any other field, and it keeps
+the fact in the ruleset rather than in engine code.
+
 ### Multi-response joins
 
 A single campaign can span several responses. The WhatsApp case is the clearest:
@@ -211,15 +223,27 @@ because that is where they live.
 ### The identity block
 
 ```json
-"identity": {"out": "campaign_id",
-             "url_pattern": "*/draft/campaigns/get/*",
-             "take": "last_path_segment"}
+"identity": [
+  {"out": "campaign_id", "url_pattern": "*/draft/campaigns/get/*",
+   "take": "last_path_segment"},
+  {"out": "campaign_id", "url_pattern": "*/campaigns/inapp/draft/*",
+   "take": "segment_after:draft"}
+]
 ```
 
 MoEngage puts the campaign id in the URL that carried the draft, not in the body,
 so no matcher can reach it. `identity` reads it from the matched source URL.
-`take` names a fixed operation the way a rule's `logic.type` does, and
-`last_path_segment` is the only one implemented.
+`take` names a fixed operation the way a rule's `logic.type` does. Two are
+implemented:
+
+| Take | Reads | For |
+|---|---|---|
+| `last_path_segment` | the final segment of the path | `/draft/campaigns/get/{id}` |
+| `segment_after:{marker}` | the segment following a named one | `/campaigns/inapp/draft/{id}/partial` |
+
+It is a **list**, tried in order, first hit wins. It became one in ruleset v8:
+the in-app v4 editor buries the id mid-path rather than ending on it, so one
+shape could not cover both editors. A single object is still accepted.
 
 No rule reads `campaign_id`. It exists so a marketer's acknowledgements stay
 attached to the right campaign across re-checks, which is why they survive the
@@ -371,7 +395,7 @@ gets stored with every run.
 |---|---|---|---|---|---|---|
 | 1 | `campaign_named` | low | strict | all | | `field_present` campaign_name |
 | 2 | `subject_present` | high | strict | email | | `field_present` subject |
-| 3 | `body_present` | high | strict | email, push, sms, inapp | | `field_present` body |
+| 3 | `body_present` | high | strict | email, push, sms | | `field_present` body |
 | 4 | `wa_template_chosen` | high | strict | whatsapp | | `field_present` wa_template_id |
 | 5 | `wa_template_active` | high | strict | whatsapp | template_status | `value_in` [ACTIVE, active] |
 | 6 | `opt_in_not_bypassed` | high | strict | whatsapp | bypass_opt_in | `boolean_false` |

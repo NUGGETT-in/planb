@@ -49,6 +49,9 @@
   .auto input { accent-color: var(--teal); }
   .which { font-size: 12px; color: var(--gray); margin: -4px 2px 10px; }
   .which[hidden] { display: none; }
+  .step { font-size: 12px; color: var(--teal); margin-top: 9px; }
+  .step.stale { color: var(--amber); font-weight: 650; }
+  .step[hidden] { display: none; }
 
   .err { color: var(--red); font-size: 12.5px; margin-top: 9px; }
 
@@ -121,17 +124,30 @@
   <div class="card">
     <div class="row">
       <button id="start">start capture</button>
-      <button id="reload" class="ghost" disabled>reload page</button>
     </div>
     <div class="status"><span class="dot" id="dot"></span><span id="capcount">capture is off.</span></div>
     <label class="auto">
       <input type="checkbox" id="autocapture">
       <span>capture campaign screens automatically</span>
     </label>
+    <label class="auto">
+      <input type="checkbox" id="autoreload">
+      <span>refresh the campaign before checking it</span>
+    </label>
+    <div class="step" id="step" hidden></div>
     <p class="hint" id="hint">start once, then reload the campaign page - the observer loads
     with the page and stays on across reloads until you stop it or close the browser.
     turn on automatic capture and there is nothing to click first: opening a campaign
     screen captures it, until you turn it back off. running the checks is always a click.</p>
+    <p class="hint">the second switch saves the reload. the checks read the draft the
+    dashboard fetched when the campaign screen opened, so a campaign filled in over several
+    steps is otherwise checked as it was before you typed anything. with this on, running
+    the checks reloads the campaign first and waits for the dashboard to load its draft
+    again, so what is checked is what is on screen now. if the reload does not land, the
+    check still runs and says so rather than grading the older capture quietly.</p>
+    <p class="hint">it reloads your own page, so it is off until you turn it on, and it
+    only ever happens on the click you already make. save the campaign first if you have
+    just typed something you have not saved.</p>
   </div>
 
   <div class="card">
