@@ -51,31 +51,34 @@ The toggle survives closing the browser, which the one-off *start capture* does
 not. Untick it to stop observing entirely. Demo the manual flow when the point
 is the hard lines, and this one when the point is what the job feels like.
 
-## the reload, and why it is a separate switch
+## the refresh, and why it is a separate switch
 
 The checks read the draft the dashboard fetched when the campaign screen opened.
-A campaign filled in over three steps is therefore checked as it was *before* any
-of it was typed, unless someone reloads the page first. That is what the **reload
-page** button has always been for, and it only ever worked for people who knew to
-press it.
+A campaign filled in over several steps is therefore checked as it was *before*
+any of it was typed, unless someone reloads the page first. That is what the
+**reload page** button has always been for, and it only ever worked for people
+who knew to press it.
 
-Tick **reload the campaign on the third page** and it happens by itself: arriving
-at the third page of the wizard — delivery and scheduling, the one before *create
-campaign* — reloads the campaign once, so the checks read what was actually
-entered. It fires on arrival, before anything on that page is filled in, and once
-per campaign.
+Tick **refresh the campaign before checking it** and the button becomes *refresh
+and run the checks*: it reloads the campaign, waits for the dashboard to load its
+draft again, and then checks that. No extra click — it happens on the one you
+were already making.
+
+If the reload does not produce a fresh draft, the check still runs and the panel
+says so in amber above the verdict, naming the reason. It never grades an older
+capture and presents it as the campaign now.
 
 It is a separate switch from automatic capture, off until you turn it on, because
-it is the one thing in plan B that moves something on the marketer's own screen.
-The panel says where the wizard is (*"page 2 of this campaign · reloading on 3"*)
-and says afterwards that plan B was the one that reloaded it, so nothing happens
-without an explanation on screen.
+it reloads your own page. Save the campaign first if you have just typed
+something you have not saved: whether MoEngage keeps unsaved step input across a
+reload has not been verified.
 
-Try it on a throwaway campaign first. Whether MoEngage changes its url between
-steps has not been verified against a real dashboard: if it does not, the count
-never advances and nothing reloads, and the page counter in the panel is how you
-will know within one campaign. The manual **reload page** button stays exactly
-where it was either way.
+### the trigger that did not work
+
+The first version of this counted the pages of the wizard and reloaded on the
+third. MoEngage does not change its url between steps, so the counter sat on page
+1 however far you clicked and it never fired. That machinery is gone rather than
+left in — the check click is a signal that needs no guesses about a vendor's urls.
 
 Every finding is a checkbox, ticked, meaning still to fix. If one of them is
 deliberate — the sms really is meant to be that long — untick it. The finding

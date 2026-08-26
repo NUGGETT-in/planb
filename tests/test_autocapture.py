@@ -73,58 +73,28 @@ def absorb(buffer, entry, limit=None):
     return out
 
 
-def _reload_step() -> int:
-    found = re.search(r"const PLANB_RELOAD_ON_STEP = (\d+);", SHARED)
-    assert found, "shared.js must define PLANB_RELOAD_ON_STEP"
+def _wait_ms() -> int:
+    found = re.search(r"const PLANB_REFRESH_WAIT_MS = (\d+);", SHARED)
+    assert found, "shared.js must define PLANB_REFRESH_WAIT_MS"
     return int(found.group(1))
 
 
-def _noise_pattern() -> re.Pattern:
-    found = re.search(r"const PLANB_NAV_NOISE = /(.+)/g;", SHARED)
-    assert found, "shared.js must define PLANB_NAV_NOISE as a regex literal"
+def _draft_pattern() -> re.Pattern:
+    found = re.search(r"const PLANB_DRAFT_URL = /(.+)/;", SHARED)
+    assert found, "shared.js must define PLANB_DRAFT_URL as a regex literal"
     return re.compile(found.group(1).replace(r"\/", "/"))
 
 
-def nav_key(href):
-    """python mirror of planbNavKey."""
-    text = re.sub(r"(?i)^https?://[^/]*", "", str(href))
-    text = _noise_pattern().sub(r"\1", text)
-    text = re.sub(r"[?&]+(?=[?#]|$)", "", text)
-    return re.sub(r"/(?=[?#]|$)", "", text, count=1) or "/"
-
-
-def reload_decision(state, href, on, campaign=""):
-    """python mirror of planbReloadDecision. the worker holds no logic of its
-    own, so mirroring this one function covers the whole feature."""
-    key = nav_key(href)
-    trail = list(state.get("trail") or [])
-    if key not in trail:
-        trail.append(key)
-    latch = campaign or "unknown"
-    out = {"trail": trail, "step": len(trail), "reload": False,
-           "reloadedFor": state.get("reloadedFor") or ""}
-    if not on or len(trail) < _reload_step():
-        return out
-    if state.get("reloadedFor") == latch:
-        return out
-    out["reload"] = True
-    out["reloadedFor"] = latch
-    return out
-
-
-def walk(pages, on=True, campaign="", state=None):
-    """click through a wizard. -> (state after, the pages that reloaded)."""
-    state = dict(state or {})
-    reloads = []
-    for page in pages:
-        state = reload_decision(state, page, on, campaign)
-        if state["reload"]:
-            reloads.append(page)
-    return state, reloads
-
-
-WIZARD = DASHBOARD + "/v4/campaigns/push/create/aaa111"
-STEPS = [WIZARD + "#/setup", WIZARD + "#/content", WIZARD + "#/schedule"]
+def newest_draft(entries):
+    """python mirror of planbNewestDraft. comparing this across a reload is how
+    the panel knows a refresh actually produced a draft rather than assuming."""
+    pattern = _draft_pattern()
+    newest = 0
+    for entry in entries or []:
+        at = entry.get("at") or 0
+        if pattern.search(str(entry.get("url", ""))) and at > newest:
+            newest = at
+    return newest
 
 
 # ------------------------------------------------------------------ fixtures
@@ -238,103 +208,92 @@ def test_an_evicting_capture_still_produces_a_normal_verdict():
     assert extracted["fields"]["campaign_name"] == "campaign b"
 
 
-# ------------------------------------------------------- the automatic reload
+# ------------------------------------------------------------- the refresh
 
-def test_the_reload_waits_for_the_third_page():
-    """the first two pages are the marketer filling the campaign in. reloading
-    on either would throw away the work the reload exists to capture."""
-    _, reloads = walk(STEPS[:2])
-    assert reloads == []
-
-    _, reloads = walk(STEPS)
-    assert reloads == [STEPS[2]]
-
-
-def test_nothing_reloads_until_a_human_turns_it_on():
-    _, reloads = walk(STEPS + [WIZARD + "#/review"], on=False)
-    assert reloads == [], "the opt-in is the whole consent story for this feature"
+def test_a_reloaded_draft_is_recognised_as_fresher():
+    """the panel reloads the tab and then waits for exactly this to change. if
+    it cannot tell old from new, the refresh is a guess."""
+    before = [dict(draft_entry("campaign a", "aaa111"), at=1000)]
+    assert newest_draft(before) == 1000
+    after = [dict(draft_entry("campaign a", "aaa111", body="edited"), at=2000)]
+    assert newest_draft(after) > newest_draft(before)
 
 
-def test_one_reload_per_campaign_however_far_they_wander():
-    """the latch. a marketer who keeps clicking must not keep being reloaded."""
-    state, reloads = walk(STEPS, campaign="aaa111")
-    assert len(reloads) == 1
-    _, more = walk([WIZARD + "#/review", WIZARD + "#/goals", WIZARD + "#/preview"],
-                   campaign="aaa111", state=state)
-    assert more == [], "the campaign was already reloaded once"
-
-
-def test_the_reload_cannot_reload_itself():
-    """the loop that would matter most. a reload starts a fresh document, the
-    tap reports the page it landed on, and the count starts again at one - so
-    the very next report cannot be step three.
-    """
-    state, reloads = walk(STEPS, campaign="aaa111")
-    assert reloads == [STEPS[2]]
-
-    # what the worker does on planb_ready: the trail is the loaded page alone
-    after = {"trail": [nav_key(STEPS[2])], "reloadedFor": state["reloadedFor"]}
-    landed = reload_decision(after, STEPS[2], True, "aaa111")
-    assert landed["step"] == 1 and not landed["reload"]
-
-
-def test_going_back_a_page_is_not_a_new_page():
-    """steps are the pages of the wizard, not the number of clicks. bouncing
-    between two of them must never reach three."""
-    _, reloads = walk([STEPS[0], STEPS[1], STEPS[0], STEPS[1], STEPS[0]])
-    assert reloads == []
-
-
-def test_a_cache_buster_is_not_a_page():
-    """a url that differs only by a cache buster is the same page. counting
-    those as steps would reload a marketer's screen at random."""
-    same = [WIZARD + "#/setup", WIZARD + "?_=1699999#/setup", WIZARD + "?t=2#/setup"]
-    assert len({nav_key(u) for u in same}) == 1
-    _, reloads = walk(same)
-    assert reloads == []
-
-
-def test_the_reload_is_decided_per_campaign_not_per_tab():
-    """campaign B gets its own single reload, and A's latch does not spend it."""
-    state, reloads = walk(STEPS, campaign="aaa111")
-    assert len(reloads) == 1
-    other = "/v4/campaigns/push/create/bbb222"
-    fresh = {"trail": [], "reloadedFor": state["reloadedFor"]}
-    _, theirs = walk([DASHBOARD + other + "#/setup", DASHBOARD + other + "#/content",
-                      DASHBOARD + other + "#/schedule"],
-                     campaign="bbb222", state=fresh)
-    assert len(theirs) == 1
-
-
-def test_a_new_campaign_starts_its_step_count_from_scratch():
-    """without this the marketer arrives at campaign B already on step three,
-    and is reloaded on the audience page before they have chosen one."""
-    worker = (EXT / "background.js").read_text(encoding="utf-8")
-    assert "was !== now" in worker and "trail: []" in worker, (
-        "background.js must empty the trail when the buffer changes campaign"
+def test_freshness_ignores_everything_that_is_not_a_draft():
+    """template metadata arrives on a reload too, and arrives on its own when a
+    marketer picks a template. only a draft means the campaign was re-read."""
+    held = [dict(draft_entry("campaign a", "aaa111"), at=1000)]
+    later = held + [dict(template_entry("t" * 24), at=5000)]
+    assert newest_draft(later) == 1000, (
+        "a template response must not be mistaken for a refreshed campaign"
     )
 
 
-def test_automatic_reload_is_off_until_a_human_turns_it_on():
+def test_the_in_app_editor_counts_as_a_draft_too():
+    """the v4 in-app editor names the campaign inside its path, so
+    PLANB_CAMPAIGN_ID does not match it. freshness must not depend on that."""
+    inapp = [{"url": DASHBOARD + "/v3/campaigns/inapp/draft/aaa111/partial",
+              "body": "{}", "at": 4000}]
+    assert newest_draft(inapp) == 4000
+    assert campaign_of(inapp[0]["url"]) is None, (
+        "guard on the reason this test exists: the campaign-id regex genuinely "
+        "does not match the in-app url, so freshness cannot be built on it"
+    )
+
+
+def test_an_empty_buffer_is_not_fresh():
+    assert newest_draft([]) == 0
+    assert newest_draft(None) == 0
+
+
+def test_automatic_refresh_is_off_until_a_human_turns_it_on():
     assert "const PLANB_AUTORELOAD_DEFAULT = false;" in SHARED, (
-        "the reload moves the marketer's own page: it must default to off, and "
-        "turning capture on must never imply it"
+        "the refresh reloads the marketer's own page: it must default to off, "
+        "and turning capture on must never imply it"
     )
     panel = (EXT / "panel.js").read_text(encoding="utf-8")
     assert 'el("autoreload")' in panel, "the panel must own a separate switch"
+
+
+def test_the_refresh_is_the_panel_s_job_and_never_the_worker_s():
+    """the reload happens on a click the marketer makes. a service worker that
+    could reload a tab on its own initiative is the thing the hard line forbids,
+    so it must hold neither the switch nor the call."""
     worker = (EXT / "background.js").read_text(encoding="utf-8")
-    assert "autoreloadOn()" in worker, "the worker must consult the stored opt-in"
+    assert "chrome.tabs.reload" not in worker
+    assert "autoreload" not in worker
 
 
-def test_the_tap_reports_where_the_page_is_and_never_moves_it():
-    """observing navigation must stay observation. the reload is chrome's, asked
-    for by the worker on a standing opt-in; the page's own world never does it."""
+def test_the_refresh_gives_up_rather_than_waiting_forever():
+    panel = (EXT / "panel.js").read_text(encoding="utf-8")
+    assert "PLANB_REFRESH_WAIT_MS" in panel, "the wait must be bounded"
+    assert 0 < _wait_ms() <= 30000, "a check that hangs for half a minute is broken"
+    assert "clearTimeout" in panel and "removeListener" in panel, (
+        "the wait must clean up after itself either way"
+    )
+
+
+def test_a_refresh_that_did_not_land_is_never_silent():
+    """the hard line the whole feature could quietly break: checking the older
+    capture and presenting the verdict as if it described the campaign now."""
+    panel = (EXT / "panel.js").read_text(encoding="utf-8")
+    assert "could not refresh - " in panel, (
+        "a failed refresh must say so next to the verdict, not fall through"
+    )
+    body = panel[panel.index('el("run").addEventListener'):]
+    assert "sayFreshness" in body, "the run path must report its own freshness"
+    for reason in ("not a moengage campaign screen", "capture is off",
+                   "did not load its draft again in time"):
+        assert reason in panel, "unexplained refresh failure: " + reason
+
+
+def test_the_tap_never_navigates():
+    """the tap observes responses. the reload is chrome's, asked for by the
+    panel on a click; nothing in the page's own world moves the page."""
     tap = (EXT / "tap.js").read_text(encoding="utf-8")
-    assert "post({ nav:" in tap, "the tap must report navigation"
     for banned in (r"location\.assign", r"location\.replace", r"location\.reload",
-                   r"window\.open", r"history\.pushState\(", r"history\.go\(",
-                   r"history\.back\(",
-                   # assignment, not the comparison the reporter makes
+                   r"window\.open", r"history\.pushState", r"history\.replaceState",
+                   r"history\.go\(", r"history\.back\(",
                    r"location(\.href)?\s*=(?!=)"):
         assert not re.search(banned, tap), "the tap navigates with " + banned
 
@@ -465,76 +424,21 @@ def test_the_python_mirror_agrees_with_the_real_javascript():
     )
 
 
-NAV_HARNESS = """
-const fs = require("fs"), vm = require("vm");
-const ctx = { self: {} };
-vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(process.argv[2], "utf8"), ctx);
-const cases = JSON.parse(process.argv[3]);
-const out = cases.map(({ pages, on, campaign }) => {
-  let state = {}, reloads = [];
-  for (const page of pages) {
-    state = ctx.self.planbReloadDecision(state, page, on, campaign);
-    if (state.reload) reloads.push(page);
-  }
-  return [state.trail, state.step, reloads];
-});
-console.log(JSON.stringify(out));
-"""
-
-
-def test_the_reload_mirror_agrees_with_the_real_javascript():
-    """same deal as the buffer mirror: worth something only while it matches."""
-    node = shutil.which("node")
-    if not node:
-        pytest.skip("node not installed; the python mirror stands on its own here")
-
-    cases = [
-        {"pages": STEPS, "on": True, "campaign": "aaa111"},
-        {"pages": STEPS, "on": False, "campaign": "aaa111"},
-        {"pages": STEPS[:2], "on": True, "campaign": ""},
-        {"pages": [STEPS[0], STEPS[1], STEPS[0], STEPS[1]], "on": True, "campaign": "a"},
-        {"pages": [WIZARD + "#/setup", WIZARD + "?_=1#/setup", WIZARD + "?t=9#/setup"],
-         "on": True, "campaign": "a"},
-        {"pages": STEPS + [WIZARD + "#/review", WIZARD + "#/goals"],
-         "on": True, "campaign": "aaa111"},
-        {"pages": [DASHBOARD, DASHBOARD + "/", DASHBOARD + "/?cb=4"],
-         "on": True, "campaign": ""},
-    ]
-    with tempfile.TemporaryDirectory() as tmp:
-        harness = Path(tmp) / "nav.js"
-        harness.write_text(NAV_HARNESS, encoding="utf-8")
-        result = subprocess.run(
-            [node, str(harness), str(EXT / "shared.js"), json.dumps(cases)],
-            capture_output=True, text=True, timeout=60,
-        )
-    assert result.returncode == 0, result.stderr
-
-    from_py = []
-    for case in cases:
-        state, reloads = walk(case["pages"], case["on"], case["campaign"])
-        from_py.append([state["trail"], state["step"], reloads])
-
-    assert json.loads(result.stdout) == from_py, (
-        "the reload rule in extension/shared.js and the python mirror disagree"
-    )
-
-
-# the mirrors above prove the rule. this proves the wiring around it: that the
-# worker reads the stored opt-in, empties the trail on a fresh document, keeps
-# the latch across the reload it caused, and does not let a seen ping clobber a
-# step. a stubbed chrome, and the real background.js.
+# the mirror above proves the freshness rule. this proves the worker around it:
+# that it buffers under the right key, refuses messages from anywhere but
+# moengage, and does not let a seen ping clobber a capture. a stubbed chrome,
+# and the real background.js.
 WORKER_HARNESS = """
 const fs = require("fs"), vm = require("vm");
-const session = {}, local = {}, reloads = [], listeners = {};
+const session = {}, local = {}, badges = [], listeners = {};
 const chrome = {
   sidePanel: { setPanelBehavior() {} },
   runtime: { onStartup: { addListener() {} }, onInstalled: { addListener() {} },
              onMessage: { addListener: (fn) => (listeners.msg = fn) } },
   scripting: { getRegisteredContentScripts: async () => [],
                registerContentScripts: async () => {} },
-  action: { setBadgeBackgroundColor() {}, setBadgeText() {} },
-  tabs: { reload: (id) => reloads.push(id) },
+  action: { setBadgeBackgroundColor() {}, setBadgeText: (o) => badges.push(o.text) },
+  tabs: { reload: (id) => { throw new Error("the worker reloaded tab " + id); } },
   storage: {
     // real storage serialises, so a reader gets a copy and two writers can lose
     // each other's work. sharing one object here would hide exactly the race the
@@ -556,29 +460,21 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 (async () => {
   const out = [];
   for (const step of script) {
-    if (step.autoreload !== undefined) local.autoreload = step.autoreload;
     for (const msg of step.send || []) {
-      listeners.msg(msg, { tab: { id: 7, url: msg.from || step.from } });
+      listeners.msg(msg, { tab: { id: 7, url: step.from } });
     }
     await settle();
     const meta = session.meta_7 || {};
-    out.push({ label: step.label, reloads: reloads.length, step: meta.step || 0,
-               seen: meta.seen || 0, latch: meta.reloadedFor || "" });
+    out.push({ label: step.label, captured: (session.cap_7 || []).length,
+               seen: meta.seen || 0, ready: !!meta.ready,
+               urls: (session.cap_7 || []).map((e) => e.url) });
   }
   console.log(JSON.stringify(out));
 })();
 """
 
 MOENGAGE = "https://dashboard-01.moengage.com"
-WIZARD_PAGE = MOENGAGE + "/v4/campaigns/push/create/"
-
-
-def _nav(page, campaign="aaa111"):
-    return {"type": "planb_nav", "href": WIZARD_PAGE + campaign + page}
-
-
-def _loaded(page, campaign="aaa111"):
-    return {"type": "planb_ready", "href": WIZARD_PAGE + campaign + page}
+CAMPAIGN_SCREEN = MOENGAGE + "/v4/campaigns/push/create/aaa111"
 
 
 def _drafted(campaign):
@@ -586,38 +482,23 @@ def _drafted(campaign):
             "url": MOENGAGE + "/draft/campaigns/get/" + campaign}
 
 
-def test_the_worker_reloads_once_on_the_third_page_and_not_otherwise():
-    """the whole feature, driven through the real service worker."""
+def test_the_worker_buffers_what_it_should_and_refuses_the_rest():
+    """the wiring, driven through the real service worker."""
     node = shutil.which("node")
     if not node:
-        pytest.skip("node not installed; the rule itself is mirrored above")
+        pytest.skip("node not installed; the rules themselves are mirrored above")
 
-    here = WIZARD_PAGE + "aaa111"
     script = [
-        # first, with the switch already on and nothing captured, so no latch is
-        # standing that could refuse the reload for some other reason
-        {"label": "messages from elsewhere", "autoreload": True,
-         "from": "http://localhost:8321/history",
-         "send": [{"type": "planb_ready", "href": "http://localhost:8321/history"},
-                  {"type": "planb_nav", "href": "http://localhost:8321/a"},
-                  {"type": "planb_nav", "href": "http://localhost:8321/b"},
-                  {"type": "planb_nav", "href": "http://localhost:8321/c"}]},
-        {"label": "switch off, three pages", "autoreload": False, "from": here,
-         "send": [_loaded("#/setup"), _drafted("aaa111"),
-                  _nav("#/content"), _nav("#/schedule")]},
-        {"label": "switched on, two pages", "autoreload": True, "from": here,
-         "send": [_loaded("#/setup"), _drafted("aaa111"),
-                  {"type": "planb_seen"}, _nav("#/content"),
-                  {"type": "planb_seen"}, _nav("?_=99#/content")]},
-        {"label": "the third page", "from": here, "send": [_nav("#/schedule")]},
-        {"label": "the reload lands", "from": here,
-         "send": [_loaded("#/schedule"), _drafted("aaa111")]},
-        {"label": "they keep clicking", "from": here,
-         "send": [_nav("#/goals"), _nav("#/preview"), _nav("#/review")]},
-        {"label": "a different campaign", "from": here, "send": [_drafted("bbb222")]},
-        {"label": "two pages of it", "from": here,
-         "send": [_nav("#/setup", "bbb222"), _nav("#/content", "bbb222")]},
-        {"label": "its third page", "from": here, "send": [_nav("#/schedule", "bbb222")]},
+        {"label": "a campaign screen loads", "from": CAMPAIGN_SCREEN,
+         "send": [{"type": "planb_ready"}, {"type": "planb_seen"},
+                  _drafted("aaa111"), {"type": "planb_seen"}]},
+        {"label": "the same draft again", "from": CAMPAIGN_SCREEN,
+         "send": [_drafted("aaa111")]},
+        {"label": "a different campaign", "from": CAMPAIGN_SCREEN,
+         "send": [_drafted("bbb222")]},
+        {"label": "messages from elsewhere", "from": "http://localhost:8321/history",
+         "send": [{"type": "planb_ready"}, {"type": "planb_seen"},
+                  _drafted("ccc333")]},
     ]
     with tempfile.TemporaryDirectory() as tmp:
         harness = Path(tmp) / "worker.js"
@@ -627,32 +508,21 @@ def test_the_worker_reloads_once_on_the_third_page_and_not_otherwise():
     assert result.returncode == 0, result.stderr
     got = {row["label"]: row for row in json.loads(result.stdout)}
 
-    assert got["switch off, three pages"]["reloads"] == 0, (
-        "the opt-in is the whole consent story: three pages with it off is nothing"
+    assert got["a campaign screen loads"]["captured"] == 1
+    assert got["a campaign screen loads"]["seen"] == 2, (
+        "a seen ping and a capture are separate writes to one tab's record. "
+        "without a queue the later one wins with a stale copy and a count is lost"
     )
-    assert got["switched on, two pages"]["reloads"] == 0
-    assert got["switched on, two pages"]["step"] == 2, "a cache buster is not a page"
-    assert got["the third page"]["reloads"] == 1
-    assert got["the third page"]["latch"] == "aaa111"
-    assert got["the third page"]["seen"] == 2, (
-        "a seen ping and a step are separate writes to one record. without a "
-        "queue the later one wins with a stale copy and a count is lost"
+    assert got["the same draft again"]["captured"] == 1, "newest wins, no duplicate"
+    assert got["a different campaign"]["captured"] == 1, "campaign a was evicted"
+    assert "bbb222" in got["a different campaign"]["urls"][0]
+
+    elsewhere = got["messages from elsewhere"]
+    assert elsewhere["captured"] == 1 and "bbb222" in elsewhere["urls"][0], (
+        "the host test: nothing captured off moengage, and the real buffer "
+        "left alone"
     )
-    assert got["the reload lands"]["step"] == 1, (
-        "the first loop guard: a reload starts the count again"
-    )
-    assert got["they keep clicking"]["reloads"] == 1, (
-        "the second loop guard: one reload per campaign, however far they go"
-    )
-    assert got["a different campaign"]["step"] == 0, (
-        "campaign B must not inherit campaign A's position in the wizard"
-    )
-    assert got["two pages of it"]["reloads"] == 1
-    assert got["its third page"]["reloads"] == 2, "campaign B gets its own one"
-    assert got["messages from elsewhere"]["reloads"] == 0, (
-        "the host test: three pages deep on localhost, with the switch on and "
-        "nothing else standing in the way, still moves nothing"
-    )
+    assert elsewhere["seen"] == got["a different campaign"]["seen"]
 
 
 def test_panel_and_worker_share_one_copy_of_the_rules():
