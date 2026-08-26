@@ -50,5 +50,32 @@
     return origOpen.call(this, method, url, ...rest);
   };
 
-  post({ ready: true });
+  // the wizard is a single page app: moving to the next step is a history
+  // entry, not a page load. this reads location and reports it. it never sets
+  // location, never calls pushState itself, and never touches the dom - the
+  // decision about what to do with a step is the worker's, and the reload it
+  // may ask for is chrome's, not the page's.
+  let lastHref = "";
+  const navigated = () => {
+    try {
+      if (location.href === lastHref) return;
+      lastHref = location.href;
+      post({ nav: lastHref });
+    } catch (e) { /* observation must never break the page */ }
+  };
+  for (const name of ["pushState", "replaceState"]) {
+    const orig = history[name];
+    history[name] = function (...args) {
+      const out = orig.apply(this, args);
+      navigated();
+      return out;
+    };
+  }
+  window.addEventListener("popstate", navigated);
+  window.addEventListener("hashchange", navigated);
+
+  // ready carries the first location, so the worker starts the step count and
+  // records the page in one write. posting them separately would race.
+  lastHref = location.href;
+  post({ ready: true, href: lastHref });
 })();

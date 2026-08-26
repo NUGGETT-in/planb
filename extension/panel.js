@@ -21,10 +21,12 @@ const WHERE = [
   [/link|url/i, "fix in: the links inside your content"],
 ];
 
-// PLANB_SCRIPTS, PLANB_SCRIPT_IDS and the buffer rules come from shared.js
+// PLANB_SCRIPTS, PLANB_SCRIPT_IDS, MOENGAGE_TAB and the buffer and reload rules
+// all come from shared.js
 
 let tabId = null;
 let autocapture = PLANB_AUTOCAPTURE_DEFAULT;
+let autoreload = PLANB_AUTORELOAD_DEFAULT;
 
 async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -51,12 +53,11 @@ async function arm(persist) {
 // the observer loads with a page, so pages already open when capture is armed
 // would otherwise need a reload. inject into them once, now.
 //
-// the url filter below is a convenience, not the guard: chrome documents it as
-// ignored when the permissions do not back it, which would hand us every tab.
-// we also hold localhost host permission, so an unchecked loop could tap the
-// plan B site itself. the explicit host test is what keeps the tap on moengage.
-const MOENGAGE_TAB = /^https?:\/\/([^/]+\.)?moengage\.com(\/|$)/i;
-
+// the url filter in the query below is a convenience, not the guard: chrome
+// documents it as ignored when the permissions do not back it, which would hand
+// us every tab. we also hold localhost host permission, so an unchecked loop
+// could tap the plan B site itself. MOENGAGE_TAB, from shared.js, is the test
+// that actually keeps us on moengage - the worker applies the same one.
 async function injectOpenTabs() {
   let tabs = [];
   try {
@@ -110,8 +111,30 @@ async function refresh() {
   }
   el("capcount").textContent = status;
   el("dot").className = "dot" + (dotState ? " " + dotState : "");
+  sayStep(meta, on);
   el("run").disabled = !list.length;
   el("clear").disabled = !list.length;
+}
+
+// where the wizard is, and whether we reloaded it. a page that reloads itself
+// without explanation is alarming, so the panel always says that we did it and
+// why; and the live step count is how anyone can tell, on a real dashboard,
+// whether this campaign screen changes its url per step at all.
+function sayStep(meta, on) {
+  const line = el("step");
+  const step = meta.step || 0;
+  if (!on || !autoreload || !step) {
+    line.hidden = true;
+    return;
+  }
+  line.hidden = false;
+  if (meta.reloadedAt) {
+    line.textContent = "plan B reloaded this page on step " + PLANB_RELOAD_ON_STEP
+      + " so the checks read the finished campaign, not the one that opened.";
+  } else {
+    line.textContent = "page " + step + " of this campaign · reloading on "
+      + PLANB_RELOAD_ON_STEP + ".";
+  }
 }
 
 function toHar(list) {
@@ -392,6 +415,15 @@ el("autocapture").addEventListener("change", async () => {
   refresh();
 });
 
+// the second consent switch. capture watches; this one moves the page the
+// marketer is looking at, so it is opt-in separately and is never implied by
+// turning capture on. the worker reads the same stored flag.
+el("autoreload").addEventListener("change", async () => {
+  autoreload = el("autoreload").checked;
+  await chrome.storage.local.set({ autoreload });
+  refresh();
+});
+
 el("server").addEventListener("change", () =>
   chrome.storage.local.set({ server: el("server").value.trim() }));
 el("livelinks").addEventListener("change", () =>
@@ -401,11 +433,14 @@ chrome.storage.session.onChanged.addListener(refresh);
 chrome.tabs.onActivated.addListener((info) => { tabId = info.tabId; refresh(); });
 
 (async () => {
-  const got = await chrome.storage.local.get(["server", "livelinks", "autocapture"]);
+  const got = await chrome.storage.local.get(
+    ["server", "livelinks", "autocapture", "autoreload"]);
   if (got.server) el("server").value = got.server;
   el("livelinks").checked = !!got.livelinks;
   autocapture = got.autocapture === undefined ? PLANB_AUTOCAPTURE_DEFAULT : !!got.autocapture;
   el("autocapture").checked = autocapture;
+  autoreload = got.autoreload === undefined ? PLANB_AUTORELOAD_DEFAULT : !!got.autoreload;
+  el("autoreload").checked = autoreload;
   // the worker re-arms at browser start; if that failed, put it right on open
   if (autocapture && !(await armed())) await arm(true).catch(() => {});
   const tab = await activeTab();
