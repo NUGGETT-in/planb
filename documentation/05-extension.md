@@ -172,8 +172,8 @@ not cover.
 **The problem.** The tap loads with the page, and the draft JSON the checks read
 is fetched while the page boots. A marketer who opens a campaign, fills in three
 steps and then runs the checks is checking the draft **as it was when the screen
-opened** — not what they just typed. The manual *reload page* button solved this,
-which meant the feature only worked for people who knew to press it.
+opened** — not what they just typed. Reloading the page by hand solved this,
+which meant the feature only worked for people who knew to do it.
 
 **Why a reload, and not a refetch.** Asking the dashboard for the draft ourselves
 would be one line. It is also the read-only line: the tap observes requests the
@@ -255,9 +255,13 @@ hover. One control owns the observer at a time, so there is never a button that
 silently fights the checkbox.
 
 The panel owns the second switch too, *refresh the campaign before checking it*,
-and the freshness line under it. The manual **reload page** button is unchanged
-and stays where it was: an automatic convenience never removes the control it
-automates.
+and the freshness line under it.
+
+The panel's own **reload page** button was removed once the refresh worked. The
+usual objection — that an automatic convenience should not remove the control it
+automates — does not apply here, because the control was never ours to remove:
+reloading a page is `ctrl+r`, and the panel's status line says so where it used
+to point at the button.
 
 **Why there is no "campaign screen" URL pattern.** The obvious implementation of
 "capture when they open a campaign" is to match the dashboard's create and edit
@@ -378,8 +382,8 @@ Minimum Chrome version 123, which is what `registerContentScripts` with
 1. Open a campaign draft in the MoEngage dashboard.
 2. Click the plan B icon. The side panel opens.
 3. Click **start capture**. Both scripts register and inject.
-4. Reload, or click through the campaign's steps. The panel counts calls seen
-   and responses captured.
+4. Reload the page (`ctrl+r`), or click through the campaign's steps. The panel
+   counts calls seen and responses captured.
 5. Click **run the checks**. The captures become a HAR, get posted, and the
    verdict renders in the panel, naming the campaign it checked, with fix hints.
 6. Every run is stored server-side, so **view the full run** opens `/runs/{id}`.

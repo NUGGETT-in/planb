@@ -21,8 +21,8 @@ const WHERE = [
   [/link|url/i, "fix in: the links inside your content"],
 ];
 
-// PLANB_SCRIPTS, PLANB_SCRIPT_IDS, MOENGAGE_TAB and the buffer and reload rules
-// all come from shared.js
+// PLANB_SCRIPTS, PLANB_SCRIPT_IDS, MOENGAGE_TAB, the buffer rule and the
+// freshness test all come from shared.js
 
 let tabId = null;
 let autocapture = PLANB_AUTOCAPTURE_DEFAULT;
@@ -95,16 +95,15 @@ async function refresh() {
   el("start").title = autocapture
     ? "automatic capture is on. turn it off to control capture by hand."
     : "";
-  el("reload").disabled = !on;
 
   let status, dotState;
   if (!on) {
-    status = "capture is off. click start, then reload the campaign page.";
+    status = "capture is off. click start, then reload the campaign page (ctrl+r).";
     dotState = "";
   } else if (!meta.ready) {
     status = autocapture
       ? "automatic capture is on. open or reload a campaign screen and it captures itself."
-      : "armed. reload the campaign page so the observer loads with it.";
+      : "armed. reload the campaign page (ctrl+r) so the observer loads with it.";
     dotState = "armed";
   } else {
     status = `observer active · saw ${meta.seen || 0} dashboard call(s) · captured ${list.length}.`;
@@ -371,12 +370,6 @@ el("start").addEventListener("click", async () => {
   } catch (e) {
     el("error").textContent = "could not arm capture: " + e.message;
   }
-  refresh();
-});
-
-el("reload").addEventListener("click", async () => {
-  const tab = await activeTab();
-  if (tab) { tabId = tab.id; chrome.tabs.reload(tab.id); }
   refresh();
 });
 

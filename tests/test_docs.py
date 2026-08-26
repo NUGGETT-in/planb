@@ -56,6 +56,54 @@ def test_the_rule_table_lists_every_rule_in_the_pack():
     )
 
 
+def test_the_rule_table_quotes_each_rule_correctly():
+    """the ids matching was never enough.
+
+    body_present dropped inapp from its channels when the in-app editor landed,
+    and the table went on listing it for six days: the row existed, so the id
+    check above was satisfied. severity, determinism and channels are the three
+    columns a reader actually acts on, so all three are checked here.
+
+    `all` in the channels column means the rule declares no channel filter.
+    """
+    doc = _read("documentation", "03-check-pipeline.md")
+    rows = re.findall(
+        r"^\| \d+ \| `([a-z_]+)` \| \*{0,2}(\w+)\*{0,2} \| \*{0,2}(\w+)\*{0,2} \| ([^|]*)\|",
+        doc, re.M)
+    by_id = {rule["id"]: rule for rule in _pack()["rules"]}
+    assert len(rows) == len(by_id), (
+        f"the rule table has {len(rows)} readable rows for {len(by_id)} rules"
+    )
+
+    wrong = []
+    for rule_id, severity, determinism, channels in rows:
+        rule = by_id[rule_id]
+        documented = sorted(c.strip() for c in channels.split(",") if c.strip())
+        real = sorted((rule.get("applies_to") or {}).get("channels") or []) or ["all"]
+        if severity != rule["severity"]:
+            wrong.append(f"{rule_id} severity: doc {severity}, pack {rule['severity']}")
+        if determinism != rule["determinism"]:
+            wrong.append(
+                f"{rule_id} determinism: doc {determinism}, pack {rule['determinism']}")
+        if documented != real:
+            wrong.append(f"{rule_id} channels: doc {documented}, pack {real}")
+    assert not wrong, "the rule table in 03-check-pipeline.md is stale:\n  " + \
+        "\n  ".join(wrong)
+
+
+def test_the_docs_name_every_take_the_extraction_implements():
+    """`take` operations are a small vocabulary that grows one at a time, and
+    the last one to arrive went undocumented."""
+    extraction = _read("app", "extraction.py")
+    takes = set(re.findall(r'operation == "(\w+)"', extraction))
+    takes |= {name for name in re.findall(r'operation\.startswith\("(\w+):"\)', extraction)}
+    doc = _read("documentation", "03-check-pipeline.md")
+    missing = sorted(name for name in takes if name not in doc)
+    assert not missing, (
+        f"03-check-pipeline.md documents no `take` called {missing}"
+    )
+
+
 def test_docs_quote_the_real_ruleset_versions():
     version = json.loads(_read("rulesets", "moengage.json"))["version"]
     assert f"moengage.json`](../rulesets/moengage.json)**, version {version}." in _read(
@@ -89,6 +137,18 @@ def test_operations_doc_counts_the_real_test_suite():
     spelled = _spelled(count)
     assert f"{total} tests across {spelled} files" in ops, (
         f"06-operations.md must say {total} tests across {spelled} files"
+    )
+
+
+def test_the_documentation_index_lists_every_document():
+    """08-briefs.md was written, linked from three other documents, and left out
+    of the index in documentation/README.md for a fortnight. the index is the
+    front door; a document missing from it is a document nobody finds."""
+    index = _read("documentation", "README.md")
+    numbered = sorted(path.name for path in DOCS.glob("[0-9][0-9]-*.md"))
+    missing = [name for name in numbered if f"]({name})" not in index]
+    assert not missing, (
+        f"documentation/README.md does not link {missing}"
     )
 
 

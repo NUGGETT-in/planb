@@ -42,7 +42,7 @@ store holds customer captures.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-189 tests across twelve files (205 cases once parametrisation expands), all offline.
+192 tests across twelve files (208 cases once parametrisation expands), all offline.
 Every HTTP client is monkeypatched, so the suite never touches MoEngage or the
 network.
 
@@ -55,7 +55,7 @@ network.
 | [`test_server.py`](../tests/test_server.py) | 12 | Every route answers, human errors get pages, API errors stay JSON, the channel is named |
 | [`test_extension_contract.py`](../tests/test_extension_contract.py) | 6 | The synthetic HAR shape, across classic push, rich push, SMS, email, and in-app |
 | [`test_summary.py`](../tests/test_summary.py) | 5 | The campaign review list: grouping, compliance switches, clipping, invented rows |
-| [`test_docs.py`](../tests/test_docs.py) | 9 | The drift guard: docs quote the real versions, rule table, test counts, module line counts, routes, tables, and every module |
+| [`test_docs.py`](../tests/test_docs.py) | 12 | The drift guard: docs quote the real versions, the rule table row by row, test counts, module line counts, routes, tables, takes, and every module |
 | [`test_brief.py`](../tests/test_brief.py) | 37 | Briefs: parsing a sheet, normalised comparison, all three comparisons, snapshotting, and never guessing a brief onto a campaign |
 | [`test_acknowledge.py`](../tests/test_acknowledge.py) | 20 | The findings checklist: sinking without hiding, judgements following a campaign, and the stored verdict staying untouched |
 | [`test_deeplinks.py`](../tests/test_deeplinks.py) | 26 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
@@ -243,27 +243,57 @@ was documented nowhere at all.
 
 **Third pass (20 aug 2026).** Caught by reading rather than by the guard, which
 is the point of the paragraph below. Stale after three features landed in a day:
-`server.py` described as nine routes and 246 lines (ten and 292), the store as
-the store's table count left at its pre-acknowledgement value, four module
-line counts, and the
-sample verdict in [02-architecture.md](02-architecture.md) quoting a rulepack
+`server.py` described as nine routes and 246 lines (ten and 292), the store's
+table count left at its pre-acknowledgement value, four module line counts, and
+the sample verdict in [02-architecture.md](02-architecture.md) quoting a rulepack
 version two releases old. The prose about what the audit does with a blocked run
 had also gone quietly wrong, which is the kind of drift that matters more than a
 number.
 
-**The guard.** [`test_docs.py`](../tests/test_docs.py) now reads the real
-rulepack, the real rulesets, and the real test files, and asserts the docs quote
-those numbers correctly. Bumping a pack version without touching the prose fails
-CI. It also asserts every module in `app/` is named somewhere in this folder, so
-the next `summary.py` cannot arrive undocumented — and it strips test filenames
-before checking, because `test_acknowledge.py` appearing in the test table was
-enough to satisfy `acknowledge.py` and let a module ship unwritten-about.
+**Fourth pass (26 aug 2026).** A read-through of every document against the
+code, after the extension's refresh landed. Four things were wrong, and the shape
+of them is the useful part:
 
-The guard covers counts and coverage, not meaning: it cannot tell whether a new
-rule's description is accurate, only that a rule count and a version are.
-Reviewing the prose is still a human job. It also does not check module line
-counts, route counts, or table counts quoted in prose, which is exactly what the
-third pass found stale. Those are candidates for the guard to grow into.
+- `body_present` was listed as applying to `email, push, sms, inapp`. The in-app
+  channel was removed from that rule six days earlier, and the rule *table* was
+  guarded — but only for which rule ids appear, so a row could say anything it
+  liked in its other columns and pass.
+- The `identity` block was documented as a single object with
+  `last_path_segment` called "the only [take] implemented". Ruleset v8 had made
+  it a list of two and added `segment_after:`.
+- Matcher-level `set`, the thing that tells the engine an in-app draft url means
+  an in-app campaign, was documented nowhere.
+- [08-briefs.md](08-briefs.md) was missing from the index in
+  [README.md](README.md) — written, linked from three other documents, and
+  absent from the front door.
+
+**The guard.** [`test_docs.py`](../tests/test_docs.py) reads the real rulepack,
+the real rulesets, the real server, the real store and the real test files, and
+asserts the docs quote them correctly. Bumping a pack version without touching
+the prose fails CI. Twelve tests now cover:
+
+| Checked | Against |
+|---|---|
+| Rulepack version and rule count | `pack_v1.yaml` |
+| Every rule id has a row, and no row outlives its rule | `pack_v1.yaml` |
+| Each row's severity, determinism and channels | `pack_v1.yaml` |
+| Every `take` the extraction implements is named | `extraction.py` |
+| Ruleset versions | `rulesets/*.json` |
+| Per-file and total test counts | `tests/` |
+| Every numbered doc appears in the index | `documentation/` |
+| Every module in `app/` is named somewhere | `app/` |
+| Every module has a row, with a real line count | `app/` |
+| The route table and route count | `server.py` |
+| The table count | `store.py` |
+
+Two of those grew out of the fourth pass, and both were checked against the
+exact drift they were written for: putting `inapp` back in the row fails, and
+adding a `take` without documenting it fails.
+
+The guard covers counts and coverage, not meaning. It cannot tell whether a
+rule's description is *accurate*, only that a count, a version, a severity and a
+channel list match. Reviewing the prose is still a human job — three of the four
+findings above were prose, and only one of them is now mechanically caught.
 
 ### Deprecated FastAPI startup hook
 

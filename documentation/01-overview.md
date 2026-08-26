@@ -68,6 +68,17 @@ Posting a capture to the server is a separate click every time, so no campaign
 is checked without somebody asking for it. See
 [05-extension.md](05-extension.md).
 
+**One movement is allowed on a customer's screen**, and it is worth naming
+precisely because it sits so close to this line: with its own opt-in switched
+on, running the checks reloads the campaign page first, so the dashboard fetches
+its own draft again and the checks read what is on screen rather than what was
+there when it opened. It is a reload, never a navigation — no url is changed, no
+tab is opened, no link is followed, and nobody is moved between steps. It happens
+on a click the person was already making, never on the extension's own
+initiative: the service worker holds no ability to reload a tab at all. A reload
+is the only refresh a read-only observer can have, because asking the dashboard
+for the draft ourselves would be the extension issuing a request.
+
 ### Determinism
 
 The same capture checked twice returns an identical verdict, minus the timing

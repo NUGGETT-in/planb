@@ -27,7 +27,7 @@ The hard lines hold by construction:
 
 1. Open a campaign draft in the MoEngage dashboard.
 2. Click the plan B icon — the side panel opens.
-3. Click **start capture**, then **reload page** (or just click
+3. Click **start capture**, then reload the page with `ctrl+r` (or just click
    through the campaign's steps). The panel counts captured responses.
 4. Click **run the checks**. The verdict renders in the panel: findings with
    severity, and a *fix in: …* line telling the marketer which dashboard step
@@ -55,9 +55,8 @@ is the hard lines, and this one when the point is what the job feels like.
 
 The checks read the draft the dashboard fetched when the campaign screen opened.
 A campaign filled in over several steps is therefore checked as it was *before*
-any of it was typed, unless someone reloads the page first. That is what the
-**reload page** button has always been for, and it only ever worked for people
-who knew to press it.
+any of it was typed, unless someone reloads the page first. Doing that by hand
+only ever worked for people who knew to.
 
 Tick **refresh the campaign before checking it** and the button becomes *refresh
 and run the checks*: it reloads the campaign, waits for the dashboard to load its
