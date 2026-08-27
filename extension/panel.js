@@ -332,10 +332,16 @@ function render(result, server) {
   const summary = el("summary");
   summary.innerHTML = "";
   if ((result.summary || []).length) {
-    const head = document.createElement("div");
+    // collapsed by default: this is the whole captured campaign, read-only and
+    // often long, sitting under the verdict and findings that actually need
+    // acting on. a native disclosure keeps it one click away without
+    // competing with them for space every time the panel renders.
+    const details = document.createElement("details");
+    details.className = "sumdetails";
+    const head = document.createElement("summary");
     head.className = "sumhead";
     head.textContent = "campaign review - what we captured, and where to change it";
-    summary.appendChild(head);
+    details.appendChild(head);
     for (const g of result.summary) {
       const box = document.createElement("div");
       box.className = "sumgroup";
@@ -353,8 +359,9 @@ function render(result, server) {
         rowEl.querySelector(".v").textContent = r.value;
         box.appendChild(rowEl);
       }
-      summary.appendChild(box);
+      details.appendChild(box);
     }
+    summary.appendChild(details);
   }
 
   renderNotVerified(result.not_verified || []);
