@@ -6,8 +6,14 @@ packages it as a synthetic HAR, and posts it to the plan B server's `/api/check`
 
 The hard lines hold by construction:
 
-- **read-only** — it never makes a request of its own, never modifies one,
-  never touches the page. It only watches responses the dashboard already fetched.
+- **read-only** — it never makes a request of its own, never modifies one, and
+  never reads the page. It only watches responses the dashboard already fetched.
+  The one on-page presence it has, a small floating icon bottom-right of every
+  moengage tab, never looks at anything either: it is dim until capture is
+  armed, and only turns "campaign detected" on the same signal that already
+  drives the toolbar badge. Being visible is not being armed - a click on it
+  only opens the panel, never starts a capture by itself (see
+  `documentation/05-extension.md`).
 - **human-initiated** — nothing is captured until you ask for it, either by
   clicking *start capture* or by switching on *capture campaign screens
   automatically*, which is off until you turn it on. No background polling, no
@@ -28,8 +34,12 @@ The hard lines hold by construction:
 1. Open a campaign draft in the MoEngage dashboard.
 2. Click the plan B icon — the side panel opens.
 3. Click **start capture**, then reload the page with `ctrl+r` (or just click
-   through the campaign's steps). The panel counts captured responses.
-4. Click **run the checks**. The verdict renders in the panel: findings with
+   through the campaign's steps). The panel counts captured responses, and the
+   badge bottom-right - already on screen, dim, since before you clicked -
+   lights up full colour and expands to "campaign detected" the moment
+   something is captured.
+4. Click **run the checks** (in the panel, or from the badge). The verdict
+   renders in the panel: findings with
    severity, and a *fix in: …* line telling the marketer which dashboard step
    to open — content, audience, delivery controls, or the template picker.
    The line under the verdict names the campaign that was checked. Untick

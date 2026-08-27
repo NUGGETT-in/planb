@@ -18,12 +18,18 @@ design is defensive:
   fetched for its own reasons.
 - It **never modifies a request or response**. The page receives exactly what it
   would have received.
-- It **never touches the DOM**. No injected UI, no reading rendered content.
+- It **never touches the DOM** to read it. No querying page-owned elements, no
+  reading rendered content. One narrow, dated exception permits *writing* an
+  isolated presence of its own, visible whether or not anything is armed —
+  see [`badge.js`](#badgejs-the-on-page-presence) below — but reading the page
+  stays off the table entirely, and the badge cannot arm anything itself.
 - It **captures nothing until a human says so**. The observer scripts are
   registered on that instruction and unregistered when it is withdrawn. There
   are two ways to give it, and both start with a person: *start capture* arms
   the current browser session, and the *capture campaign screens automatically*
   toggle arms until it is switched off. The toggle is off on a fresh install.
+  The on-page badge is the one thing visible before either of these - see
+  below - but visibility is not capture: the badge cannot arm anything itself.
 - It **moves nothing on screen** unless separately asked. The one exception is
   the refresh described below: it reloads the page the marketer is already on,
   on the click they were making anyway, on its own opt-in that is off on a
@@ -33,23 +39,39 @@ design is defensive:
 - **Captured data dies with the browser session.** Everything lives in
   `chrome.storage.session`, whichever way capture was armed.
 
-## Four layers, and a file they share
+## Five layers, and a file they share
 
 Chrome MV3 isolates extension code from page code, so reaching a page's `fetch`
 requires a relay. Each layer exists because the one next to it cannot do its job.
-`shared.js` is not a layer: it is the definitions two of them have to agree on,
-loaded by both so there is only one copy.
+`shared.js` is not a layer: it is the definitions the worker and the panel have
+to agree on, loaded by both so there is only one copy.
+
+`badge.js` sits apart from the other three deliberately. `tap.js` and
+`bridge.js` are registered dynamically (`PLANB_SCRIPTS` in `shared.js`,
+`chrome.scripting.registerContentScripts`) precisely so they exist only while
+a human has armed them. `badge.js` is declared statically in `manifest.json`
+instead, so it exists on every moengage tab regardless - see below for why
+that split is still consent-safe.
 
 ```
 page world            isolated world        service worker        side panel
 tap.js         ──→    bridge.js      ──→    background.js   ←──→  panel.js
-patches fetch         postMessage to        buffers per tab       arms capture,
-and XHR               chrome.runtime        keeps the badge       refreshes, posts
-                                                  ↑                    ↑
-                                                  └──── shared.js ─────┘
-                                             script definitions, the consent
-                                             defaults, the one-campaign rule,
-                                             the freshness test
+patches fetch         postMessage to        buffers per tab,     arm()/disarm(),
+and XHR               chrome.runtime        keeps the toolbar    broadcastArmState()
+                                             badge                     │
+                                                  │                     │
+                                                  │ chrome.tabs.sendMessage
+                                                  │ (capture, armed/disarmed)
+                                                  ▼                     │
+                                             badge.js  ──open panel on click
+                                        isolated world, statically declared,
+                                        its own shadow-dom overlay - dim
+                                        when unarmed, lit when watching,
+                                        a pill when a capture lands
+
+shared.js: loaded by background.js and panel.js - the tap/bridge pair,
+the consent defaults, the one-campaign rule, the freshness test.
+badge.js loads none of it; it only ever renders what a message tells it.
 ```
 
 ### `tap.js`, the observer
@@ -336,6 +358,85 @@ panel and the result page cannot disagree about what was captured. Rows carrying
 template status is visible in the panel even before the findings are read.
 Clearing the panel empties it along with everything else.
 
+### `badge.js`, the on-page presence
+
+A floating icon, bottom-right of the moengage tab, rendered inside a closed
+[shadow root](https://developer.mozilla.org/en-US/docs/Web/API/Web_components/Using_shadow_DOM)
+so its markup and styles cannot collide with the dashboard's own, and the
+dashboard's own script cannot reach into it either. It has three states: dim
+(present, nothing armed), lit (armed, watching), and, on a capture, a
+"campaign detected - click for insights" pill that collapses back after a few
+seconds but stays clickable throughout. Clicking it, in any state, opens the
+side panel - it never arms capture by itself.
+
+**Why it exists, and why it is narrow.** [01-overview.md](01-overview.md) and
+this document's opening section forbid injected UI outright. `CLAUDE.md`'s
+27 aug 2026 entries carve out exactly one exception for it, and `badge.js` is
+written to use no more of that exception than was granted: it may draw its own
+overlay and say whether it is watching, and it may not read anything else.
+There is no `document.querySelector` reaching past its own host element, no
+`innerText`, no cookies, no storage - [`tests/test_badge.py`](../tests/test_badge.py)
+greps the source for all of that and fails the build if any of it appears.
+
+**Visible is not armed, and the badge is written to never blur the two.**
+The first version of this tied the badge's existence to arming, the same way
+`tap.js` and `bridge.js` are - present only while armed, gone the moment
+capture stopped. Asked to make it behave like an always-on assistant icon
+(Wisprflow, Grammarly), the honest way to do that turned out to be splitting
+what changes: visibility never gates on consent, but *watching* still does,
+exactly as strictly as before. So `badge.js` is declared statically in
+`manifest.json`'s `content_scripts`, not in `PLANB_SCRIPTS` - it exists on
+every moengage tab the moment the extension is installed, before anyone has
+armed anything. What it is allowed to do in that state is nothing: it cannot
+read the page, cannot request anything, and a click only ever opens the panel,
+where the real start-capture and automatic-capture controls still default to
+off and still need a human. Making the icon always-present did not touch that
+rule at all. What it does have to do honestly is say, in colour, whether the
+tab is being watched right now - an always-on icon that looked identical
+whether or not it was watching would itself be the kind of small silent
+untruth this product refuses everywhere else.
+
+**How it knows the state.** Two paths, because a static content script has no
+memory of what happened before it loaded. On load it asks once:
+`chrome.runtime.sendMessage({ type: "planb_badge_state" })`, and
+`background.js` answers from `isArmed()` - the real
+`chrome.scripting.getRegisteredContentScripts()` check, not a stored flag - so
+a tab that loads after automatic capture was already turned on lights up
+immediately instead of sitting dim until something happens. After that it
+just listens: `panel.js`'s `arm()`/`disarm()` calls `broadcastArmState()`,
+which tells every open moengage tab live via `chrome.tabs.sendMessage`
+(`planb_badge_armed` / `planb_badge_disarmed`). Disarming also clears any
+"campaign detected" pill still showing, because a capture from before the
+tab stopped being watched is not still true.
+
+**Detection is not a new read.** "Campaign detected" is not `badge.js` looking
+at anything. It rides the exact message `background.js` already sends itself
+when a draft or template response matches - the same event that sets the
+toolbar badge's count - relayed on with `chrome.tabs.sendMessage`. If that
+message never arrives, the icon never shows the pill. The trust property the
+tap was built on - "we only observe responses your dashboard already fetched"
+- holds with the on-page badge present exactly as it held without it.
+
+**Opening the panel is routed through the worker.** A content script has no
+`chrome.sidePanel`, so a click posts `planb_open_panel` to `background.js`,
+which calls `chrome.sidePanel.open({ tabId })` - gated by the same
+`MOENGAGE_TAB` check every other message in that listener already goes
+through. The click never touches `chrome.scripting` or `arm()` - it opens a
+door, and a human still has to walk through it.
+
+**A tab already open when the extension (re)loads.** A static content script
+only reaches a tab's *next* navigation, so `background.js`'s `backfillBadge()`
+runs on `onStartup`/`onInstalled` and injects `badge.js` once into every
+already-open moengage tab, the same way `reconcile()` re-arms the observer on
+a stored opt-in - additive, best-effort, and it does not touch anything the
+tap or bridge own.
+
+**The icon is a placeholder.** `extension/icons/badge.png` is a stand-in logo
+until the product has a real one; swapping it is a one-file change, referenced
+from `badge.js` via `chrome.runtime.getURL`, exposed only to moengage tabs
+through `web_accessible_resources` in `manifest.json` rather than to every
+site.
+
 ## The synthetic HAR
 
 `toHar(list)` in [`panel.js`](../extension/panel.js) wraps captures in the
@@ -402,17 +503,47 @@ No `tabs` permission for content access, no `webRequest`, no broad host access.
 Minimum Chrome version 123, which is what `registerContentScripts` with
 `world: "MAIN"` requires.
 
+`badge.js` needed no new permission to exist - it runs under the host
+permission the tap already holds, declared statically in `content_scripts`
+rather than through `scripting`, and reaches the panel and the worker through
+`chrome.runtime`/`chrome.tabs.sendMessage`, both permission-free:
+
+```json
+"content_scripts": [
+  { "matches": ["*://*.moengage.com/*"], "js": ["badge.js"], "run_at": "document_idle" }
+],
+"web_accessible_resources": [
+  { "resources": ["icons/badge.png"], "matches": ["*://*.moengage.com/*"] }
+]
+```
+
+The second entry is so `badge.png` can be loaded into the page's shadow root
+at all, scoped to moengage the same way everything else here is.
+[`tests/test_badge.py`](../tests/test_badge.py) pins that `manifest.json`'s
+`permissions` and `host_permissions` arrays are unchanged from the table
+above, and that the `content_scripts` entry is scoped to moengage rather than
+every site.
+
 ## The flow, end to end
 
+0. Open any MoEngage tab. The on-page badge is already there, dim,
+   bottom-right - present because the extension is installed, not because
+   anything has been armed.
 1. Open a campaign draft in the MoEngage dashboard.
-2. Click the plan B icon. The side panel opens.
-3. Click **start capture**. Both scripts register and inject.
+2. Click the plan B icon, or click the badge. The side panel opens either way.
+3. Click **start capture**. `tap.js` and `bridge.js` register and inject; the
+   badge on this tab (and every other open moengage tab) lights up from dim to
+   full colour, live, with no reload needed.
 4. Reload the page (`ctrl+r`), or click through the campaign's steps. The panel
-   counts calls seen and responses captured.
-5. Click **run the checks**. The captures become a HAR, get posted, and the
-   verdict renders in the panel, naming the campaign it checked, with fix hints.
+   counts calls seen and responses captured, and the badge expands to
+   "campaign detected" the moment a draft or template response matches.
+5. Click **run the checks**, either in the panel or by clicking the badge to
+   open it first. The captures become a HAR, get posted, and the verdict
+   renders in the panel, naming the campaign it checked, with fix hints.
 6. Every run is stored server-side, so **view the full run** opens `/runs/{id}`.
-7. Fix, reload, re-run. Same capture, same verdict, every time.
+7. Fix, reload, re-run. Same capture, same verdict, every time. Stopping
+   capture dims the badge back down on every open tab and clears any pill
+   still showing.
 
 With automatic capture switched on, steps 3 and 4 disappear: opening a campaign
 screen, or creating a new campaign, captures it. The marketer opens the panel

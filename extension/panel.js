@@ -9,6 +9,14 @@
 // turned off, so opening a campaign screen is enough and there is nothing to
 // click first. running the checks is still a click either way: nothing leaves
 // the browser on its own.
+//
+// the on-page badge (badge.js) is visible on every moengage tab regardless of
+// arming - see CLAUDE.md's 27 aug 2026 entries for the exception that permits
+// it - so arming here does not inject or remove it. what changes on arm/disarm
+// is only its colour: broadcastArmState() below tells every open moengage tab
+// live, and background.js answers the same question for a tab that loads
+// later. it turns "campaign detected" when a capture lands and opens this
+// panel on a click, but it never arms capture itself.
 
 const el = (id) => document.getElementById(id);
 
@@ -82,6 +90,23 @@ async function injectOpenTabs() {
       .catch(() => {});
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["tap.js"],
                                            world: "MAIN" }).catch(() => {});
+  }
+}
+
+// the badge is on every moengage tab regardless of arming (CLAUDE.md, 27 aug
+// 2026), so arm()/disarm() cannot turn it on or off - only tell it what
+// colour to be. every open moengage tab hears this live; a tab that loads
+// later asks background.js itself (planb_badge_state) and gets the true
+// answer without needing this broadcast at all.
+async function broadcastArmState(isArmed) {
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({ url: "*://*.moengage.com/*" });
+  } catch (e) { return; }
+  const type = isArmed ? "planb_badge_armed" : "planb_badge_disarmed";
+  for (const tab of tabs) {
+    if (tab.id == null || !MOENGAGE_TAB.test(tab.url || "")) continue;
+    chrome.tabs.sendMessage(tab.id, { type }).catch(() => {});
   }
 }
 
@@ -437,6 +462,7 @@ el("start").addEventListener("click", async () => {
   try {
     if (await armed()) {
       await disarm();
+      await broadcastArmState(false);
       // this button now ends capture no matter what armed it. leaving the
       // checkbox checked after a disarm is the exact silent disagreement the
       // old disabled-button rule existed to avoid - so turn it off too.
@@ -454,6 +480,7 @@ el("start").addEventListener("click", async () => {
         await chrome.scripting.executeScript({ target: { tabId }, files: ["tap.js"], world: "MAIN" })
           .catch(() => {});
       }
+      await broadcastArmState(true);
     }
   } catch (e) {
     el("error").textContent = "could not arm capture: " + e.message;
@@ -543,8 +570,10 @@ el("autocapture").addEventListener("change", async () => {
     if (autocapture) {
       await arm(true);
       await injectOpenTabs();
+      await broadcastArmState(true);
     } else {
       await disarm();
+      await broadcastArmState(false);
     }
   } catch (e) {
     el("error").textContent = "could not change automatic capture: " + e.message;

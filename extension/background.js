@@ -1,9 +1,16 @@
 // plan B service worker: opens the side panel on toolbar click, and buffers
 // captured responses plus tap health per tab in session storage (gone when the
-// browser closes).
+// browser closes). also answers the on-page badge's "am I armed" query and
+// tells it live when that changes, relays its "campaign detected" pill (off
+// the same capture signal, never a new read), and relays its open-panel
+// click, since a content script cannot reach chrome.sidePanel on its own.
 //
-// it injects nothing on its own initiative. the one thing it will do unasked is
-// re-register the observer at browser start, and only when the user has already
+// it injects nothing on its own initiative except backfillBadge(), which
+// draws the badge into tabs that were already open when the extension
+// (re)started - a static content script only reaches future navigations, and
+// the badge is meant to be visible whether or not anything is armed (CLAUDE.md,
+// 27 aug 2026). the one thing it does unasked that touches the observer itself
+// is re-registering it at browser start, and only when the user has already
 // turned automatic capture on - see reconcile() below.
 
 importScripts("shared.js");
@@ -30,8 +37,23 @@ async function reconcile() {
   } catch (e) { /* arming is best effort; the panel reports the real state */ }
 }
 
-chrome.runtime.onStartup.addListener(reconcile);
-chrome.runtime.onInstalled.addListener(reconcile);
+// the badge is a static content script, so chrome only injects it into a
+// moengage tab on that tab's *next* navigation. a tab already open when the
+// extension loads or reloads would otherwise sit without one until refreshed.
+async function backfillBadge() {
+  let tabs = [];
+  try {
+    tabs = await chrome.tabs.query({ url: "*://*.moengage.com/*" });
+  } catch (e) { return; }
+  for (const tab of tabs) {
+    if (tab.id == null || !MOENGAGE_TAB.test(tab.url || "")) continue;
+    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["badge.js"] })
+      .catch(() => {});
+  }
+}
+
+chrome.runtime.onStartup.addListener(() => { reconcile(); backfillBadge(); });
+chrome.runtime.onInstalled.addListener(() => { reconcile(); backfillBadge(); });
 
 async function bump(tabId, patch) {
   const key = "meta_" + tabId;
@@ -52,12 +74,20 @@ function queue(work) {
   writes = writes.then(work).catch(() => {});
 }
 
-chrome.runtime.onMessage.addListener((msg, sender) => {
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || !sender.tab || sender.tab.id == null) return;
   // the observer is registered for moengage only, so this is belt and braces -
   // and belt and braces is the right amount for something that reloads a page.
   if (!MOENGAGE_TAB.test(sender.tab.url || "")) return;
   const tabId = sender.tab.id;
+
+  // the badge asks this on load so a fresh page does not sit dim for a tab
+  // that was already armed before it loaded - a real read of arm state, not
+  // an assumption. async, so the listener must stay open for the answer.
+  if (msg.type === "planb_badge_state") {
+    isArmed().then((armed) => sendResponse({ armed })).catch(() => sendResponse({ armed: false }));
+    return true;
+  }
 
   if (msg.type === "planb_ready") queue(() => bump(tabId, () => ({ ready: true })));
   if (msg.type === "planb_seen") {
@@ -76,7 +106,17 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
       // badge = captured count, so the state is visible without opening the panel
       chrome.action.setBadgeBackgroundColor({ color: "#028090" });
       chrome.action.setBadgeText({ tabId, text: String(list.length) });
+      // the on-page badge's "campaign detected" pill rides this exact signal -
+      // never a read of its own - so it stays true to the same trust story.
+      chrome.tabs.sendMessage(tabId, { type: "planb_badge_capture" }).catch(() => {});
     });
+  }
+
+  // the on-page badge cannot call chrome.sidePanel itself; content scripts
+  // don't have it. routed through here, gated by the same moengage-tab check
+  // as everything else this listener accepts, on the click a human just made.
+  if (msg.type === "planb_open_panel") {
+    chrome.sidePanel.open({ tabId }).catch(() => {});
   }
 });
 

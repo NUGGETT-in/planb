@@ -5,6 +5,14 @@
 // the observer pair. registering these is the whole of "arming": the browser
 // injects them at document_start on moengage pages and nothing else. we never
 // navigate, never poll, and never inject anywhere else.
+//
+// badge.js is not in this list. it is declared as a static content script in
+// manifest.json instead, because it is visible on every moengage tab whether
+// or not the observer below is armed (CLAUDE.md, 27 aug 2026) - it just
+// renders dim until it hears otherwise. it asks background.js for the current
+// arm state on load (planb_badge_state) and is told about changes live
+// (planb_badge_armed / planb_badge_disarmed), rather than existing only while
+// arm()/disarm() has it registered.
 const PLANB_SCRIPTS = [
   { id: "planb-bridge", js: ["bridge.js"], matches: ["*://*.moengage.com/*"],
     runAt: "document_start" },
