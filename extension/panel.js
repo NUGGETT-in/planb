@@ -98,12 +98,12 @@ async function refresh() {
   const on = await armed();
 
   el("start").textContent = on ? "stop capturing" : "start capture";
-  // with automatic capture on, the toggle owns the observer; one control at a
-  // time, so there is never a button that silently fights the checkbox.
-  el("start").disabled = autocapture;
-  el("start").title = autocapture
-    ? "automatic capture is on. turn it off to control capture by hand."
-    : "";
+  // capturing is capturing regardless of which control armed it, so this
+  // button always reflects and can end it - it never sits disabled while
+  // active. stopping it also turns the checkbox off (see the click handler),
+  // so the two controls never disagree about whether capture is running.
+  el("start").disabled = false;
+  el("start").title = "";
 
   let status, dotState;
   if (!on) {
@@ -430,6 +430,14 @@ el("start").addEventListener("click", async () => {
   try {
     if (await armed()) {
       await disarm();
+      // this button now ends capture no matter what armed it. leaving the
+      // checkbox checked after a disarm is the exact silent disagreement the
+      // old disabled-button rule existed to avoid - so turn it off too.
+      if (autocapture) {
+        autocapture = false;
+        el("autocapture").checked = false;
+        await chrome.storage.local.set({ autocapture: false });
+      }
     } else {
       await arm(false);
       // arm the current page too, so clicking through steps captures without a reload
