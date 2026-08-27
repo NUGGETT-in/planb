@@ -124,7 +124,13 @@ async function refresh() {
   el("capcount").textContent = status;
   el("dot").className = "dot" + (dotState ? " " + dotState : "");
   el("run").textContent = autoreload ? "refresh and run the checks" : "run the checks";
-  el("run").disabled = checking || !list.length;
+  // with autoreload on, clicking run is how a fresh capture gets made at all -
+  // armed but nothing has matched yet (e.g. capture started mid-wizard, after
+  // the draft already loaded once) is exactly the case the reload is for. gating
+  // on list.length here locked that case out: nothing to check, no way to make
+  // there be something to check, and the button stayed off the whole time.
+  const canReloadIntoOne = on && autoreload;
+  el("run").disabled = checking || (!list.length && !canReloadIntoOne);
   el("clear").disabled = checking || !list.length;
 }
 
