@@ -42,7 +42,7 @@ store holds customer captures.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-217 tests across fifteen files (240 cases once parametrisation expands), all offline.
+221 tests across fifteen files (244 cases once parametrisation expands), all offline.
 Every HTTP client is monkeypatched, so the suite never touches MoEngage or the
 network.
 
@@ -52,7 +52,7 @@ network.
 | [`test_collector.py`](../tests/test_collector.py) | 11 | Pagination, nesting normalisation, enrichment, waste arithmetic, audit assembly |
 | [`test_report.py`](../tests/test_report.py) | 7 | Totals, cost ranking, required sections, escaping, the naming rule |
 | [`test_report_ingest.py`](../tests/test_report_ingest.py) | 7 | Signature auth, zip and gzip unpacking, tolerant CSV headers, the directory bridge |
-| [`test_server.py`](../tests/test_server.py) | 12 | Every route answers, human errors get pages, API errors stay JSON, the channel is named |
+| [`test_server.py`](../tests/test_server.py) | 16 | Every route answers, human errors get pages, API errors stay JSON, the channel is named |
 | [`test_extension_contract.py`](../tests/test_extension_contract.py) | 6 | The synthetic HAR shape, across classic push, rich push, SMS, email, and in-app |
 | [`test_summary.py`](../tests/test_summary.py) | 5 | The campaign review list: grouping, compliance switches, clipping, invented rows |
 | [`test_docs.py`](../tests/test_docs.py) | 12 | The drift guard: docs quote the real versions, the rule table row by row, test counts, module line counts, routes, tables, takes, and every module |

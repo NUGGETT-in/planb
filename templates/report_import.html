@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}import a report · plan B{% endblock %}
+{% block content %}
+<h1>import a campaign report</h1>
+<p class="sub">the stats api returns numbers with no names. a report export from the dashboard
+is the documented way to say which campaign each number belongs to — and the only route to
+whatsapp and connected-app campaigns at all.</p>
+
+{% if outcome %}
+<div class="card" style="border-color:var(--teal)">
+  <b style="font-size:14px">imported</b>
+  <p style="margin-top:8px">{{ outcome.detail }}</p>
+  <p class="muted" style="margin-top:6px">
+    {{ outcome.rows }} row(s) read · {{ outcome.directory_size }} campaign(s) in the report ·
+    <b>{{ outcome.enriched }}</b> collected campaign(s) given a name and channel.
+  </p>
+  {% if outcome.enriched == 0 %}
+  <p class="muted" style="margin-top:6px">nothing matched. the report and the collected window
+  may cover different campaigns, or these campaigns may be periodic instances, which campaign-list
+  exports do not carry.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+<div class="card">
+  <b style="font-size:14px">what is collected now</b>
+  {% if collected %}
+  <p class="muted" style="margin-top:8px">{{ collected }} campaign(s) stored,
+    <b>{{ unnamed }}</b> still without a name.</p>
+  {% if sample_unnamed %}
+  <p class="muted" style="margin-top:4px">for example:
+    {% for id in sample_unnamed %}<code>{{ id }}</code>{% if not loop.last %}, {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% else %}
+  <p class="muted" style="margin-top:8px">no campaign history collected yet, so there is nothing
+  for a report to name. collect a window first.</p>
+  {% endif %}
+</div>
+
+<h1 style="font-size:17px;margin:26px 0 10px">the file you were mailed</h1>
+<div class="card">
+  <p class="muted">a report created with <b>email delivery</b> cannot be fetched through the
+  api — moengage refuses it outright — so the zip that arrived in the mail is the capture.
+  this is the usual case.</p>
+  <form action="/report-import" method="post" enctype="multipart/form-data">
+    <label>report file (.zip or .csv)</label>
+    <input type="file" name="file" accept=".zip,.csv,.gz,application/zip" required>
+    <button type="submit">import it</button>
+  </form>
+</div>
+
+<h1 style="font-size:17px;margin:26px 0 10px">or fetch it by name</h1>
+<div class="card">
+  <p class="muted">only for a report created with <b>rest api</b> delivery. the filename is the
+  report name plus the generation date, exactly as the dashboard shows it — reports expire seven
+  days after they are generated.</p>
+  <form action="/report-import" method="post" enctype="multipart/form-data">
+    <label>filename</label>
+    <input type="text" name="filename" placeholder="planbaug_20260816.zip"
+           style="font:inherit;width:100%;padding:8px 10px;border-radius:9px;border:1px solid var(--line)">
+    <label>data centre</label>
+    <input type="text" name="data_center" value="api-01"
+           style="font:inherit;width:140px;padding:8px 10px;border-radius:9px;border:1px solid var(--line)">
+    <p class="muted" style="margin-top:12px">keys come from the environment
+    (<code>MOENGAGE_WORKSPACE_ID</code>, <code>MOENGAGE_API_KEY</code>) so they never transit the
+    browser. set them before starting the server.</p>
+    <button type="submit">fetch and import</button>
+  </form>
+</div>
+
+<div class="card">
+  <b style="font-size:14px">how to create the export</b>
+  <p class="muted" style="margin-top:8px">in moengage: <b>reports → campaigns → + new report</b>.
+  name it, select all channels and the window you collected, include campaign id, name, channel
+  and status, format csv, one-time. delivery by email is fine — use the first form above with the
+  file that arrives.</p>
+</div>
+{% endblock %}

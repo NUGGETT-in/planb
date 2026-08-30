@@ -147,3 +147,58 @@ def test_brief_problems_survive_a_refresh(client):
     refreshed = client.get("/briefs")
     assert "problems with the brief itself" in refreshed.text
     assert "Monsoon Blast" in refreshed.text
+
+
+# --- the report-import page: the mailed file is the usual case ---------------
+
+def _report_zip(rows="69b4256057805c87962158fa,mega blast,WHATSAPP,Sent\n"):
+    import io, zipfile
+    csv = "Campaign ID,Campaign Name,Channel,Status\n" + rows
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        z.writestr("planbaug_20260816.csv", csv)
+    return buf.getvalue()
+
+
+def test_report_import_page_answers_and_is_in_the_nav(client):
+    page = client.get("/report-import")
+    assert page.status_code == 200
+    assert "no campaign history collected yet" in page.text
+    assert 'href="/report-import"' in client.get("/").text
+
+
+def test_the_mailed_file_names_the_collected_campaigns(client, monkeypatch):
+    """the case moengage forces on us: an email-delivered report cannot be
+    fetched through the api, so the zip in the mail is the capture."""
+    from app import report_ingest, store
+    monkeypatch.setattr(report_ingest, "RAW_DIR", store.DB_PATH.parent / "raw")
+    store.save_history([{"vendor": "moengage", "campaign_id": "69b4256057805c87962158fa",
+                         "name": "", "channel": "", "window_start": "2026-08-01",
+                         "window_end": "2026-08-14", "metrics": {"failed": 5}, "raw_ref": "x"}])
+    assert "still without a name" in client.get("/report-import").text
+
+    page = client.post("/report-import",
+                       files={"file": ("planbaug_20260816.zip", _report_zip(), "application/zip")})
+    assert page.status_code == 200
+    assert "imported" in page.text
+    assert "1</b> collected campaign(s) given a name" in page.text
+    # and the history now carries the name, which is the point
+    assert store.list_history()[0]["name"] == "mega blast"
+
+
+def test_importing_nothing_gets_a_human_page(client):
+    page = client.post("/report-import", data={"filename": ""})
+    assert page.status_code == 422
+    assert "that didn't work" in page.text
+    assert "choose the report file" in page.text
+
+
+def test_a_fetch_by_name_without_keys_says_so(client, monkeypatch):
+    monkeypatch.delenv("MOENGAGE_WORKSPACE_ID", raising=False)
+    monkeypatch.delenv("MOENGAGE_API_KEY", raising=False)
+    page = client.post("/report-import", data={"filename": "planbaug_20260816.zip"})
+    assert page.status_code == 422
+    assert "MOENGAGE_WORKSPACE_ID" in page.text
+    # the api door keeps its json contract for the same failure
+    api = client.post("/api/report-import", data={"filename": "x.zip"})
+    assert api.status_code == 422 and "detail" in api.json()
