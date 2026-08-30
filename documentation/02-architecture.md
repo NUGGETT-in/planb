@@ -86,7 +86,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 521 | FastAPI app, fifteen routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 609 | FastAPI app, seventeen routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 322 | SQLite, six tables, stdlib only. The seam where Postgres swaps in. |
 | [`workspace.py`](../app/workspace.py) | 70 | Where this instance keeps its state. `PLANB_STORE` gives an engagement its own database and archives. |
 | [`acknowledge.py`](../app/acknowledge.py) | 76 | A marketer marking a finding intentional, applied when a run is read and never written into it. |
@@ -129,6 +129,8 @@ have to scrape HTML.
 | GET | `/api/briefs` | The brief snapshots on file. |
 | POST | `/api/brief-pin` | Confirm which sheet row a campaign is, or clear it. |
 | POST | `/api/collect` | Pull historical stats for a date window, then enrich and store. |
+| GET | `/report-import` | The report-import page: what is collected, what is still unnamed, and the two ways in. |
+| POST | `/report-import` | Browser form: the mailed report file, or a fetch by name. |
 | POST | `/api/report-import` | Ingest a dashboard report export and backfill names and channels. |
 | GET | `/audit-report` | Render the audit live from everything stored. |
 

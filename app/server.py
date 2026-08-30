@@ -242,6 +242,106 @@ def collect_endpoint(
             "enriched": enriched, "enrich_detail": enrich_detail}
 
 
+def _apply_report_rows(rows: list) -> dict:
+    """name the collected campaigns from a report's rows.
+
+    the stats api returns numbers with no names or channels, so an audit built
+    from it alone says "campaign 69b4256..." where it should say what the
+    campaign was called. a dashboard report export is the documented way to fill
+    that in, and this is the one place it happens - both doors below reach it.
+    """
+    from app.enrich import enrich_records
+    from app.report_ingest import directory_from_rows
+    from app.store import list_history, save_history
+
+    directory = directory_from_rows(rows)
+    records = list_history()
+    enriched = enrich_records(records, directory)
+    if enriched:
+        save_history(records)
+    return {"rows": len(rows), "directory_size": len(directory), "enriched": enriched}
+
+
+def _report_credentials(workspace_id: str, api_key: str, data_center: str) -> tuple:
+    """form first, environment second, so keys need not transit the browser."""
+    import os
+
+    workspace_id = workspace_id.strip() or os.environ.get("MOENGAGE_WORKSPACE_ID", "")
+    api_key = api_key.strip() or os.environ.get("MOENGAGE_API_KEY", "")
+    data_center = data_center.strip() or os.environ.get("MOENGAGE_DC", "api-01")
+    if not workspace_id or not api_key:
+        raise ValueError("no moengage keys: pass them in the form or set "
+                         "MOENGAGE_WORKSPACE_ID and MOENGAGE_API_KEY in the environment.")
+    return workspace_id, api_key, data_center
+
+
+def _report_page_context(outcome: dict | None = None) -> dict:
+    """the page's own state: why anyone would import a report at all.
+
+    it counts the collected campaigns still missing a name, because that number
+    is the whole reason this screen exists - and after an import it is the
+    measure of whether it worked.
+    """
+    from app.store import list_history
+
+    history = list_history()
+    unnamed = [r for r in history if not (r.get("name") or "").strip()]
+    return {
+        "active": "audit", "outcome": outcome,
+        "collected": len(history),
+        "unnamed": len(unnamed),
+        "sample_unnamed": [r["campaign_id"] for r in unnamed[:5]],
+    }
+
+
+@app.get("/report-import")
+def report_import_page(request: Request):
+    return templates.TemplateResponse(request, "report_import.html", _report_page_context())
+
+
+@app.post("/report-import")
+async def report_import_form(
+    request: Request,
+    file: UploadFile = File(None),
+    filename: str = Form(""),
+    workspace_id: str = Form(""),
+    api_key: str = Form(""),
+    data_center: str = Form("api-01"),
+):
+    """two doors, because moengage has two: a report created with email delivery
+    cannot be fetched through the rest api at all ("Requested Report can't be
+    exported through REST API"), so the file the team was mailed is the capture.
+    a report created with rest-api delivery can be fetched by name.
+    """
+    from app.report_ingest import download_campaign_report, ingest_report_bytes
+
+    def problem(detail):
+        return templates.TemplateResponse(request, "error.html", {
+            "message": "that report could not be imported.", "detail": detail,
+        }, status_code=422)
+
+    data = await file.read() if file is not None else b""
+    if data:
+        result = ingest_report_bytes(file.filename or "report.zip", data)
+    elif filename.strip():
+        try:
+            workspace_id, api_key, data_center = _report_credentials(
+                workspace_id, api_key, data_center)
+        except ValueError as error:
+            return problem(str(error))
+        result = download_campaign_report(workspace_id, api_key, data_center, filename.strip())
+    else:
+        return problem("choose the report file you were mailed, or give the filename of a "
+                       "report created with rest-api delivery.")
+
+    if not result["ok"]:
+        return problem(result["detail"])
+
+    outcome = dict(_apply_report_rows(result["rows"]), detail=result["detail"])
+    return templates.TemplateResponse(request, "report_import.html",
+                                      _report_page_context(outcome))
+
+
 @app.post("/api/report-import")
 def report_import(
     filename: str = Form(...),
@@ -249,34 +349,22 @@ def report_import(
     api_key: str = Form(""),
     data_center: str = Form("api-01"),
 ) -> dict:
-    """ingest a campaign report the team created in the moengage dashboard
-    (reports > campaigns > new report, delivery 'rest api'). this is the only
-    documented route to whatsapp/connected-app names and channels, and it stays
-    human-initiated: we only fetch a file a person chose to generate."""
-    import os
+    """fetch a campaign report the team created in the moengage dashboard with
+    rest-api delivery. the browser form at /report-import runs the same ingest
+    and also takes the file directly, which is the only route for an
+    email-delivered report."""
+    from app.report_ingest import download_campaign_report
 
-    from app.enrich import enrich_records
-    from app.report_ingest import directory_from_rows, download_campaign_report
-    from app.store import list_history, save_history
-
-    workspace_id = workspace_id.strip() or os.environ.get("MOENGAGE_WORKSPACE_ID", "")
-    api_key = api_key.strip() or os.environ.get("MOENGAGE_API_KEY", "")
-    data_center = data_center.strip() or os.environ.get("MOENGAGE_DC", "api-01")
-    if not workspace_id or not api_key:
-        raise HTTPException(status_code=422, detail="no moengage keys: pass them in the form "
-                            "or set MOENGAGE_WORKSPACE_ID and MOENGAGE_API_KEY in the environment.")
+    try:
+        workspace_id, api_key, data_center = _report_credentials(
+            workspace_id, api_key, data_center)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
 
     result = download_campaign_report(workspace_id, api_key, data_center, filename.strip())
     if not result["ok"]:
         return {"ok": False, "detail": result["detail"], "rows": 0, "enriched": 0}
-
-    directory = directory_from_rows(result["rows"])
-    records = list_history()
-    enriched = enrich_records(records, directory)
-    if enriched:
-        save_history(records)
-    return {"ok": True, "detail": result["detail"], "rows": len(result["rows"]),
-            "directory_size": len(directory), "enriched": enriched}
+    return dict({"ok": True, "detail": result["detail"]}, **_apply_report_rows(result["rows"]))
 
 
 @app.get("/audit-report")
