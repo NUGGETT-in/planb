@@ -68,7 +68,7 @@
     <a href="/history" {% if active == 'history' %}class="active"{% endif %}>history</a>
     <a href="/audit-report" {% if active == 'audit' %}class="active"{% endif %}>audit report</a>
   </nav>
-  <span class="muted">read-only · nothing sends</span>
+  <span class="muted">read-only · nothing sends{% if store and store != "default" %} · store: <b>{{ store }}</b>{% endif %}</span>
 </div></header>
 <main><div class="shell">
 {% block content %}{% endblock %}

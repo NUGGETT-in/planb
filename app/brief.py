@@ -44,7 +44,9 @@ from pathlib import Path
 
 from app.identity import campaign_key
 
-RAW_DIR = Path(__file__).resolve().parent.parent / "raw_briefs"
+from app.workspace import raw_dir
+
+RAW_DIR = raw_dir("raw_briefs")
 
 # sheet headers to plan B field names. the same tolerant approach report_ingest
 # takes with dashboard exports: whoever built the sheet chose the columns, and a
@@ -149,7 +151,7 @@ def _normalise_header(header: str) -> str:
 
 def _archive(filename: str, payload: bytes) -> str:
     """raw before parse, the same rule every other input obeys."""
-    RAW_DIR.mkdir(exist_ok=True)
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
     name = f"brief_{int(time.time())}_{uuid.uuid4().hex[:8]}_{filename}"
     (RAW_DIR / name).write_bytes(payload)
     return name

@@ -63,7 +63,7 @@ capture arrived, without the engine changing.
 | [`har_parser.py`](../app/har_parser.py) | 89 | HAR bytes to a list of captured responses. Format-generic, vendor-blind. |
 | [`extraction.py`](../app/extraction.py) | 147 | Captured responses to one flat field dict, driven by a vendor ruleset. |
 | [`check_engine.py`](../app/check_engine.py) | 413 | Field dict plus rulepack to a verdict. Ten logic types, all fixed functions. |
-| [`brief.py`](../app/brief.py) | 445 | A sheet saying what a campaign was asked to be: workbook parsing, snapshotting, normalised comparison. |
+| [`brief.py`](../app/brief.py) | 447 | A sheet saying what a campaign was asked to be: workbook parsing, snapshotting, normalised comparison. |
 | [`brief_match.py`](../app/brief_match.py) | 133 | Which sheet row is the campaign on screen. Pin, then channel and name, then candidates for a human. |
 | [`deeplinks.py`](../app/deeplinks.py) | 235 | Harvest urls out of campaign copy, classify them, and follow the web ones to whatever finally answers. |
 | [`summary.py`](../app/summary.py) | 90 | The same field dict rendered as the campaign review list, grouped by dashboard step. Render-time only: it stores nothing and no rule reads it. |
@@ -74,7 +74,7 @@ Detail: [03-check-pipeline.md](03-check-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`collector.py`](../app/collector.py) | 174 | Pages MoEngage's campaign-stats API, normalises metrics across variable nesting. |
+| [`collector.py`](../app/collector.py) | 176 | Pages MoEngage's campaign-stats API, normalises metrics across variable nesting. |
 | [`enrich.py`](../app/enrich.py) | 114 | Fills missing campaign names and channels from the campaigns/search API. |
 | [`report_ingest.py`](../app/report_ingest.py) | 159 | Downloads and parses a dashboard CSV export, the only route to WhatsApp metadata. |
 | [`audit.py`](../app/audit.py) | 162 | Assembles stored history and check runs into the audit data contract. |
@@ -86,8 +86,9 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 515 | FastAPI app, fifteen routes, Jinja templates, CORS for the extension. |
-| [`store.py`](../app/store.py) | 319 | SQLite, six tables, stdlib only. The seam where Postgres swaps in. |
+| [`server.py`](../app/server.py) | 521 | FastAPI app, fifteen routes, Jinja templates, CORS for the extension. |
+| [`store.py`](../app/store.py) | 322 | SQLite, six tables, stdlib only. The seam where Postgres swaps in. |
+| [`workspace.py`](../app/workspace.py) | 70 | Where this instance keeps its state. `PLANB_STORE` gives an engagement its own database and archives. |
 | [`acknowledge.py`](../app/acknowledge.py) | 76 | A marketer marking a finding intentional, applied when a run is read and never written into it. |
 | [`identity.py`](../app/identity.py) | 39 | The key a campaign keeps across re-checks. Depends on nothing, so anything may use it. |
 
