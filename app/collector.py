@@ -21,7 +21,9 @@ from pathlib import Path
 
 import httpx
 
-RAW_DIR = Path(__file__).resolve().parent.parent / "raw_collect"
+from app.workspace import raw_dir
+
+RAW_DIR = raw_dir("raw_collect")
 _TIMEOUT = httpx.Timeout(60.0, connect=10.0)
 
 # the metric keys we aggregate when found (documented response vocabulary).
@@ -38,7 +40,7 @@ def _host(data_center: str) -> str:
 
 
 def _archive_raw(vendor: str, payload: dict) -> str:
-    RAW_DIR.mkdir(exist_ok=True)
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
     name = f"{vendor}_{int(time.time())}_{uuid.uuid4().hex[:8]}.json"
     (RAW_DIR / name).write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     return name

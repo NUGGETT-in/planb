@@ -32,8 +32,14 @@ from app.store import (clear_brief_pin, get_acknowledgements, get_brief_pin, get
                        save_capture, save_check_run, set_acknowledgement,
                        set_brief_pin)
 
-RAW_DIR = Path(__file__).resolve().parent.parent / "raw_uploads"
+from app.workspace import describe as store_label, raw_dir
+
+RAW_DIR = raw_dir("raw_uploads")
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "templates"))
+
+# every page names the engagement it is reading, so nobody renders one
+# customer's audit while looking at another customer's store.
+templates.env.globals["store"] = store_label()
 
 app = FastAPI(title="plan B")
 
@@ -63,7 +69,7 @@ def _process(data: bytes, filename: str, vendor: str, network: bool) -> str:
     if len(data) > 100 * 1024 * 1024:
         raise ValueError("that HAR is over 100 mb. capture a shorter session.")
 
-    RAW_DIR.mkdir(exist_ok=True)
+    RAW_DIR.mkdir(parents=True, exist_ok=True)
     raw_name = f"{int(time.time())}_{uuid.uuid4().hex[:8]}.har"
     (RAW_DIR / raw_name).write_bytes(data)  # raw before parse, always
 
