@@ -150,16 +150,16 @@ def test_waste_math_shows_its_arithmetic():
     assert "diwali blast" in f["evidence"]
 
 
-def test_audit_assembles_from_stores(tmp_path, monkeypatch):
+def test_audit_assembles_from_stores(org):
     from app import store
-    monkeypatch.setattr(store, "DB_PATH", tmp_path / "app.db")
-    store.init_store()
-    store.save_history([
-        {"vendor": "moengage", "campaign_id": "a", "name": "diwali blast", "channel": "whatsapp",
-         "window_start": "2026-08-01", "window_end": "2026-08-14",
-         "metrics": {"sent": 100000, "failed": 5000}, "raw_ref": "x.json"},
-    ])
-    audit = assemble_audit("test co", "1 to 14 august")
+    from app.db import scoped_connection
+    with scoped_connection(org["user_id"]) as conn:
+        store.save_history(conn, org["org_id"], [
+            {"vendor": "moengage", "campaign_id": "a", "name": "diwali blast", "channel": "whatsapp",
+             "window_start": "2026-08-01", "window_end": "2026-08-14",
+             "metrics": {"sent": 100000, "failed": 5000}, "raw_ref": "x.json"},
+        ])
+        audit = assemble_audit(conn, org["org_id"], "test co", "1 to 14 august")
     assert audit["scope"]["campaigns_checked"] == 1
     assert audit["scope"]["channels"] == ["whatsapp"]
     # the audit must report the rulepack version actually in force, never a
@@ -258,16 +258,16 @@ def test_directory_rate_limit_keeps_what_it_has(tmp_path, monkeypatch):
     assert "rate limit" in result["detail"]
 
 
-def test_recollecting_a_window_overwrites(tmp_path, monkeypatch):
+def test_recollecting_a_window_overwrites(org):
     from app import store
-    monkeypatch.setattr(store, "DB_PATH", tmp_path / "app.db")
-    store.init_store()
+    from app.db import scoped_connection
     record = {"vendor": "moengage", "campaign_id": "a", "name": "v1", "channel": "sms",
               "window_start": "2026-08-01", "window_end": "2026-08-14",
               "metrics": {"sent": 1}, "raw_ref": "r1"}
-    store.save_history([record])
-    record2 = dict(record, name="v2", metrics={"sent": 2})
-    store.save_history([record2])
-    rows = store.list_history()
+    with scoped_connection(org["user_id"]) as conn:
+        store.save_history(conn, org["org_id"], [record])
+        record2 = dict(record, name="v2", metrics={"sent": 2})
+        store.save_history(conn, org["org_id"], [record2])
+        rows = store.list_history(conn, org["org_id"])
     assert len(rows) == 1
     assert rows[0]["name"] == "v2" and rows[0]["metrics"]["sent"] == 2

@@ -17,5 +17,21 @@ jobs:
           cache-dependency-path: requirements.txt
       - name: install dependencies
         run: pip install -r requirements.txt
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      # github-hosted ubuntu runners ship docker preinstalled, so this is the
+      # only new step: the same local stack the suite needs on a laptop.
+      - name: start local supabase
+        run: supabase start
+      - name: export supabase connection details for the test suite
+        run: |
+          STATUS=$(supabase status -o json)
+          {
+            echo "SUPABASE_URL=$(echo "$STATUS" | jq -r .API_URL)"
+            echo "SUPABASE_ANON_KEY=$(echo "$STATUS" | jq -r .ANON_KEY)"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$(echo "$STATUS" | jq -r .SERVICE_ROLE_KEY)"
+            echo "DATABASE_URL=$(echo "$STATUS" | jq -r .DB_URL)"
+          } >> "$GITHUB_ENV"
       - name: run tests
         run: python -m pytest -q

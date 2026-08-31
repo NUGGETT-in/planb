@@ -93,7 +93,7 @@ def waste_findings(records: list[dict]) -> list[dict]:
     return findings
 
 
-def check_run_findings(limit: int = 200) -> list[dict]:
+def check_run_findings(conn, org_id: str, limit: int = 200) -> list[dict]:
     """fold stored pre-send check findings into the audit.
 
     findings the customer's own team marked intentional are not reported back to
@@ -102,15 +102,15 @@ def check_run_findings(limit: int = 200) -> list[dict]:
     that way drops out entirely, and a run with some marked says how many.
     """
     findings = []
-    for run in list_runs(limit=limit):
+    for run in list_runs(conn, org_id, limit=limit):
         if run["verdict"] != "blocked_findings":
             continue
 
-        full = get_run(run["id"])
+        full = get_run(conn, org_id, run["id"])
         if full is None:
             continue
         key = campaign_key(full["vendor"], full["fields"], full["id"])
-        view = decorate_run(full, get_acknowledgements(key))
+        view = decorate_run(full, get_acknowledgements(conn, org_id, key))
         live = view["outstanding"]["live_count"]
         marked = view["outstanding"]["acknowledged_count"]
         if not live:
@@ -131,11 +131,11 @@ def check_run_findings(limit: int = 200) -> list[dict]:
     return findings
 
 
-def assemble_audit(customer: str, period: str) -> dict:
+def assemble_audit(conn, org_id: str, customer: str, period: str) -> dict:
     """everything stored -> the audit data contract."""
-    history = list_history()
+    history = list_history(conn, org_id)
     channels = sorted({r["channel"] for r in history if r.get("channel")})
-    findings = waste_findings(history) + check_run_findings()
+    findings = waste_findings(history) + check_run_findings(conn, org_id)
     return {
         "customer": customer,
         "period": period,
@@ -143,7 +143,7 @@ def assemble_audit(customer: str, period: str) -> dict:
         # always the version of the pack actually in force, never a hardcoded claim
         "rulepack_version": load_rulepack().get("version", 0),
         "scope": {
-            "campaigns_checked": len({r["campaign_id"] for r in history}) or len(list_runs()),
+            "campaigns_checked": len({r["campaign_id"] for r in history}) or len(list_runs(conn, org_id)),
             "flows_checked": 0,
             "channels": channels or ["per uploaded checks"],
             "vendors": sorted({r["vendor"] for r in history}) or ["moengage"],

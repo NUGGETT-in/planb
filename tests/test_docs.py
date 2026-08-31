@@ -230,7 +230,12 @@ def test_the_route_table_and_the_route_count_match_the_server():
 
 
 def test_the_table_count_matches_the_store():
-    tables = re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)", _read("app", "store.py"))
+    """the schema lives in supabase/migrations/ now, not store.py - store.py's
+    docstring says so, and this is the seam the sqlite-era version of this
+    test named before the postgres swap happened."""
+    migrations = sorted((ROOT / "supabase" / "migrations").glob("*.sql"))
+    sql = "\n".join(path.read_text(encoding="utf-8") for path in migrations)
+    tables = re.findall(r"(?im)^create table (\w+)", sql)
     spelled = _spelled(len(set(tables)))
     for doc in ("02-architecture.md", "06-operations.md"):
         text = _read("documentation", doc)

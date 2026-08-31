@@ -2,9 +2,11 @@
 
 ## The shape of the system
 
-plan B is a Python 3.12 FastAPI application with a SQLite store, plus a Chrome
-MV3 extension that acts as an alternative input device. There is no queue, no
-worker, no cache, no external service. Everything runs in one process.
+plan B is a Python 3.12 FastAPI application with a Postgres store (Supabase:
+auth, database and row level security), plus a Chrome MV3 extension that acts
+as an alternative input device. There is no queue, no worker, no cache. The
+application itself still runs as one process; Supabase is the one external
+service, and it is the multi-tenant control plane, not a cache or a queue.
 
 Two data planes share the store and the surface but never touch each other's
 code:
@@ -63,7 +65,7 @@ capture arrived, without the engine changing.
 | [`har_parser.py`](../app/har_parser.py) | 89 | HAR bytes to a list of captured responses. Format-generic, vendor-blind. |
 | [`extraction.py`](../app/extraction.py) | 147 | Captured responses to one flat field dict, driven by a vendor ruleset. |
 | [`check_engine.py`](../app/check_engine.py) | 413 | Field dict plus rulepack to a verdict. Ten logic types, all fixed functions. |
-| [`brief.py`](../app/brief.py) | 447 | A sheet saying what a campaign was asked to be: workbook parsing, snapshotting, normalised comparison. |
+| [`brief.py`](../app/brief.py) | 452 | A sheet saying what a campaign was asked to be: workbook parsing, snapshotting, normalised comparison. |
 | [`brief_match.py`](../app/brief_match.py) | 133 | Which sheet row is the campaign on screen. Pin, then channel and name, then candidates for a human. |
 | [`deeplinks.py`](../app/deeplinks.py) | 235 | Harvest urls out of campaign copy, classify them, and follow the web ones to whatever finally answers. |
 | [`summary.py`](../app/summary.py) | 90 | The same field dict rendered as the campaign review list, grouped by dashboard step. Render-time only: it stores nothing and no rule reads it. |
@@ -74,7 +76,7 @@ Detail: [03-check-pipeline.md](03-check-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`collector.py`](../app/collector.py) | 176 | Pages MoEngage's campaign-stats API, normalises metrics across variable nesting. |
+| [`collector.py`](../app/collector.py) | 174 | Pages MoEngage's campaign-stats API, normalises metrics across variable nesting. |
 | [`enrich.py`](../app/enrich.py) | 114 | Fills missing campaign names and channels from the campaigns/search API. |
 | [`report_ingest.py`](../app/report_ingest.py) | 159 | Downloads and parses a dashboard CSV export, the only route to WhatsApp metadata. |
 | [`audit.py`](../app/audit.py) | 162 | Assembles stored history and check runs into the audit data contract. |
@@ -86,9 +88,10 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 609 | FastAPI app, seventeen routes, Jinja templates, CORS for the extension. |
-| [`store.py`](../app/store.py) | 322 | SQLite, six tables, stdlib only. The seam where Postgres swaps in. |
-| [`workspace.py`](../app/workspace.py) | 70 | Where this instance keeps its state. `PLANB_STORE` gives an engagement its own database and archives. |
+| [`server.py`](../app/server.py) | 795 | FastAPI app, 23 routes, Jinja templates, CORS for the extension. |
+| [`store.py`](../app/store.py) | 259 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
+| [`db.py`](../app/db.py) | 74 | The connection pool. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. |
+| [`auth.py`](../app/auth.py) | 156 | Verifies a supabase session (bearer token for the api/extension, cookies with silent refresh for the browser pages) and resolves which organisation a request acts within. |
 | [`acknowledge.py`](../app/acknowledge.py) | 76 | A marketer marking a finding intentional, applied when a run is read and never written into it. |
 | [`identity.py`](../app/identity.py) | 39 | The key a campaign keeps across re-checks. Depends on nothing, so anything may use it. |
 
@@ -117,12 +120,17 @@ have to scrape HTML.
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/healthz` | Liveness. Returns `{"status": "ok", "phase": 1}`. |
+| GET | `/login` | The sign-in/sign-up page. Talks to supabase auth directly with the anon key. |
+| POST | `/auth/session` | Turns the tokens the login page got back into an httpOnly cookie session. |
+| POST | `/auth/logout` | Clears the cookie session. |
+| GET | `/onboarding` | Name an organisation, for a signed-in user who does not belong to one yet. |
+| POST | `/onboarding` | Creates that organisation and makes the caller its admin. |
 | GET | `/` | Upload form plus the five most recent runs. |
 | POST | `/check` | Form upload. Redirects to the verdict page. |
 | GET | `/runs/{run_id}` | One verdict, rendered for a human. |
 | GET | `/briefs` | The brief sheet in force, what each row asks for, and earlier snapshots. |
 | POST | `/briefs` | Browser form: load a sheet, answered as the page rather than json. |
-| GET | `/history` | Every check run ever made on this store. |
+| GET | `/history` | Every check run this organisation has made. |
 | POST | `/api/check` | JSON in, JSON out. Used by the extension and by scripts. |
 | POST | `/api/acknowledge` | Mark one finding intentional, or tick it back on. |
 | POST | `/api/brief-upload` | Upload the sheet saying what campaigns were asked to be. |
@@ -132,16 +140,55 @@ have to scrape HTML.
 | GET | `/report-import` | The report-import page: what is collected, what is still unnamed, and the two ways in. |
 | POST | `/report-import` | Browser form: the mailed report file, or a fetch by name. |
 | POST | `/api/report-import` | Ingest a dashboard report export and backfill names and channels. |
+| POST | `/api/org/invite` | An admin invites a teammate by email; it is matched to their account on first sign-in. |
 | GET | `/audit-report` | Render the audit live from everything stored. |
 
-The three collection and report routes are operator tools, not customer surface.
-They take credentials from the form or, preferably, from the environment, so keys
-need not transit the browser.
+`/api/collect` and the report-import routes take credentials from the form or,
+preferably, from the environment, so keys need not transit the browser.
+
+Every route above `/healthz` and the three auth/onboarding routes now resolves
+to a signed-in user and one organisation before it touches the store: the
+extension and scripts carry a bearer token (`require_user`/`require_org` in
+[`auth.py`](../app/auth.py)), a browser tab carries the same session as
+cookies instead (`web_user`/`web_org`), because a clicked link or a redirect
+never attaches an `Authorization` header. See
+[05-extension.md](05-extension.md) for the extension side of that, and the
+Storage section below for how the organisation boundary is enforced once a
+request reaches the database.
 
 ## Storage
 
-SQLite at `data/app.db`, created on demand, six tables. No ORM, no migrations
-framework: `CREATE TABLE IF NOT EXISTS` on startup and on first history write.
+Postgres, via Supabase: local Docker in development
+([`supabase/migrations/`](../supabase/migrations/) is the schema's source of
+truth), a hosted Supabase project in production. No ORM: every query in
+[`store.py`](../app/store.py) is plain SQL, the same as the sqlite-era version
+of this module, plus one thing sqlite never needed - `org_id` on every table
+and row level security enforcing it.
+
+**Every request runs as the calling user, not as an application superuser.**
+[`db.py`](../app/db.py)'s `scoped_connection` opens each request's queries
+inside a transaction that has first run `SET LOCAL role authenticated` and set
+`request.jwt.claims` to that user's id - the same two things PostgREST does
+before running a query on a user's behalf. That is what makes Postgres's own
+row level security policies the actual isolation boundary between two
+organisations' data, rather than a `WHERE org_id = ...` clause application
+code has to remember everywhere. The application still passes `org_id`
+explicitly on every call (a user in two organisations must still get the one
+they asked for, not a mix of both they belong to) - that is defense in depth
+on top of RLS, not a substitute for it.
+
+Nine tables. Three are the tenancy layer:
+
+- **`organization`** - one row per customer. `id`, `name`, `created_at`.
+- **`org_member`** - who belongs to which organisation, and their role
+  (`admin` or `member`). Primary key `(org_id, user_id)`.
+- **`org_invite`** - an admin inviting someone by email before they have an
+  account. Matched to a real user the first time that email signs in
+  (`accept_pending_invites`, a database function called from
+  `POST /auth/session`).
+
+Six carry the product's own data, each now with an `org_id` foreign key and an
+RLS policy restricting it to that organisation's members:
 
 ### `capture`
 
@@ -149,13 +196,14 @@ One row per parsed upload.
 
 | Column | Notes |
 |---|---|
-| `id` | 12 hex chars |
+| `id` | uuid |
+| `org_id`, `created_by` | Which organisation, and which of its members |
 | `filename` | As uploaded. `extension-capture.har` marks an extension run. |
 | `vendor` | Which ruleset was applied |
-| `raw_ref` | Filename inside `raw_uploads/` |
-| `matched` | 0 or 1: did any response match the ruleset |
-| `fields_json` | The extracted field dict |
-| `created_at` | Unix float |
+| `raw_ref` | Path inside `raw_uploads/`, prefixed with `org_id/` |
+| `matched` | Did any response match the ruleset |
+| `fields` | The extracted field dict, jsonb |
+| `created_at` | timestamptz |
 
 ### `check_run`
 
@@ -163,13 +211,14 @@ One row per evaluation, joined to its capture on every read.
 
 | Column | Notes |
 |---|---|
-| `id` | 12 hex chars, the public run id |
+| `id` | uuid, the public run id |
+| `org_id` | Same organisation as its capture |
 | `capture_id` | FK to `capture` |
 | `verdict` | One of the four verdict strings |
 | `rulepack_version` | The pack version that produced it |
 | `duration_ms`, `checks_run` | Run metadata |
-| `findings_json`, `not_verified_json` | The full verdict payload |
-| `created_at` | Unix float |
+| `findings`, `not_verified` | The full verdict payload, jsonb |
+| `created_at` | timestamptz |
 
 Storing the findings rather than recomputing them means a run stays readable
 after the rulepack changes, and the stored `rulepack_version` says which pack
@@ -178,9 +227,9 @@ produced it.
 ### `campaign_history`
 
 Collected historical stats. The primary key is
-`(vendor, campaign_id, window_start, window_end)`, and writes are
-`INSERT OR REPLACE`, so re-collecting a window overwrites it rather than
-double-counting. That property is tested directly
+`(org_id, vendor, campaign_id, window_start, window_end)`, and writes are
+`INSERT ... ON CONFLICT DO UPDATE`, so re-collecting a window overwrites it
+rather than double-counting. That property is tested directly
 ([`test_recollecting_a_window_overwrites`](../tests/test_collector.py)).
 
 ### `brief`
@@ -190,33 +239,35 @@ sheet is a new brief, so a verdict can always name the exact intent it used.
 
 | Column | Notes |
 |---|---|
-| `id` | 12 hex chars |
+| `id` | uuid |
+| `org_id`, `created_by` | Which organisation, and which of its members |
 | `vendor`, `filename` | Where it came from |
-| `raw_ref` | The archived bytes in `raw_briefs/` |
+| `raw_ref` | The archived bytes in `raw_briefs/`, prefixed with `org_id/` |
 | `content_hash` | First 16 of sha256, shown on the run page |
-| `campaigns_json` | Campaign key to expectations |
-| `created_at` | Unix float. Newest snapshot mentioning a campaign wins. |
+| `campaigns` | Campaign key to expectations, jsonb |
+| `created_at` | timestamptz. Newest snapshot mentioning a campaign wins. |
 
 See [08-briefs.md](08-briefs.md).
 
 ### `brief_pin`
 
 One row per campaign whose sheet row a human has confirmed, keyed on
-`campaign_key`. The sheet carries no MoEngage id, so channel and name are all
-there is to match on and a small share of real campaigns share both. A pin is
-stored against the campaign's own id, so it survives a rename on either side.
+`(org_id, campaign_key)`. The sheet carries no MoEngage id, so channel and
+name are all there is to match on and a small share of real campaigns share
+both. A pin is stored against the campaign's own id, so it survives a rename
+on either side.
 
 ### `acknowledgement`
 
 One row per finding a marketer marked intentional, keyed
-`(campaign_key, rule_id)`, written `INSERT OR REPLACE`.
+`(org_id, campaign_key, rule_id)`, written `INSERT ... ON CONFLICT DO UPDATE`.
 
 | Column | Notes |
 |---|---|
-| `campaign_key` | `vendor:id:…`, falling back to name, then to one run |
+| `org_id`, `campaign_key` | `vendor:id:…`, falling back to name, then to one run |
 | `rule_id` | The finding being marked |
-| `acknowledged` | 0 or 1 |
-| `updated_at` | Unix float |
+| `acknowledged` | boolean |
+| `updated_by`, `updated_at` | Who last touched it, and when |
 
 The only table holding a human judgement rather than a machine result, kept apart
 from `check_run` so a stored verdict is never edited by one. See
@@ -224,9 +275,12 @@ from `check_run` so a stored verdict is never edited by one. See
 
 ### Raw archives
 
-Two directories outside the database, both gitignored:
+Three directories outside the database, all gitignored, each now laid out as
+`{org_id}/{file}` so one organisation's raw archive is never in the same
+folder as another's even before Supabase Storage takes this over:
 
 - `raw_uploads/` for uploaded HAR files
+- `raw_briefs/` for uploaded brief sheets
 - `raw_collect/` for collected API responses and downloaded report exports
 
 ## Contracts
@@ -360,8 +414,9 @@ read-only line intact, which is the whole reason the product is sellable. The
 module docstring states this outright so the next person to read it does not
 mistake the gap for an unfinished feature.
 
-**SQLite as a named seam.** The store's docstring says the production plan is
-Postgres for the control plane and that this module is where the swap happens.
-Every query is plain SQL against six tables, so that swap is contained.
+**The seam got used.** The store's docstring used to name Postgres as the
+production plan and itself as where that swap would happen; it now says
+Postgres, via `app/db.py`'s `scoped_connection`, and every query is still
+plain SQL - nine tables now, three of them the tenancy layer, still no ORM.
 
 Next: [03-check-pipeline.md](03-check-pipeline.md).

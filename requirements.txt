@@ -13,3 +13,9 @@ openpyxl==3.1.5
 
 # tests
 pytest==8.4.2
+
+# postgres (supabase): psycopg3 only, no orm - same "thin, stdlib-ish" style
+# store.py already used with sqlite3.
+psycopg[binary]==3.2.3
+psycopg-pool==3.2.4
+python-dotenv==1.0.1

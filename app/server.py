@@ -6,9 +6,17 @@ final one is chosen; renaming is a template-level change. every capture and verd
 is persisted, so the site accumulates history and future features (timelines, flows,
 the saves counter) have a home to grow into.
 
-two entry points do the same work:
+multi-tenant now: every request resolves to a signed-in user and one
+organisation, and every store.py call carries that org_id. the extension and
+scripts authenticate with a bearer token (`require_user`/`require_org`); a
+human in a browser tab carries the same session as cookies instead
+(`web_user`/`web_org`), because a clicked link or a redirect never attaches an
+Authorization header. see app/auth.py for why the two paths exist and how a
+cookie session refreshes itself.
+
+two entry points do the same check work:
   POST /check      browser form -> redirect to the verdict page
-  POST /api/check  json in/out, for scripts and integrations
+  POST /api/check  json in/out, for scripts and the extension
 """
 
 import json
@@ -17,34 +25,34 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
+from psycopg import Connection
 
 from app.acknowledge import campaign_key, decorate_run
+from app.auth import (CurrentUser, clear_session_cookies, require_org, require_user,
+                      set_session_cookies, web_org, web_user)
 from app.check_engine import run_checks
+from app.db import scoped_connection
 from app.extraction import extract_campaign
 from app.har_parser import parse_har
 from app.brief import brief_as_campaign, parse_brief
 from app.brief_match import resolve as resolve_brief
 from app.store import (clear_brief_pin, get_acknowledgements, get_brief_pin, get_run,
-                       init_store, latest_brief, list_briefs, list_runs, save_brief,
+                       latest_brief, list_briefs, list_runs, save_brief,
                        save_capture, save_check_run, set_acknowledgement,
                        set_brief_pin)
 
-from app.workspace import describe as store_label, raw_dir
-
-RAW_DIR = raw_dir("raw_uploads")
+RAW_DIR = Path(__file__).resolve().parent.parent / "raw_uploads"
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "templates"))
-
-# every page names the engagement it is reading, so nobody renders one
-# customer's audit while looking at another customer's store.
-templates.env.globals["store"] = store_label()
 
 app = FastAPI(title="plan B")
 
-# the browser extension posts to /api/check from a chrome-extension:// origin.
-# only that scheme is allowed; regular websites still cannot call the api cross-origin.
+# the browser extension posts to /api/check from a chrome-extension:// origin,
+# carrying its own bearer token rather than a cookie, so no site cookie could
+# leak to it even by accident. only that scheme is allowed; regular websites
+# still cannot call the api cross-origin.
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 
 # allow_private_network answers chrome's private-network-access preflight -
@@ -54,24 +62,21 @@ app.add_middleware(CORSMiddleware, allow_origin_regex=r"chrome-extension://.*",
                    allow_private_network=True)
 
 
-@app.on_event("startup")
-def _startup() -> None:
-    init_store()
-
-
 def _when(ts: float) -> str:
     return datetime.fromtimestamp(ts).strftime("%d %b %H:%M")
 
 
-def _process(data: bytes, filename: str, vendor: str, network: bool) -> str:
+def _process(conn: Connection, org_id: str, user_id: str, data: bytes, filename: str,
+            vendor: str, network: bool) -> str:
     """the whole pipeline: archive raw, parse, extract, check, persist. returns run id.
     raises ValueError with a plain message for bad input."""
     if len(data) > 100 * 1024 * 1024:
         raise ValueError("that HAR is over 100 mb. capture a shorter session.")
 
-    RAW_DIR.mkdir(parents=True, exist_ok=True)
+    org_dir = RAW_DIR / org_id
+    org_dir.mkdir(parents=True, exist_ok=True)
     raw_name = f"{int(time.time())}_{uuid.uuid4().hex[:8]}.har"
-    (RAW_DIR / raw_name).write_bytes(data)  # raw before parse, always
+    (org_dir / raw_name).write_bytes(data)  # raw before parse, always
 
     capture = parse_har(data)
     extracted = extract_campaign(capture, vendor=vendor)
@@ -81,9 +86,9 @@ def _process(data: bytes, filename: str, vendor: str, network: bool) -> str:
     # unchanged capture could change its verdict, which the determinism rule
     # forbids - so the snapshot is fixed at check time and stored with the run.
     key = campaign_key(vendor, extracted.get("fields", {}))
-    snapshot = latest_brief(vendor)
+    snapshot = latest_brief(conn, org_id, vendor)
     match = resolve_brief(vendor, extracted.get("fields", {}),
-                          (snapshot or {}).get("campaigns", {}), get_brief_pin(key))
+                          (snapshot or {}).get("campaigns", {}), get_brief_pin(conn, org_id, key))
     brief = match["brief"]
     if brief is not None and snapshot:
         brief = dict(brief, brief_id=snapshot["brief_id"],
@@ -94,11 +99,11 @@ def _process(data: bytes, filename: str, vendor: str, network: bool) -> str:
         brief = {"unmatched_reason": match["reason"]}
     verdict = run_checks(extracted, network=network, brief=brief)
 
-    capture_id = save_capture(filename, vendor, raw_name, extracted)
-    return save_check_run(capture_id, verdict)
+    capture_id = save_capture(conn, org_id, user_id, filename, vendor, f"{org_id}/{raw_name}", extracted)
+    return save_check_run(conn, org_id, capture_id, verdict)
 
 
-def _brief_context(run: dict) -> dict:
+def _brief_context(conn: Connection, org_id: str, run: dict) -> dict:
     """what to say on a run page about the intent it was checked against.
 
     the snapshot used at check time is named in the findings themselves. this
@@ -115,8 +120,8 @@ def _brief_context(run: dict) -> dict:
             break
 
     key = campaign_key(run["vendor"], run["fields"], run["id"])
-    pin = get_brief_pin(key)
-    snapshot = latest_brief(run["vendor"])
+    pin = get_brief_pin(conn, org_id, key)
+    snapshot = latest_brief(conn, org_id, run["vendor"])
     match = resolve_brief(run["vendor"], run["fields"],
                           (snapshot or {}).get("campaigns", {}), pin)
     return {
@@ -141,23 +146,111 @@ def healthz() -> dict:
     return {"status": "ok", "phase": 1}
 
 
+# ---------------------------------------------------------------------------
+# auth: signup/login happen client-side against supabase auth directly (the
+# anon key is safe in a browser - RLS is what actually gates data, not the
+# key). this backend's job is just to turn the tokens that comes back into an
+# httpOnly cookie session, and to run the one-time bootstrap steps a fresh
+# account needs (an organisation to belong to, any invites waiting on its
+# email).
+# ---------------------------------------------------------------------------
+
+@app.get("/login")
+def login_page(request: Request):
+    from app.auth import SUPABASE_ANON_KEY, SUPABASE_URL
+    return templates.TemplateResponse(request, "login.html", {
+        "supabase_url": SUPABASE_URL, "supabase_anon_key": SUPABASE_ANON_KEY,
+    })
+
+
+@app.post("/auth/session")
+def auth_session(payload: dict):
+    """the login page calls supabase auth itself, then hands the resulting
+    tokens here to become a cookie session. accepts only the two token
+    strings - never credentials, which this backend never sees."""
+    access_token = payload.get("access_token", "")
+    refresh_token = payload.get("refresh_token", "")
+    if not access_token or not refresh_token:
+        raise HTTPException(status_code=422, detail="missing tokens")
+
+    from fastapi.responses import JSONResponse
+    response = JSONResponse({"ok": True})
+    set_session_cookies(response, access_token, refresh_token)
+
+    from app.auth import _verify
+    user = _verify(access_token)
+    if user is not None:
+        with scoped_connection(user.id) as conn:
+            conn.execute("SELECT accept_pending_invites()")
+    return response
+
+
+@app.post("/auth/logout")
+def auth_logout():
+    from fastapi.responses import JSONResponse
+    response = JSONResponse({"ok": True})
+    clear_session_cookies(response)
+    return response
+
+
+@app.get("/onboarding")
+def onboarding_page(request: Request, user: CurrentUser | None = Depends(web_user)):
+    if user is None:
+        return RedirectResponse(url="/login")
+    if web_org(request, user) is not None:
+        return RedirectResponse(url="/")
+    return templates.TemplateResponse(request, "onboarding.html", {"email": user.email})
+
+
+@app.post("/onboarding")
+def onboarding_submit(user: CurrentUser | None = Depends(web_user), org_name: str = Form(...)):
+    if user is None:
+        return RedirectResponse(url="/login", status_code=303)
+    name = org_name.strip() or "my organisation"
+    with scoped_connection(user.id) as conn:
+        conn.execute("SELECT create_organization(%s)", (name,))
+    return RedirectResponse(url="/", status_code=303)
+
+
+def _require_web(request: Request, user: CurrentUser | None) -> tuple[CurrentUser, str] | RedirectResponse:
+    if user is None:
+        return RedirectResponse(url="/login")
+    org_id = web_org(request, user)
+    if org_id is None:
+        return RedirectResponse(url="/onboarding")
+    return user, org_id
+
+
 @app.get("/")
-def index(request: Request):
+def index(request: Request, user: CurrentUser | None = Depends(web_user)):
+    routed = _require_web(request, user)
+    if isinstance(routed, RedirectResponse):
+        return routed
+    user, org_id = routed
+    with scoped_connection(user.id) as conn:
+        recent = list_runs(conn, org_id, limit=5)
     return templates.TemplateResponse(request, "index.html", {
-        "active": "check", "recent": list_runs(limit=5),
+        "active": "check", "recent": recent, "user": user,
     })
 
 
 @app.post("/check")
 async def check_form(
     request: Request,
+    user: CurrentUser | None = Depends(web_user),
     file: UploadFile = File(...),
     vendor: str = Form("moengage"),
     network: str = Form(""),
 ):
+    routed = _require_web(request, user)
+    if isinstance(routed, RedirectResponse):
+        return routed
+    user, org_id = routed
     data = await file.read()
     try:
-        run_id = _process(data, file.filename or "upload.har", vendor, bool(network))
+        with scoped_connection(user.id) as conn:
+            run_id = _process(conn, org_id, user.id, data, file.filename or "upload.har",
+                              vendor, bool(network))
     except ValueError as error:
         # a human on the form gets a page, not raw json
         return templates.TemplateResponse(request, "error.html", {
@@ -167,42 +260,55 @@ async def check_form(
 
 
 @app.get("/runs/{run_id}")
-def run_page(request: Request, run_id: str):
-    run = get_run(run_id)
-    if run is None:
-        return templates.TemplateResponse(request, "error.html", {
-            "message": "no such check run.",
-            "detail": "the link may be stale, or this run was made against a different "
-                      "local store. every run ever made on this store is in history.",
-        }, status_code=404)
-    key = campaign_key(run["vendor"], run["fields"], run["id"])
-    view = decorate_run(run, get_acknowledgements(key))
+def run_page(request: Request, run_id: str, user: CurrentUser | None = Depends(web_user)):
+    routed = _require_web(request, user)
+    if isinstance(routed, RedirectResponse):
+        return routed
+    user, org_id = routed
+    with scoped_connection(user.id) as conn:
+        run = get_run(conn, org_id, run_id)
+        if run is None:
+            return templates.TemplateResponse(request, "error.html", {
+                "message": "no such check run.",
+                "detail": "the link may be stale, or this run belongs to a different "
+                          "organisation. every run your organisation has made is in history.",
+            }, status_code=404)
+        key = campaign_key(run["vendor"], run["fields"], run["id"])
+        view = decorate_run(run, get_acknowledgements(conn, org_id, key))
+        brief = _brief_context(conn, org_id, run)
     # findings' evidence rendered as compact json for the page
     for finding in view["findings"]:
         if isinstance(finding.get("evidence"), (dict, list)):
             finding["evidence"] = json.dumps(finding["evidence"], ensure_ascii=False)
     from app.summary import build_summary
     return templates.TemplateResponse(request, "result.html", {
-        "active": "check", "run": run, "when": _when(run["created_at"]),
+        "active": "check", "run": run, "when": _when(run["created_at"]), "user": user,
         "findings": view["findings"], "outstanding": view["outstanding"],
-        "campaign_key": key, "brief": _brief_context(run),
+        "campaign_key": key, "brief": brief,
         "extracted_keys": sorted(run["fields"].keys()),
         "summary": build_summary(run["fields"]),
     })
 
 
 @app.get("/history")
-def history(request: Request):
-    runs = list_runs()
+def history(request: Request, user: CurrentUser | None = Depends(web_user)):
+    routed = _require_web(request, user)
+    if isinstance(routed, RedirectResponse):
+        return routed
+    user, org_id = routed
+    with scoped_connection(user.id) as conn:
+        runs = list_runs(conn, org_id)
     for r in runs:
         r["when"] = _when(r["created_at"])
     return templates.TemplateResponse(request, "history.html", {
-        "active": "history", "runs": runs,
+        "active": "history", "runs": runs, "user": user,
     })
 
 
 @app.post("/api/collect")
 def collect_endpoint(
+    user: CurrentUser = Depends(require_user),
+    org_id: str = Depends(require_org),
     start_date: str = Form(...),
     end_date: str = Form(...),
     workspace_id: str = Form(""),
@@ -235,14 +341,15 @@ def collect_endpoint(
         lookup = fetch_campaign_directory(workspace_id, api_key, data_center)
         enriched = enrich_records(result["records"], lookup["directory"])
         enrich_detail = lookup["detail"]
-    stored = save_history(result["records"]) if result["records"] else 0
+    with scoped_connection(user.id) as conn:
+        stored = save_history(conn, org_id, result["records"]) if result["records"] else 0
     return {"ok": result["ok"], "detail": result["detail"],
             "campaigns_collected": len(result["records"]), "stored": stored,
             "pages": result["pages"],
             "enriched": enriched, "enrich_detail": enrich_detail}
 
 
-def _apply_report_rows(rows: list) -> dict:
+def _apply_report_rows(conn: Connection, org_id: str, rows: list) -> dict:
     """name the collected campaigns from a report's rows.
 
     the stats api returns numbers with no names or channels, so an audit built
@@ -255,10 +362,10 @@ def _apply_report_rows(rows: list) -> dict:
     from app.store import list_history, save_history
 
     directory = directory_from_rows(rows)
-    records = list_history()
+    records = list_history(conn, org_id)
     enriched = enrich_records(records, directory)
     if enriched:
-        save_history(records)
+        save_history(conn, org_id, records)
     return {"rows": len(rows), "directory_size": len(directory), "enriched": enriched}
 
 
@@ -275,7 +382,7 @@ def _report_credentials(workspace_id: str, api_key: str, data_center: str) -> tu
     return workspace_id, api_key, data_center
 
 
-def _report_page_context(outcome: dict | None = None) -> dict:
+def _report_page_context(conn: Connection, org_id: str, outcome: dict | None = None) -> dict:
     """the page's own state: why anyone would import a report at all.
 
     it counts the collected campaigns still missing a name, because that number
@@ -284,7 +391,7 @@ def _report_page_context(outcome: dict | None = None) -> dict:
     """
     from app.store import list_history
 
-    history = list_history()
+    history = list_history(conn, org_id)
     unnamed = [r for r in history if not (r.get("name") or "").strip()]
     return {
         "active": "audit", "outcome": outcome,
@@ -295,13 +402,21 @@ def _report_page_context(outcome: dict | None = None) -> dict:
 
 
 @app.get("/report-import")
-def report_import_page(request: Request):
-    return templates.TemplateResponse(request, "report_import.html", _report_page_context())
+def report_import_page(request: Request, user: CurrentUser | None = Depends(web_user)):
+    routed = _require_web(request, user)
+    if isinstance(routed, RedirectResponse):
+        return routed
+    user, org_id = routed
+    with scoped_connection(user.id) as conn:
+        context = _report_page_context(conn, org_id)
+    context["user"] = user
+    return templates.TemplateResponse(request, "report_import.html", context)
 
 
 @app.post("/report-import")
 async def report_import_form(
     request: Request,
+    user: CurrentUser | None = Depends(web_user),
     file: UploadFile = File(None),
     filename: str = Form(""),
     workspace_id: str = Form(""),
@@ -313,6 +428,11 @@ async def report_import_form(
     exported through REST API"), so the file the team was mailed is the capture.
     a report created with rest-api delivery can be fetched by name.
     """
+    routed = _require_web(request, user)
+    if isinstance(routed, RedirectResponse):
+        return routed
+    user, org_id = routed
+
     from app.report_ingest import download_campaign_report, ingest_report_bytes
 
     def problem(detail):
@@ -337,13 +457,17 @@ async def report_import_form(
     if not result["ok"]:
         return problem(result["detail"])
 
-    outcome = dict(_apply_report_rows(result["rows"]), detail=result["detail"])
-    return templates.TemplateResponse(request, "report_import.html",
-                                      _report_page_context(outcome))
+    with scoped_connection(user.id) as conn:
+        outcome = dict(_apply_report_rows(conn, org_id, result["rows"]), detail=result["detail"])
+        context = _report_page_context(conn, org_id, outcome)
+    context["user"] = user
+    return templates.TemplateResponse(request, "report_import.html", context)
 
 
 @app.post("/api/report-import")
 def report_import(
+    user: CurrentUser = Depends(require_user),
+    org_id: str = Depends(require_org),
     filename: str = Form(...),
     workspace_id: str = Form(""),
     api_key: str = Form(""),
@@ -364,23 +488,35 @@ def report_import(
     result = download_campaign_report(workspace_id, api_key, data_center, filename.strip())
     if not result["ok"]:
         return {"ok": False, "detail": result["detail"], "rows": 0, "enriched": 0}
-    return dict({"ok": True, "detail": result["detail"]}, **_apply_report_rows(result["rows"]))
+
+    with scoped_connection(user.id) as conn:
+        outcome = _apply_report_rows(conn, org_id, result["rows"])
+    return dict({"ok": True, "detail": result["detail"]}, **outcome)
 
 
 @app.get("/audit-report")
-def audit_report(customer: str = "your company", period: str = "collected window"):
+def audit_report(request: Request, user: CurrentUser | None = Depends(web_user),
+                 customer: str = "your company", period: str = "collected window"):
     """the paid deliverable, rendered live from everything stored: collected
     history (real waste math) plus blocked pre-send checks."""
     from fastapi.responses import HTMLResponse
 
+    routed = _require_web(request, user)
+    if isinstance(routed, RedirectResponse):
+        return routed
+    user, org_id = routed
+
     from app.audit import assemble_audit
     from app.report import render_report
 
-    return HTMLResponse(render_report(assemble_audit(customer, period)))
+    with scoped_connection(user.id) as conn:
+        return HTMLResponse(render_report(assemble_audit(conn, org_id, customer, period)))
 
 
 @app.post("/api/acknowledge")
 def acknowledge(
+    user: CurrentUser = Depends(require_user),
+    org_id: str = Depends(require_org),
     run_id: str = Form(...),
     rule_id: str = Form(...),
     acknowledged: str = Form(""),
@@ -391,29 +527,35 @@ def acknowledge(
     the same campaign keeps it. nothing about the stored verdict changes: this
     only affects how a run is read back.
     """
-    run = get_run(run_id)
-    if run is None:
-        raise HTTPException(status_code=404, detail=f"no check run '{run_id}'.")
+    with scoped_connection(user.id) as conn:
+        run = get_run(conn, org_id, run_id)
+        if run is None:
+            raise HTTPException(status_code=404, detail=f"no check run '{run_id}'.")
 
-    known = {f.get("rule_id") for f in run["findings"]}
-    if rule_id not in known:
-        raise HTTPException(
-            status_code=422,
-            detail=f"'{rule_id}' is not a finding on this run. it has: "
-                   f"{', '.join(sorted(known)) or 'no findings'}.")
+        known = {f.get("rule_id") for f in run["findings"]}
+        if rule_id not in known:
+            raise HTTPException(
+                status_code=422,
+                detail=f"'{rule_id}' is not a finding on this run. it has: "
+                       f"{', '.join(sorted(known)) or 'no findings'}.")
 
-    key = campaign_key(run["vendor"], run["fields"], run["id"])
-    is_on = str(acknowledged).strip().lower() in ("1", "true", "yes", "on")
-    set_acknowledgement(key, rule_id, is_on)
+        key = campaign_key(run["vendor"], run["fields"], run["id"])
+        is_on = str(acknowledged).strip().lower() in ("1", "true", "yes", "on")
+        set_acknowledgement(conn, org_id, user.id, key, rule_id, is_on)
 
-    view = decorate_run(run, get_acknowledgements(key))
+        view = decorate_run(run, get_acknowledgements(conn, org_id, key))
     return {"ok": True, "campaign_key": key, "rule_id": rule_id,
             "acknowledged": is_on, "outstanding": view["outstanding"],
             "order": [f["rule_id"] for f in view["findings"]]}
 
 
 @app.post("/api/brief-pin")
-def brief_pin(run_id: str = Form(...), brief_row_key: str = Form("")) -> dict:
+def brief_pin(
+    user: CurrentUser = Depends(require_user),
+    org_id: str = Depends(require_org),
+    run_id: str = Form(...),
+    brief_row_key: str = Form(""),
+) -> dict:
     """confirm which sheet row this campaign is, or clear that confirmation.
 
     the sheet carries no moengage id - a brief is written before the campaign
@@ -421,22 +563,23 @@ def brief_pin(run_id: str = Form(...), brief_row_key: str = Form("")) -> dict:
     of real campaigns share both. rather than guess between them, plan B asks
     once and remembers the answer against the campaign's own id.
     """
-    run = get_run(run_id)
-    if run is None:
-        raise HTTPException(status_code=404, detail=f"no check run '{run_id}'.")
-    key = campaign_key(run["vendor"], run["fields"], run["id"])
+    with scoped_connection(user.id) as conn:
+        run = get_run(conn, org_id, run_id)
+        if run is None:
+            raise HTTPException(status_code=404, detail=f"no check run '{run_id}'.")
+        key = campaign_key(run["vendor"], run["fields"], run["id"])
 
-    if not brief_row_key:
-        clear_brief_pin(key)
-        return {"ok": True, "campaign_key": key, "pinned_to": ""}
+        if not brief_row_key:
+            clear_brief_pin(conn, org_id, key)
+            return {"ok": True, "campaign_key": key, "pinned_to": ""}
 
-    snapshot = latest_brief(run["vendor"]) or {"campaigns": {}}
-    if brief_row_key not in snapshot["campaigns"]:
-        raise HTTPException(
-            status_code=422,
-            detail=f"'{brief_row_key}' is not a row in the current brief. re-upload "
-                   "the sheet, or pick one of the candidates offered on the run.")
-    set_brief_pin(key, brief_row_key)
+        snapshot = latest_brief(conn, org_id, run["vendor"]) or {"campaigns": {}}
+        if brief_row_key not in snapshot["campaigns"]:
+            raise HTTPException(
+                status_code=422,
+                detail=f"'{brief_row_key}' is not a row in the current brief. re-upload "
+                       "the sheet, or pick one of the candidates offered on the run.")
+        set_brief_pin(conn, org_id, key, brief_row_key)
     return {"ok": True, "campaign_key": key, "pinned_to": brief_row_key,
             "detail": "re-run the check to compare against that row."}
 
@@ -463,16 +606,15 @@ def _brief_problems(loaded: dict | None) -> dict:
     return problems
 
 
-def _brief_page_context(vendor: str = "moengage", unsendable: dict | None = None) -> dict:
+def _brief_page_context(conn: Connection, org_id: str, vendor: str = "moengage",
+                        unsendable: dict | None = None) -> dict:
     """what the briefs page shows: the snapshot in force, plus earlier ones.
 
     the rows are flattened here rather than in the template so the page can say
     what each row actually asks for - a brief that specifies nothing is a row
     worth seeing, not an empty cell.
     """
-    from app.store import latest_brief, list_briefs
-
-    loaded = latest_brief(vendor)
+    loaded = latest_brief(conn, org_id, vendor)
     rows = []
     for key, entry in sorted((loaded or {}).get("campaigns", {}).items()):
         expectations = entry.get("expectations") or {}
@@ -488,44 +630,58 @@ def _brief_page_context(vendor: str = "moengage", unsendable: dict | None = None
     return {
         "active": "briefs", "loaded": loaded, "rows": rows,
         "unsendable": unsendable if unsendable is not None else _brief_problems(loaded),
-        "history": [dict(b, when=_when(b["created_at"])) for b in list_briefs()],
+        "history": [dict(b, when=_when(b["created_at"])) for b in list_briefs(conn, org_id)],
     }
 
 
 @app.get("/briefs")
-def briefs_page(request: Request, vendor: str = "moengage"):
-    return templates.TemplateResponse(request, "briefs.html", _brief_page_context(vendor))
+def briefs_page(request: Request, user: CurrentUser | None = Depends(web_user), vendor: str = "moengage"):
+    routed = _require_web(request, user)
+    if isinstance(routed, RedirectResponse):
+        return routed
+    user, org_id = routed
+    with scoped_connection(user.id) as conn:
+        context = _brief_page_context(conn, org_id, vendor)
+    context["user"] = user
+    return templates.TemplateResponse(request, "briefs.html", context)
 
 
 @app.post("/briefs")
-async def briefs_form(request: Request, file: UploadFile = File(...),
-                      vendor: str = Form("moengage")):
+async def briefs_form(request: Request, user: CurrentUser | None = Depends(web_user),
+                      file: UploadFile = File(...), vendor: str = Form("moengage")):
     """the same upload the api takes, answered as a page. a human loading a
     sheet in a browser should never meet raw json, and should see what the
     sheet turned into rather than a success message."""
+    routed = _require_web(request, user)
+    if isinstance(routed, RedirectResponse):
+        return routed
+    user, org_id = routed
     data = await file.read()
     try:
-        result = await _ingest_brief(data, file.filename or "brief.csv", vendor)
+        with scoped_connection(user.id) as conn:
+            result = await _ingest_brief(conn, org_id, user.id, data, file.filename or "brief.csv", vendor)
+            context = _brief_page_context(conn, org_id, vendor,
+                                          result["problems_with_the_brief_itself"])
     except ValueError as error:
         return templates.TemplateResponse(request, "error.html", {
             "message": "that brief could not be loaded.", "detail": str(error),
         }, status_code=422)
-    return templates.TemplateResponse(
-        request, "briefs.html",
-        _brief_page_context(vendor, result["problems_with_the_brief_itself"]))
+    context["user"] = user
+    return templates.TemplateResponse(request, "briefs.html", context)
 
 
-async def _ingest_brief(data: bytes, filename: str, vendor: str) -> dict:
+async def _ingest_brief(conn: Connection, org_id: str, user_id: str, data: bytes, filename: str,
+                        vendor: str) -> dict:
     """parse, snapshot and check one brief sheet. shared by the page and the api
     so the two entry points cannot drift. raises ValueError with a plain message."""
     if len(data) > 10 * 1024 * 1024:
         raise ValueError("that file is over 10 mb. a campaign brief should be a sheet, "
                          "not a database export.")
-    parsed = parse_brief(filename, data, vendor=vendor)
+    parsed = parse_brief(filename, data, vendor=vendor, org_id=org_id)
     if not parsed["ok"]:
         raise ValueError(parsed["detail"])
 
-    brief_id = save_brief(vendor, filename, parsed["raw_ref"],
+    brief_id = save_brief(conn, org_id, user_id, vendor, filename, parsed["raw_ref"],
                           parsed["content_hash"], parsed["campaigns"])
 
     # every brief is itself checked against the rulepack. a campaign can match
@@ -553,7 +709,12 @@ async def _ingest_brief(data: bytes, filename: str, vendor: str) -> dict:
 
 
 @app.post("/api/brief-upload")
-async def brief_upload(file: UploadFile = File(...), vendor: str = Form("moengage")) -> dict:
+async def brief_upload(
+    user: CurrentUser = Depends(require_user),
+    org_id: str = Depends(require_org),
+    file: UploadFile = File(...),
+    vendor: str = Form("moengage"),
+) -> dict:
     """take the sheet that says what campaigns were asked to be.
 
     a file, not a live connection: the same access model as a HAR. the bytes are
@@ -565,30 +726,37 @@ async def brief_upload(file: UploadFile = File(...), vendor: str = Form("moengag
     """
     data = await file.read()
     try:
-        return await _ingest_brief(data, file.filename or "brief.csv", vendor)
+        with scoped_connection(user.id) as conn:
+            return await _ingest_brief(conn, org_id, user.id, data, file.filename or "brief.csv", vendor)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
 
 
 @app.get("/api/briefs")
-def briefs() -> dict:
-    return {"briefs": list_briefs()}
+def briefs(user: CurrentUser = Depends(require_user), org_id: str = Depends(require_org)) -> dict:
+    with scoped_connection(user.id) as conn:
+        return {"briefs": list_briefs(conn, org_id)}
 
 
 @app.post("/api/check")
 async def check_api(
+    user: CurrentUser = Depends(require_user),
+    org_id: str = Depends(require_org),
     file: UploadFile = File(...),
     vendor: str = Form("moengage"),
     network: str = Form(""),
 ) -> dict:
     data = await file.read()
     try:
-        run_id = _process(data, file.filename or "upload.har", vendor, bool(network))
+        with scoped_connection(user.id) as conn:
+            run_id = _process(conn, org_id, user.id, data, file.filename or "upload.har",
+                              vendor, bool(network))
+            run = get_run(conn, org_id, run_id)
+            key = campaign_key(run["vendor"], run["fields"], run["id"])
+            view = decorate_run(run, get_acknowledgements(conn, org_id, key))
+            brief = _brief_context(conn, org_id, run)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
-    run = get_run(run_id)
-    key = campaign_key(run["vendor"], run["fields"], run["id"])
-    view = decorate_run(run, get_acknowledgements(key))
     from app.summary import build_summary
     return {
         "run_id": run_id,
@@ -605,5 +773,23 @@ async def check_api(
         # never edited by a judgement, only read alongside one.
         "findings": view["findings"], "not_verified": run["not_verified"],
         "outstanding": view["outstanding"],
-        "brief": _brief_context(run),
+        "brief": brief,
     }
+
+
+@app.post("/api/org/invite")
+def invite_teammate(
+    user: CurrentUser = Depends(require_user),
+    org_id: str = Depends(require_org),
+    email: str = Form(...),
+    role: str = Form("member"),
+) -> dict:
+    """an admin inviting a teammate by email. the invite is matched to a real
+    account the next time that email signs in (see accept_pending_invites in
+    the schema migration) - no email is sent by this base yet, so share the
+    signup link directly."""
+    with scoped_connection(user.id) as conn:
+        row = conn.execute(
+            "SELECT invite_to_organization(%s, %s, %s) AS id", (org_id, email, role),
+        ).fetchone()
+    return {"ok": True, "invite_id": str(row["id"])}

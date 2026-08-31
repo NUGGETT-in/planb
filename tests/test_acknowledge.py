@@ -45,14 +45,6 @@ def har_for(campaign_id, name="diwali sale", message="hi {{name}}, 40% off. " + 
         }]}}).encode()
 
 
-@pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(store, "DB_PATH", tmp_path / "app.db")
-    monkeypatch.setattr(server, "RAW_DIR", tmp_path / "raw")
-    with TestClient(server.app) as c:
-        yield c
-
-
 def check(client, campaign_id="cid999", **kw):
     response = client.post(
         "/api/check",
@@ -160,7 +152,7 @@ def test_ticking_a_box_back_on_restores_it(client):
     assert back["outstanding"]["acknowledged_count"] == 0
 
 
-def test_the_stored_verdict_is_never_edited_by_a_judgement(client):
+def test_the_stored_verdict_is_never_edited_by_a_judgement(client, org):
     """the hard one. the engine said blocked; that is what the run says forever,
     whatever the marketer decides about it afterwards."""
     payload = check(client)
@@ -170,7 +162,9 @@ def test_the_stored_verdict_is_never_edited_by_a_judgement(client):
     for finding in payload["findings"]:
         tick_off(client, run_id, finding["rule_id"])
 
-    stored = store.get_run(run_id)
+    from app.db import scoped_connection
+    with scoped_connection(org["user_id"]) as conn:
+        stored = store.get_run(conn, org["org_id"], run_id)
     assert stored["verdict"] == "blocked_findings"
     assert len(stored["findings"]) == len(payload["findings"])
     assert all("acknowledged" not in f for f in stored["findings"]), (
@@ -256,19 +250,20 @@ def test_the_page_marks_an_acknowledged_card_rather_than_removing_it(client):
 
 # ----------------------------------------------------------------- the deliverable
 
-def test_the_audit_does_not_sell_back_a_decision_the_team_already_made(client,
-                                                                      monkeypatch):
+def test_the_audit_does_not_sell_back_a_decision_the_team_already_made(client, org):
     """the audit is what a customer pays for. a finding their own team marked
     intentional is not a defect to bill them for - but it is also not silently
     deleted: a run with some marked says how many were set aside."""
     from app.audit import check_run_findings
+    from app.db import scoped_connection
 
     payload = check(client)
     assert len(payload["findings"]) >= 2
 
     # one marked: the run still reports, and says what was set aside
     tick_off(client, payload["run_id"], "sms_length")
-    reported = check_run_findings()
+    with scoped_connection(org["user_id"]) as conn:
+        reported = check_run_findings(conn, org["org_id"])
     assert len(reported) == 1
     assert "1 further finding" in reported[0]["what"]
     assert "marked intentional by your team" in reported[0]["what"]
@@ -276,7 +271,8 @@ def test_the_audit_does_not_sell_back_a_decision_the_team_already_made(client,
     # all marked: nothing left to report on this campaign
     for finding in payload["findings"]:
         tick_off(client, payload["run_id"], finding["rule_id"])
-    assert check_run_findings() == []
+    with scoped_connection(org["user_id"]) as conn:
+        assert check_run_findings(conn, org["org_id"]) == []
 
 
 def test_determinism_survives_the_whole_feature(client):

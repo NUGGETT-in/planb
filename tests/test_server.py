@@ -12,11 +12,14 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 
 @pytest.fixture()
-def client(tmp_path, monkeypatch):
-    from app import server, store
-    monkeypatch.setattr(store, "DB_PATH", tmp_path / "app.db")
+def client(org, tmp_path, monkeypatch):
+    from app import server
     monkeypatch.setattr(server, "RAW_DIR", tmp_path / "raw")
     with TestClient(server.app) as c:
+        # the browser routes read a cookie session; api routes below still
+        # pass `auth_headers` explicitly, the same as the extension would.
+        c.cookies.set("sb-access-token", org["access_token"])
+        c.cookies.set("sb-refresh-token", org["refresh_token"])
         yield c
 
 
@@ -38,8 +41,9 @@ def test_bad_upload_on_the_form_gets_a_human_page(client):
     assert "save it from the browser" in response.text  # the actual reason, shown
 
 
-def test_bad_upload_on_the_api_stays_json(client):
-    response = client.post("/api/check", files={"file": ("junk.txt", b"not a har", "text/plain")})
+def test_bad_upload_on_the_api_stays_json(client, auth_headers):
+    response = client.post("/api/check", headers=auth_headers,
+                           files={"file": ("junk.txt", b"not a har", "text/plain")})
     assert response.status_code == 422
     assert "detail" in response.json()
 
@@ -69,7 +73,7 @@ def test_form_flow_round_trips_to_a_verdict_page(client):
     assert "server smoke" in page.text and "clean" in page.text
 
 
-def test_api_response_names_the_channel(client):
+def test_api_response_names_the_channel(client, auth_headers):
     har = json.dumps({"log": {"version": "1.2", "entries": [{
         "request": {"method": "GET",
                     "url": "https://dashboard-01.moengage.com/v1/draft/campaigns/get/ch",
@@ -80,7 +84,8 @@ def test_api_response_names_the_channel(client):
                                      "campaignName": "channel smoke", "campaignType": "sms",
                                      "message": "hi", "selectedConnector": {"name": "s"},
                                  }}}})}}}]}}).encode()
-    out = client.post("/api/check", files={"file": ("t.har", har, "application/json")}).json()
+    out = client.post("/api/check", headers=auth_headers,
+                      files={"file": ("t.har", har, "application/json")}).json()
     assert out["capture"]["channel"] == "sms"
     assert out["capture"]["campaign_name"] == "channel smoke"
 
@@ -111,25 +116,26 @@ def test_loading_a_sheet_in_the_browser_shows_what_it_became(client):
     assert "{" not in page.text.split("<body>")[1][:200]   # no json leaking into the page
 
 
-def test_a_bad_sheet_gets_a_human_page_and_the_api_stays_json(client):
+def test_a_bad_sheet_gets_a_human_page_and_the_api_stays_json(client, auth_headers):
     bad = b"Subject,Copy\nhello,world\n"        # no campaign name column
     page = client.post("/briefs", files={"file": ("brief.csv", bad, "text/csv")})
     assert page.status_code == 422
     assert "that didn't work" in page.text
     assert "campaign id or campaign name" in page.text
 
-    api = client.post("/api/brief-upload", files={"file": ("brief.csv", bad, "text/csv")})
+    api = client.post("/api/brief-upload", headers=auth_headers,
+                      files={"file": ("brief.csv", bad, "text/csv")})
     assert api.status_code == 422
     assert "detail" in api.json()
 
 
-def test_the_page_and_the_api_load_the_same_snapshot(client):
+def test_the_page_and_the_api_load_the_same_snapshot(client, auth_headers):
     """one ingest behind both doors: a sheet loaded in the browser is the same
     snapshot the api would have made, hash for hash."""
-    from_api = client.post("/api/brief-upload",
+    from_api = client.post("/api/brief-upload", headers=auth_headers,
                            files={"file": ("b.csv", BRIEF_SHEET.encode(), "text/csv")}).json()
     client.post("/briefs", files={"file": ("b.csv", BRIEF_SHEET.encode(), "text/csv")})
-    listed = client.get("/api/briefs").json()["briefs"]
+    listed = client.get("/api/briefs", headers=auth_headers).json()["briefs"]
     assert listed[0]["content_hash"] == from_api["content_hash"]
     assert len(listed) == 2, "each load is its own snapshot, kept"
 
@@ -167,14 +173,18 @@ def test_report_import_page_answers_and_is_in_the_nav(client):
     assert 'href="/report-import"' in client.get("/").text
 
 
-def test_the_mailed_file_names_the_collected_campaigns(client, monkeypatch):
+def test_the_mailed_file_names_the_collected_campaigns(client, org, tmp_path, monkeypatch):
     """the case moengage forces on us: an email-delivered report cannot be
     fetched through the api, so the zip in the mail is the capture."""
     from app import report_ingest, store
-    monkeypatch.setattr(report_ingest, "RAW_DIR", store.DB_PATH.parent / "raw")
-    store.save_history([{"vendor": "moengage", "campaign_id": "69b4256057805c87962158fa",
-                         "name": "", "channel": "", "window_start": "2026-08-01",
-                         "window_end": "2026-08-14", "metrics": {"failed": 5}, "raw_ref": "x"}])
+    from app.db import scoped_connection
+    monkeypatch.setattr(report_ingest, "RAW_DIR", tmp_path / "raw_collect")
+
+    with scoped_connection(org["user_id"]) as conn:
+        store.save_history(conn, org["org_id"], [
+            {"vendor": "moengage", "campaign_id": "69b4256057805c87962158fa",
+             "name": "", "channel": "", "window_start": "2026-08-01",
+             "window_end": "2026-08-14", "metrics": {"failed": 5}, "raw_ref": "x"}])
     assert "still without a name" in client.get("/report-import").text
 
     page = client.post("/report-import",
@@ -183,7 +193,8 @@ def test_the_mailed_file_names_the_collected_campaigns(client, monkeypatch):
     assert "imported" in page.text
     assert "1</b> collected campaign(s) given a name" in page.text
     # and the history now carries the name, which is the point
-    assert store.list_history()[0]["name"] == "mega blast"
+    with scoped_connection(org["user_id"]) as conn:
+        assert store.list_history(conn, org["org_id"])[0]["name"] == "mega blast"
 
 
 def test_importing_nothing_gets_a_human_page(client):
@@ -193,12 +204,12 @@ def test_importing_nothing_gets_a_human_page(client):
     assert "choose the report file" in page.text
 
 
-def test_a_fetch_by_name_without_keys_says_so(client, monkeypatch):
+def test_a_fetch_by_name_without_keys_says_so(client, auth_headers, monkeypatch):
     monkeypatch.delenv("MOENGAGE_WORKSPACE_ID", raising=False)
     monkeypatch.delenv("MOENGAGE_API_KEY", raising=False)
     page = client.post("/report-import", data={"filename": "planbaug_20260816.zip"})
     assert page.status_code == 422
     assert "MOENGAGE_WORKSPACE_ID" in page.text
     # the api door keeps its json contract for the same failure
-    api = client.post("/api/report-import", data={"filename": "x.zip"})
+    api = client.post("/api/report-import", headers=auth_headers, data={"filename": "x.zip"})
     assert api.status_code == 422 and "detail" in api.json()

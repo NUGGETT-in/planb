@@ -44,9 +44,7 @@ from pathlib import Path
 
 from app.identity import campaign_key
 
-from app.workspace import raw_dir
-
-RAW_DIR = raw_dir("raw_briefs")
+RAW_DIR = Path(__file__).resolve().parent.parent / "raw_briefs"
 
 # sheet headers to plan B field names. the same tolerant approach report_ingest
 # takes with dashboard exports: whoever built the sheet chose the columns, and a
@@ -149,12 +147,19 @@ def _normalise_header(header: str) -> str:
     return _HEADER_ALIASES.get(cleaned, cleaned)
 
 
-def _archive(filename: str, payload: bytes) -> str:
-    """raw before parse, the same rule every other input obeys."""
-    RAW_DIR.mkdir(parents=True, exist_ok=True)
+def _archive(filename: str, payload: bytes, org_id: str = "") -> str:
+    """raw before parse, the same rule every other input obeys.
+
+    org_id is optional so the pure-parsing tests that call parse_brief
+    directly (no server, no organisation) keep working unchanged; every real
+    request through the server passes its org_id, keeping one organisation's
+    sheets out of another's folder.
+    """
     name = f"brief_{int(time.time())}_{uuid.uuid4().hex[:8]}_{filename}"
-    (RAW_DIR / name).write_bytes(payload)
-    return name
+    target_dir = (RAW_DIR / org_id) if org_id else RAW_DIR
+    target_dir.mkdir(parents=True, exist_ok=True)
+    (target_dir / name).write_bytes(payload)
+    return f"{org_id}/{name}" if org_id else name
 
 
 def content_hash(payload: bytes) -> str:
@@ -215,14 +220,14 @@ def _looks_like_xlsx(payload: bytes) -> bool:
     return payload[:4] == b"PK"
 
 
-def parse_brief(filename: str, payload: bytes, vendor: str = "moengage") -> dict:
+def parse_brief(filename: str, payload: bytes, vendor: str = "moengage", org_id: str = "") -> dict:
     """csv bytes -> {ok, detail, raw_ref, content_hash, rows, campaigns}.
 
     `campaigns` maps a campaign key to that campaign's expectations, ready to
     compare. failure is data, not an exception, the way every other ingest in
     this codebase reports it.
     """
-    raw_ref = _archive(filename, payload)
+    raw_ref = _archive(filename, payload, org_id)
     result = {"ok": False, "detail": "", "raw_ref": raw_ref,
               "content_hash": content_hash(payload), "rows": [], "campaigns": {}}
 

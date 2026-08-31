@@ -38,11 +38,14 @@ SHEET = (
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(store, "DB_PATH", tmp_path / "app.db")
+def client(org, tmp_path, monkeypatch):
     monkeypatch.setattr(server, "RAW_DIR", tmp_path / "raw")
     monkeypatch.setattr(brief_mod, "RAW_DIR", tmp_path / "briefs")
     with TestClient(server.app) as c:
+        c.cookies.set("sb-access-token", org["access_token"])
+        c.cookies.set("sb-refresh-token", org["refresh_token"])
+        c.headers.update({"Authorization": f"Bearer {org['access_token']}",
+                          "X-Org-Id": org["org_id"]})
         yield c
 
 
@@ -305,7 +308,7 @@ def test_a_token_in_a_brief_is_the_template_not_a_defect():
 
 # -------------------------------------------------------------- the invariants
 
-def test_the_brief_is_snapshotted_so_an_edited_sheet_cannot_rewrite_a_verdict(client):
+def test_the_brief_is_snapshotted_so_an_edited_sheet_cannot_rewrite_a_verdict(client, org):
     """determinism. editing the sheet must not change what an existing run said."""
     upload_brief(client)
     payload = check(client, message="Hi {{first_name}}, 30% off today.")
@@ -315,7 +318,9 @@ def test_the_brief_is_snapshotted_so_an_edited_sheet_cannot_rewrite_a_verdict(cl
     # the team edits the sheet to say 30%, which is now what the campaign has
     upload_brief(client, SHEET.replace("40% off", "30% off"))
 
-    stored = store.get_run(run_id)
+    from app.db import scoped_connection
+    with scoped_connection(org["user_id"]) as conn:
+        stored = store.get_run(conn, org["org_id"], run_id)
     still = [f for f in stored["findings"] if f["rule_id"] == "brief_offer_matches"]
     assert still, "the stored verdict must not change when the sheet does"
     assert still[0]["evidence"]["brief_says"] == "40%"

@@ -175,18 +175,22 @@ def test_dead_links_become_findings(monkeypatch):
 # --- the surface -------------------------------------------------------------
 
 
-def _client(tmp_path, monkeypatch):
-    """a test client with the raw archive and the store isolated to tmp_path."""
+def _client(tmp_path, monkeypatch, org):
+    """a test client with the raw archive isolated to tmp_path, signed in as
+    a fresh organisation's admin."""
     from fastapi.testclient import TestClient
-    from app import server, store
+    from app import server
     monkeypatch.setattr(server, "RAW_DIR", tmp_path / "raw")
-    monkeypatch.setattr(store, "DB_PATH", tmp_path / "app.db")
-    store.init_store()
-    return TestClient(server.app)
+    client = TestClient(server.app)
+    client.cookies.set("sb-access-token", org["access_token"])
+    client.cookies.set("sb-refresh-token", org["refresh_token"])
+    client.headers.update({"Authorization": f"Bearer {org['access_token']}",
+                           "X-Org-Id": org["org_id"]})
+    return client
 
 
-def test_website_end_to_end(tmp_path, monkeypatch):
-    client = _client(tmp_path, monkeypatch)
+def test_website_end_to_end(tmp_path, monkeypatch, org):
+    client = _client(tmp_path, monkeypatch, org)
 
     page = client.get("/")
     assert page.status_code == 200 and "run a check" in page.text
@@ -212,8 +216,8 @@ def test_website_end_to_end(tmp_path, monkeypatch):
     assert "diwali cashback blast" in home.text
 
 
-def test_api_check_returns_json(tmp_path, monkeypatch):
-    client = _client(tmp_path, monkeypatch)
+def test_api_check_returns_json(tmp_path, monkeypatch, org):
+    client = _client(tmp_path, monkeypatch, org)
     result = client.post("/api/check", files={"file": ("demo.har", FIXTURE, "application/json")},
                          data={"vendor": "demo"}).json()
     assert result["capture"]["matched"] is True
@@ -223,8 +227,8 @@ def test_api_check_returns_json(tmp_path, monkeypatch):
     assert client.get(f"/runs/{result['run_id']}").status_code == 200
 
 
-def test_surface_refuses_garbage(tmp_path, monkeypatch):
-    client = _client(tmp_path, monkeypatch)
+def test_surface_refuses_garbage(tmp_path, monkeypatch, org):
+    client = _client(tmp_path, monkeypatch, org)
     bad = client.post("/check", files={"file": ("x.har", b"not a har", "application/json")},
                       data={"vendor": "demo"})
     assert bad.status_code == 422

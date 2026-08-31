@@ -14,8 +14,14 @@ python -m venv .venv-win
 ```
 
 [`../requirements.txt`](../requirements.txt) pins exact versions: FastAPI,
-uvicorn, pydantic, python-multipart, httpx, pyyaml, jinja2, and pytest. Versions
-match what the team already runs elsewhere.
+uvicorn, pydantic, python-multipart, httpx, pyyaml, jinja2, pytest, psycopg
+(the postgres driver, no ORM) and python-dotenv. Versions match what the team
+already runs elsewhere.
+
+Also needs the local Supabase stack for the database, auth and the test
+suite: `npx supabase start` (Docker required - the CLI itself needs no global
+install), then copy [`../.env.example`](../.env.example) to `.env` and fill
+in the four values `supabase start` prints.
 
 `python-multipart` is not optional. Every route that accepts a form or an upload
 fails at request time without it, with `RuntimeError: Form data requires
@@ -42,9 +48,11 @@ store holds customer captures.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-221 tests across fifteen files (244 cases once parametrisation expands), all offline.
-Every HTTP client is monkeypatched, so the suite never touches MoEngage or the
-network.
+217 tests across fourteen files, all local. Every MoEngage HTTP client is still
+monkeypatched, so the suite never touches MoEngage or the internet - but it
+does need the local Supabase stack running (`npx supabase start`), since
+isolation now comes from row level security rather than a fresh sqlite file
+per test.
 
 | File | Tests | Covers |
 |---|---|---|
@@ -62,11 +70,16 @@ network.
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 24 | Automatic capture and the pre-check refresh: the one-campaign buffer rule, measured freshness, and the consent and read-only lines |
 | [`test_panel_render.py`](../tests/test_panel_render.py) | 8 | What the panel draws: the brief checks counted rather than repeated, an empty checklist saying why it is empty, and no finding ever filtered out |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
-| [`test_workspace.py`](../tests/test_workspace.py) | 4 | Per-customer stores: the default paths unchanged, a named store moving everything under it, unsafe names refused, and two engagements unable to see each other |
 
-Tests that isolate state monkeypatch `store.DB_PATH` and `server.RAW_DIR` to
-`tmp_path`. Do the same in any new test that writes, or it will pollute the real
-`data/app.db`.
+Running the suite needs the local supabase stack (`npx supabase start` -
+Docker) and the four `SUPABASE_*`/`DATABASE_URL` env vars from `.env.example`
+sourced first; `tests/conftest.py` fails fast with a plain message if they are
+missing rather than a wall of connection errors. Isolation no longer comes
+from a fresh sqlite file per test - it comes from every test getting its own
+freshly created user and organisation (the `org`/`client` fixtures in
+`conftest.py`), and row level security means one test's organisation cannot
+see another's rows even if a query forgot a filter. A test that writes still
+monkeypatches `server.RAW_DIR` to `tmp_path`, the same as before.
 
 The suite is not only regression cover. Several tests assert product promises
 rather than code behaviour, and they are the ones to keep green above all others:
@@ -95,7 +108,11 @@ rather than code behaviour, and they are the ones to keep green above all others
 
 [`../.github/workflows/tests.yml`](../.github/workflows/tests.yml) runs
 `python -m pytest -q` on Python 3.12 on every push to main and every pull
-request, with pip caching keyed on `requirements.txt`.
+request, with pip caching keyed on `requirements.txt`. It also starts the
+local Supabase stack the suite needs (`supabase/setup-cli` then
+`supabase start` - Docker is preinstalled on GitHub-hosted runners) and
+exports the four connection env vars from `supabase status -o json` before
+the suite runs.
 
 ## Configuration
 
@@ -129,9 +146,9 @@ See [03-check-pipeline.md](03-check-pipeline.md) for the formats.
 
 | Path | Contents | In git |
 |---|---|---|
-| `data/app.db` | SQLite: captures, check runs, briefs, brief pins, acknowledgements, collected history | No |
-| `raw_briefs/` | Uploaded brief sheets, byte-for-byte | No |
-| `raw_uploads/` | Uploaded HAR files, byte-for-byte | No |
+| Postgres (Supabase) | Organisations, members, captures, check runs, briefs, brief pins, acknowledgements, collected history | No (schema migrations under `supabase/migrations/` are) |
+| `raw_briefs/{org_id}/` | Uploaded brief sheets, byte-for-byte | No |
+| `raw_uploads/{org_id}/` | Uploaded HAR files, byte-for-byte | No |
 | `raw_collect/` | Collected API responses and downloaded report exports | No |
 | `sample_report.html` | Output of `python -m app.report` | No |
 | `tests/fixtures/*.har` | Synthetic HARs with made-up values | **Yes** |
@@ -151,18 +168,29 @@ than one customer's data.
 There is no deployment configuration in the repo yet. What a first deploy has to
 account for:
 
-- **The store.** SQLite works for one process on one box. `store.py` is the named
-  seam for the Postgres swap; every query is plain SQL against six tables.
-- **The raw archives.** `raw_uploads/` and `raw_collect/` are on local disk and
-  must survive restarts, or the raw-before-parse rule is decorative. Object
-  storage is the obvious replacement, behind the same two helper functions.
+- **The store.** Postgres now, via Supabase - local Docker in development
+  (`npx supabase start`), a hosted Supabase project in production. Nine
+  tables, still plain SQL, no ORM. See [02-architecture.md](02-architecture.md#storage).
+- **The raw archives.** `raw_uploads/` and `raw_briefs/` are on local disk,
+  laid out as `{org_id}/{file}`, and must survive restarts, or the
+  raw-before-parse rule is decorative. Object storage (Supabase Storage,
+  behind the same access model) is the planned replacement and has not
+  landed yet - this is still a real gap for anything beyond one box.
 - **Credentials.** The environment variables above, never the form fields, in
-  anything shared.
-- **Access control.** There is none. Every route is open, `/history` lists every
-  customer's campaign names, and `/audit-report` renders whatever is stored. This
-  is fine on localhost and unacceptable anywhere else.
+  anything shared. `SUPABASE_SERVICE_ROLE_KEY` doubly so: it bypasses row
+  level security, so it belongs on the backend's host only, never in the
+  extension or the browser.
+- **Access control.** Every route now resolves to a signed-in user and one
+  organisation before it touches the store (`app/auth.py`), and row level
+  security enforces the organisation boundary in postgres itself, not only in
+  application code. What has not shipped yet: the extension does not carry a
+  session (see [05-extension.md](05-extension.md)), there is no invite email
+  (an admin's invite link is shared by hand), and there is no hosted
+  deployment - this still runs as one process on one box, now pointed at a
+  multi-tenant database instead of a single-tenant file.
 - **The extension's server URL.** Already configurable in the panel and persisted
   in `chrome.storage.local`, so pointing it at a hosted instance needs no rebuild.
+  Its *auth*, unlike its URL, is not wired up yet.
 
 ## Troubleshooting
 

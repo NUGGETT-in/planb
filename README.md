@@ -55,7 +55,7 @@ list and wins over anything here).
   │ brief sheets       │      │ brief.py, deeplinks.py    │     │ /audit-report      │
   └────────────────────┘      └───────────────────────────┘     └────────────────────┘
                                           │
-                                    store.py (sqlite)
+                              store.py (postgres, via supabase)
 ```
 
 The two middle stages are driven by **data files, not code**:
@@ -72,20 +72,30 @@ handled push, WhatsApp, SMS, email and in-app as each real capture arrived.
 
 ## Run it
 
+Needs Docker, for the local Supabase stack (Postgres, auth, storage - the same
+one a hosted Supabase project runs in production).
+
 ```powershell
+npx supabase start                     # first run pulls images, be patient
+# copy .env.example to .env, fill in the four values supabase start printed
+
 python -m venv .venv-win
 .venv-win\Scripts\python.exe -m pip install -r requirements.txt
 .venv-win\Scripts\python.exe -m uvicorn app.server:app --port 8321
 ```
 
-Or double-click `start-planb.bat`. Then open <http://127.0.0.1:8321>.
+Or double-click `start-planb.bat` after `.env` is set up. Then open
+<http://127.0.0.1:8321> and sign in - the first account creates its
+organisation, everyone invited after that joins it.
 
 The extension loads unpacked: `chrome://extensions` → Developer mode → **Load
 unpacked** → pick the `extension/` folder. Full walkthrough in
 [docs/extension-howto.md](docs/extension-howto.md).
 
-Tests: `.venv-win\Scripts\python.exe -m pytest -q` (195, all offline — the suite
-never touches MoEngage or the network).
+Tests: `.venv-win\Scripts\python.exe -m pytest -q` (230, all local — the suite
+never touches MoEngage or the internet, but it does need `supabase start`
+running, since isolation now comes from real row level security rather than a
+fresh sqlite file per test).
 
 ## Working on it
 
