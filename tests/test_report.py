@@ -56,6 +56,23 @@ def test_untrusted_text_is_escaped():
     assert "<img" not in html_out
 
 
+def test_no_toolbar_by_default():
+    """the sample/preview render and the pdf export both call render_report
+    with neither href set - the document that gets forwarded stays exactly
+    the audit, nothing else."""
+    html_out = render_report(sample_audit())
+    assert '<div class="toolbar' not in html_out
+    assert "download pdf" not in html_out
+
+
+def test_the_toolbar_appears_on_screen_and_is_marked_noprint():
+    html_out = render_report(sample_audit(), back_href="/", pdf_href="/audit-report.pdf?x=1")
+    assert 'class="toolbar noprint"' in html_out
+    assert 'href="/"' in html_out
+    assert 'href="/audit-report.pdf?x=1"' in html_out
+    assert "@media print" in html_out and ".noprint" in html_out
+
+
 def test_naming_rules():
     html_out = render_report(sample_audit())
     assert "nuggett" not in html_out.lower()  # the retired name never appears

@@ -15,7 +15,14 @@
 
 importScripts("shared.js");
 
-chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+// the toolbar icon opens the panel through this alone - no action.onClicked
+// listener is needed, or wanted, alongside it. logged rather than left as an
+// unhandled rejection: this runs every time the service worker (re)starts,
+// so a failure here would make the toolbar icon do nothing on every tab,
+// silently, which is worse than the same failure anywhere else in this file.
+Promise.resolve(chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }))
+  .catch((error) => console.warn("plan B: could not set the toolbar icon's panel behaviour -",
+                                 error && error.message));
 
 async function autocaptureOn() {
   const got = await chrome.storage.local.get("autocapture");
@@ -84,7 +91,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // the badge asks this on load so a fresh page does not sit dim for a tab
   // that was already armed before it loaded - a real read of arm state, not
   // an assumption. async, so the listener must stay open for the answer.
+  // it also enables the side panel for this tab right here, once, well
+  // before anyone clicks the badge - opening it later needs a user gesture
+  // at the moment it is asked for, so that enable call must not still be
+  // in flight when the click arrives.
   if (msg.type === "planb_badge_state") {
+    chrome.sidePanel.setOptions({ tabId, enabled: true, path: "panel.html" }).catch(() => {});
     isArmed().then((armed) => sendResponse({ armed })).catch(() => sendResponse({ armed: false }));
     return true;
   }
@@ -115,8 +127,13 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   // the on-page badge cannot call chrome.sidePanel itself; content scripts
   // don't have it. routed through here, gated by the same moengage-tab check
   // as everything else this listener accepts, on the click a human just made.
+  // logged rather than swallowed: a side panel that silently fails to open
+  // looks identical to a click that did nothing, and there would be no way
+  // to tell the two apart without this.
   if (msg.type === "planb_open_panel") {
-    chrome.sidePanel.open({ tabId }).catch(() => {});
+    chrome.sidePanel.open({ tabId }).catch((error) => {
+      console.warn("plan B: could not open the side panel -", error && error.message);
+    });
   }
 });
 

@@ -299,7 +299,7 @@ async function acknowledge(card, tick, runId, server) {
     body.append("run_id", runId);
     body.append("rule_id", card.dataset.rule);
     body.append("acknowledged", acknowledged ? "1" : "0");
-    const resp = await fetch(server + "/api/acknowledge", { method: "POST", body });
+    const resp = await planbAuthedFetch(server, "/api/acknowledge", { method: "POST", body });
     if (!resp.ok) throw new Error("the server answered http " + resp.status);
     const result = await resp.json();
     card.classList.toggle("acknowledged", result.acknowledged);
@@ -539,7 +539,7 @@ el("run").addEventListener("click", async () => {
   body.append("vendor", "moengage");
   if (el("livelinks").checked) body.append("network", "1");
   try {
-    const resp = await fetch(server + "/api/check", { method: "POST", body });
+    const resp = await planbAuthedFetch(server, "/api/check", { method: "POST", body });
     if (!resp.ok) {
       const detail = await resp.json().catch(() => ({}));
       throw new Error(detail.detail || `server answered http ${resp.status}`);
@@ -591,8 +591,150 @@ el("autoreload").addEventListener("change", async () => {
   refresh();
 });
 
-el("server").addEventListener("change", () =>
-  chrome.storage.local.set({ server: el("server").value.trim() }));
+// -------------------------------------------------------------------- auth
+//
+// the main UI (capture, run, findings) stays hidden until a session resolves
+// to a real organisation. capture and arming touch no server at all, so they
+// would work signed out too, but hiding the whole thing keeps the panel
+// honest about what "run the checks" is about to need.
+
+function setSignedOut(message) {
+  el("loginview").hidden = false;
+  el("sessionview").hidden = true;
+  el("mainui").hidden = true;
+  el("login-error").textContent = message || "";
+}
+
+function setSignedIn(me) {
+  el("loginview").hidden = true;
+  el("sessionview").hidden = false;
+  el("mainui").hidden = false;
+  el("who-email").textContent = me.email;
+  const select = el("org-select");
+  select.innerHTML = "";
+  if (me.orgs && me.orgs.length > 1) {
+    for (const org of me.orgs) {
+      const opt = document.createElement("option");
+      opt.value = org.id;
+      opt.textContent = org.name;
+      if (org.id === me.org_id) opt.selected = true;
+      select.appendChild(opt);
+    }
+    select.hidden = false;
+  } else {
+    select.hidden = true;
+  }
+}
+
+function currentServer() {
+  return el("server").value.trim().replace(/\/+$/, "");
+}
+
+// resolves a session down to one org and shows the right screen. called on
+// every panel open and right after sign-in, so a stale org list - someone
+// removed from an org since the last time this panel was open - is never
+// trusted past a reload.
+async function bootAuth() {
+  const session = await planbGetSession();
+  if (!session) {
+    setSignedOut();
+    return;
+  }
+  const server = currentServer();
+  try {
+    const me = await planbLoadMe(server);
+    if (!me.orgs || !me.orgs.length) {
+      setSignedOut("your account has no organisation yet - finish setup at "
+        + server + "/onboarding, then sign in here again.");
+      return;
+    }
+    const stillMember = me.orgs.some((o) => o.id === session.sb_org_id);
+    const orgId = stillMember ? session.sb_org_id : me.org_id;
+    if (orgId !== session.sb_org_id) {
+      await planbSaveSession({ access_token: session.sb_access_token,
+                               refresh_token: session.sb_refresh_token,
+                               email: me.email, org_id: orgId });
+    }
+    setSignedIn(Object.assign({}, me, { org_id: orgId }));
+  } catch (e) {
+    setSignedOut(e.message);
+  }
+}
+
+// "sign in" and "create an account" are the same form, the same two doors
+// login.html offers - only the supabase endpoint and the button copy differ.
+let authMode = "signin";
+
+function setAuthMode(mode) {
+  authMode = mode;
+  el("login-submit").textContent = mode === "signin" ? "sign in" : "create account";
+  el("toggle-mode").textContent = mode === "signin" ? "create an account" : "sign in instead";
+  el("auth-toggle").firstChild.textContent = mode === "signin" ? "new here? " : "already have an account? ";
+  el("login-error").textContent = "";
+}
+
+el("toggle-mode").addEventListener("click", (event) => {
+  event.preventDefault();
+  setAuthMode(authMode === "signin" ? "signup" : "signin");
+});
+
+el("login-submit").addEventListener("click", async (event) => {
+  event.preventDefault();
+  el("login-error").textContent = "";
+  const email = el("login-email").value.trim();
+  const password = el("login-password").value;
+  if (!email || !password) {
+    el("login-error").textContent = "email and password are both required.";
+    return;
+  }
+  el("login-submit").disabled = true;
+  try {
+    const result = await planbAuthenticate(currentServer(), authMode, email, password);
+    el("login-password").value = "";
+    if (result.pending) {
+      // signup with email confirmation on: no session yet. finishing setup -
+      // naming or joining an organisation - needs the web anyway, so send
+      // them there once they have confirmed rather than promising a session
+      // this panel cannot create.
+      el("login-error").textContent = "check your email to confirm the account, "
+        + "then come back here (or sign in on the web) to finish setup.";
+      setAuthMode("signin");
+    } else {
+      await bootAuth();
+    }
+  } catch (e) {
+    el("login-error").textContent = e.message;
+  }
+  el("login-submit").disabled = false;
+});
+
+el("signout").addEventListener("click", async (event) => {
+  event.preventDefault();
+  await planbSignOut();
+  setSignedOut();
+});
+
+// always reachable, signed in or not: a fresh account needs the web to name
+// or join an organisation (there is no onboarding flow in the panel), and an
+// existing one may just want the full site - history, briefs, the audit
+// report - none of which the panel tries to reproduce.
+el("openweb").addEventListener("click", (event) => {
+  event.preventDefault();
+  chrome.tabs.create({ url: currentServer() + "/" });
+});
+
+el("org-select").addEventListener("change", async () => {
+  const session = await planbGetSession();
+  if (!session) return;
+  await planbSaveSession({ access_token: session.sb_access_token,
+                           refresh_token: session.sb_refresh_token,
+                           email: session.sb_email, org_id: el("org-select").value });
+});
+
+el("server").addEventListener("change", () => {
+  chrome.storage.local.set({ server: el("server").value.trim() });
+  bootAuth();
+});
 el("livelinks").addEventListener("change", () =>
   chrome.storage.local.set({ livelinks: el("livelinks").checked }));
 
@@ -613,4 +755,5 @@ chrome.tabs.onActivated.addListener((info) => { tabId = info.tabId; refresh(); }
   const tab = await activeTab();
   if (tab) tabId = tab.id;
   refresh();
+  await bootAuth();
 })();

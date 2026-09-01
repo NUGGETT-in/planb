@@ -81,6 +81,7 @@ npx supabase start                     # first run pulls images, be patient
 
 python -m venv .venv-win
 .venv-win\Scripts\python.exe -m pip install -r requirements.txt
+.venv-win\Scripts\python.exe -m playwright install chromium   # once, for the audit report's pdf export
 .venv-win\Scripts\python.exe -m uvicorn app.server:app --port 8321
 ```
 
@@ -92,7 +93,7 @@ The extension loads unpacked: `chrome://extensions` → Developer mode → **Loa
 unpacked** → pick the `extension/` folder. Full walkthrough in
 [docs/extension-howto.md](docs/extension-howto.md).
 
-Tests: `.venv-win\Scripts\python.exe -m pytest -q` (230, all local — the suite
+Tests: `.venv-win\Scripts\python.exe -m pytest -q` (222, all local — the suite
 never touches MoEngage or the internet, but it does need `supabase start`
 running, since isolation now comes from real row level security rather than a
 fresh sqlite file per test).

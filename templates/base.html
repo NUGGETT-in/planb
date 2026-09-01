@@ -57,6 +57,13 @@
   .evidence { margin-top: 6px; font-family: ui-monospace, monospace; font-size: 12.5px;
               overflow-wrap: anywhere; }
   a { color: var(--teal); }
+  .orgbadge { display: flex; align-items: center; gap: 7px; }
+  #org-switch { margin: 0; }
+  #org-switch select { font: inherit; font-size: 13px; border: 1px solid var(--line);
+                       border-radius: 8px; padding: 4px 8px; background: var(--card);
+                       color: var(--ink); }
+  .rolechip { font-size: 10.5px; font-weight: 700; padding: 2px 9px; border-radius: 20px;
+             background: var(--teal-soft); color: var(--teal); text-transform: uppercase; }
 </style>
 </head>
 <body>
@@ -68,8 +75,26 @@
     <a href="/history" {% if active == 'history' %}class="active"{% endif %}>history</a>
     <a href="/report-import" {% if active == 'audit' %}class="active"{% endif %}>import report</a>
     <a href="/audit-report" {% if active == 'auditreport' %}class="active"{% endif %}>audit report</a>
+    {% if orgs %}<a href="/team" {% if active == 'team' %}class="active"{% endif %}>team</a>{% endif %}
   </nav>
   <span class="muted">read-only · nothing sends</span>
+  {% if orgs %}
+  <span class="orgbadge">
+    {% if orgs|length > 1 %}
+    <form id="org-switch" method="post" action="/switch-org">
+      <input type="hidden" name="next" value="{{ request.url.path }}">
+      <select name="org_id" onchange="this.form.submit()">
+        {% for org in orgs %}
+        <option value="{{ org.id }}" {% if org.id == current_org_id %}selected{% endif %}>{{ org.name }}</option>
+        {% endfor %}
+      </select>
+    </form>
+    {% else %}
+    <span class="muted">{{ current_org_name }}</span>
+    {% endif %}
+    {% if current_role %}<span class="rolechip">{{ current_role }}</span>{% endif %}
+  </span>
+  {% endif %}
   {% if user %}<a href="#" onclick="fetch('/auth/logout',{method:'POST'}).then(()=>location.href='/login');return false" class="muted" style="text-decoration:none">sign out</a>{% endif %}
 </div></header>
 <main><div class="shell">

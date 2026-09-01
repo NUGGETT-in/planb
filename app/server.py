@@ -31,8 +31,8 @@ from fastapi.templating import Jinja2Templates
 from psycopg import Connection
 
 from app.acknowledge import campaign_key, decorate_run
-from app.auth import (CurrentUser, clear_session_cookies, require_org, require_user,
-                      set_session_cookies, web_org, web_user)
+from app.auth import (CurrentUser, clear_session_cookies, list_memberships, require_org,
+                      require_user, set_session_cookies, web_org, web_user)
 from app.check_engine import run_checks
 from app.db import scoped_connection
 from app.extraction import extract_campaign
@@ -58,7 +58,7 @@ from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 # allow_private_network answers chrome's private-network-access preflight -
 # without it, an extension page calling localhost fails as plain "Failed to fetch".
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"chrome-extension://.*",
-                   allow_methods=["POST"], allow_headers=["*"],
+                   allow_methods=["GET", "POST"], allow_headers=["*"],
                    allow_private_network=True)
 
 
@@ -221,6 +221,89 @@ def _require_web(request: Request, user: CurrentUser | None) -> tuple[CurrentUse
     return user, org_id
 
 
+def _nav(user: CurrentUser, org_id: str) -> dict:
+    """the bits every signed-in page passes to base.html: who they are, the
+    org switcher's own data, and the current org's own name and the caller's
+    role in it - so the nav can say which organisation and role a page is
+    acting as, not just offer a dropdown once there is more than one to pick
+    from. one place so a page can't render the nav with a stale or missing
+    org list."""
+    orgs = list_memberships(user.id)
+    current = next((o for o in orgs if o["id"] == org_id), None)
+    return {"user": user, "orgs": orgs, "current_org_id": org_id,
+            "current_org_name": current["name"] if current else "",
+            "current_role": current["role"] if current else ""}
+
+
+@app.post("/switch-org")
+def switch_org(user: CurrentUser | None = Depends(web_user), org_id: str = Form(...),
+              next: str = Form("/")):
+    """the web nav's org switcher. re-checks membership rather than trusting
+    the form - the same defence require_org applies to X-Org-Id - and remembers
+    the choice in a cookie web_org already knows how to read."""
+    if user is None:
+        return RedirectResponse(url="/login", status_code=303)
+    if org_id not in {o["id"] for o in list_memberships(user.id)}:
+        raise HTTPException(status_code=403, detail="not a member of that organisation")
+    response = RedirectResponse(url=next or "/", status_code=303)
+    response.set_cookie("sb-active-org", org_id, max_age=60 * 60 * 24 * 365,
+                        path="/", samesite="lax")
+    return response
+
+
+def _invites(conn: Connection, org_id: str) -> list[dict]:
+    """every invite this org has sent, newest first. org_invite's own RLS
+    policy (org_invite_admin_select) already limits this to an admin of the
+    org - a member who somehow reached this query gets nothing back, not an
+    error, which is why the route above gates on role before calling it."""
+    rows = conn.execute(
+        "SELECT email, role, created_at, accepted_at FROM org_invite "
+        "WHERE org_id = %s ORDER BY created_at DESC", (org_id,),
+    ).fetchall()
+    return [dict(row, when=_when(row["created_at"].timestamp())) for row in rows]
+
+
+@app.get("/team")
+def team_page(request: Request, user: CurrentUser | None = Depends(web_user)):
+    routed = _require_web(request, user)
+    if isinstance(routed, RedirectResponse):
+        return routed
+    user, org_id = routed
+    context = {"active": "team", **_nav(user, org_id)}
+    if context["current_role"] == "admin":
+        with scoped_connection(user.id) as conn:
+            context["invites"] = _invites(conn, org_id)
+    return templates.TemplateResponse(request, "team.html", context)
+
+
+@app.post("/team/invite")
+def team_invite(request: Request, user: CurrentUser | None = Depends(web_user),
+                email: str = Form(...), role: str = Form("member")):
+    """the page version of /api/org/invite: same function underneath, but
+    answered as the page a human just submitted a form on, with the invite
+    list underneath it, rather than raw json."""
+    routed = _require_web(request, user)
+    if isinstance(routed, RedirectResponse):
+        return routed
+    user, org_id = routed
+    context = {"active": "team", **_nav(user, org_id)}
+    try:
+        with scoped_connection(user.id) as conn:
+            conn.execute("SELECT invite_to_organization(%s, %s, %s)",
+                        (org_id, email.strip(), role))
+            context["invited"] = email.strip()
+            context["invites"] = _invites(conn, org_id)
+    except Exception as error:
+        # invite_to_organization raises a plain message ("only an admin can
+        # invite to this organization") for the one case the role check above
+        # cannot already rule out - a non-admin somehow posting here directly.
+        context["error"] = str(error).strip().splitlines()[0]
+        if context["current_role"] == "admin":
+            with scoped_connection(user.id) as conn:
+                context["invites"] = _invites(conn, org_id)
+    return templates.TemplateResponse(request, "team.html", context)
+
+
 @app.get("/")
 def index(request: Request, user: CurrentUser | None = Depends(web_user)):
     routed = _require_web(request, user)
@@ -230,7 +313,7 @@ def index(request: Request, user: CurrentUser | None = Depends(web_user)):
     with scoped_connection(user.id) as conn:
         recent = list_runs(conn, org_id, limit=5)
     return templates.TemplateResponse(request, "index.html", {
-        "active": "check", "recent": recent, "user": user,
+        "active": "check", "recent": recent, **_nav(user, org_id),
     })
 
 
@@ -282,7 +365,7 @@ def run_page(request: Request, run_id: str, user: CurrentUser | None = Depends(w
             finding["evidence"] = json.dumps(finding["evidence"], ensure_ascii=False)
     from app.summary import build_summary
     return templates.TemplateResponse(request, "result.html", {
-        "active": "check", "run": run, "when": _when(run["created_at"]), "user": user,
+        "active": "check", "run": run, "when": _when(run["created_at"]), **_nav(user, org_id),
         "findings": view["findings"], "outstanding": view["outstanding"],
         "campaign_key": key, "brief": brief,
         "extracted_keys": sorted(run["fields"].keys()),
@@ -301,7 +384,7 @@ def history(request: Request, user: CurrentUser | None = Depends(web_user)):
     for r in runs:
         r["when"] = _when(r["created_at"])
     return templates.TemplateResponse(request, "history.html", {
-        "active": "history", "runs": runs, "user": user,
+        "active": "history", "runs": runs, **_nav(user, org_id),
     })
 
 
@@ -409,7 +492,7 @@ def report_import_page(request: Request, user: CurrentUser | None = Depends(web_
     user, org_id = routed
     with scoped_connection(user.id) as conn:
         context = _report_page_context(conn, org_id)
-    context["user"] = user
+    context.update(_nav(user, org_id))
     return templates.TemplateResponse(request, "report_import.html", context)
 
 
@@ -460,7 +543,7 @@ async def report_import_form(
     with scoped_connection(user.id) as conn:
         outcome = dict(_apply_report_rows(conn, org_id, result["rows"]), detail=result["detail"])
         context = _report_page_context(conn, org_id, outcome)
-    context["user"] = user
+    context.update(_nav(user, org_id))
     return templates.TemplateResponse(request, "report_import.html", context)
 
 
@@ -498,8 +581,13 @@ def report_import(
 def audit_report(request: Request, user: CurrentUser | None = Depends(web_user),
                  customer: str = "your company", period: str = "collected window"):
     """the paid deliverable, rendered live from everything stored: collected
-    history (real waste math) plus blocked pre-send checks."""
+    history (real waste math) plus blocked pre-send checks.
+
+    on screen this carries a small back-to-the-app / download-pdf toolbar
+    (report.py marks it .noprint); the pdf export below renders the same
+    document without it, since neither link means anything inside a file."""
     from fastapi.responses import HTMLResponse
+    from urllib.parse import urlencode
 
     routed = _require_web(request, user)
     if isinstance(routed, RedirectResponse):
@@ -509,8 +597,39 @@ def audit_report(request: Request, user: CurrentUser | None = Depends(web_user),
     from app.audit import assemble_audit
     from app.report import render_report
 
+    query = urlencode({"customer": customer, "period": period})
     with scoped_connection(user.id) as conn:
-        return HTMLResponse(render_report(assemble_audit(conn, org_id, customer, period)))
+        html = render_report(
+            assemble_audit(conn, org_id, customer, period),
+            back_href="/", pdf_href=f"/audit-report.pdf?{query}",
+        )
+        return HTMLResponse(html)
+
+
+@app.get("/audit-report.pdf")
+def audit_report_pdf(request: Request, user: CurrentUser | None = Depends(web_user),
+                     customer: str = "your company", period: str = "collected window"):
+    """the same document as /audit-report, rendered to an actual pdf file
+    (headless chromium via report_pdf.py) rather than left to the browser's
+    own print dialog, so one click downloads it."""
+    from fastapi.responses import Response
+
+    routed = _require_web(request, user)
+    if isinstance(routed, RedirectResponse):
+        return routed
+    user, org_id = routed
+
+    from app.audit import assemble_audit
+    from app.report import render_report
+    from app.report_pdf import html_to_pdf
+
+    with scoped_connection(user.id) as conn:
+        html = render_report(assemble_audit(conn, org_id, customer, period))
+    pdf_bytes = html_to_pdf(html)
+    return Response(
+        content=pdf_bytes, media_type="application/pdf",
+        headers={"Content-Disposition": 'attachment; filename="messaging-audit.pdf"'},
+    )
 
 
 @app.post("/api/acknowledge")
@@ -642,7 +761,7 @@ def briefs_page(request: Request, user: CurrentUser | None = Depends(web_user), 
     user, org_id = routed
     with scoped_connection(user.id) as conn:
         context = _brief_page_context(conn, org_id, vendor)
-    context["user"] = user
+    context.update(_nav(user, org_id))
     return templates.TemplateResponse(request, "briefs.html", context)
 
 
@@ -666,7 +785,7 @@ async def briefs_form(request: Request, user: CurrentUser | None = Depends(web_u
         return templates.TemplateResponse(request, "error.html", {
             "message": "that brief could not be loaded.", "detail": str(error),
         }, status_code=422)
-    context["user"] = user
+    context.update(_nav(user, org_id))
     return templates.TemplateResponse(request, "briefs.html", context)
 
 
@@ -793,3 +912,26 @@ def invite_teammate(
             "SELECT invite_to_organization(%s, %s, %s) AS id", (org_id, email, role),
         ).fetchone()
     return {"ok": True, "invite_id": str(row["id"])}
+
+
+@app.get("/api/auth-config")
+def auth_config() -> dict:
+    """the two public values a client needs to talk to supabase auth directly -
+    the anon key is safe in a browser, since RLS is what actually gates data,
+    not the key. login.html already renders both server-side; the extension
+    has no .env of its own, so it asks whichever plan B server it is pointed
+    at for the same two values instead of a project baked into the build."""
+    from app.auth import SUPABASE_ANON_KEY, SUPABASE_URL
+    return {"supabase_url": SUPABASE_URL, "supabase_anon_key": SUPABASE_ANON_KEY}
+
+
+@app.get("/api/me")
+def me(user: CurrentUser = Depends(require_user)) -> dict:
+    """who a bearer token belongs to and which organisations it can act
+    within. the extension calls this right after sign-in: a fresh account
+    with no org yet gets told to finish onboarding on the web rather than a
+    confusing 403 from the first real api call, and more than one org is
+    handed back as a list so the panel can offer a switcher the same way
+    require_org itself demands X-Org-Id once a header alone is ambiguous."""
+    orgs = list_memberships(user.id)
+    return {"email": user.email, "orgs": orgs, "org_id": orgs[0]["id"] if orgs else None}

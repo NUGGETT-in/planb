@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}team · plan B{% endblock %}
+{% block content %}
+<h1>{{ current_org_name }}</h1>
+<p class="sub">your role: {{ current_role }}</p>
+
+{% if error %}
+<div class="card" style="border-color:var(--red)">
+  <p style="color:var(--red)">{{ error }}</p>
+</div>
+{% endif %}
+{% if invited %}
+<div class="card" style="border-color:var(--green)">
+  <p style="color:var(--green)">invited {{ invited }}. they join this organisation the next
+  time they sign in with that email - share the sign-in link directly, there is no email sent yet.</p>
+</div>
+{% endif %}
+
+{% if current_role == 'admin' %}
+<div class="card">
+  <form action="/team/invite" method="post">
+    <label>email</label>
+    <input type="email" name="email" required>
+    <label>role</label>
+    <select name="role">
+      <option value="member">member</option>
+      <option value="admin">admin</option>
+    </select>
+    <button type="submit">send invite</button>
+  </form>
+</div>
+
+<h1 style="font-size:17px;margin:26px 0 10px">invites</h1>
+<div class="card">
+  {% if invites %}
+  <table>
+    <tr><th>email</th><th>role</th><th>sent</th><th>status</th></tr>
+    {% for invite in invites %}
+    <tr>
+      <td>{{ invite.email }}</td>
+      <td>{{ invite.role }}</td>
+      <td>{{ invite.when }}</td>
+      <td>{% if invite.accepted_at %}<span class="chip clean">accepted</span>
+          {% else %}<span class="chip incomplete">pending</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">no invites sent yet.</p>
+  {% endif %}
+</div>
+{% else %}
+<div class="card">
+  <p class="muted">only an admin of {{ current_org_name }} can invite teammates.</p>
+</div>
+{% endif %}
+{% endblock %}

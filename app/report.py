@@ -50,8 +50,15 @@ def compute_totals(audit: dict) -> dict:
     }
 
 
-def render_report(audit: dict, prepared_by: str = "plan B") -> str:
-    """audit data -> a self-contained html document."""
+def render_report(audit: dict, prepared_by: str = "plan B",
+                  back_href: str | None = None, pdf_href: str | None = None) -> str:
+    """audit data -> a self-contained html document.
+
+    back_href/pdf_href add a screen-only toolbar (a way back into the app, a
+    download-pdf link) marked .noprint, so it never appears in the printed or
+    exported document - which stays exactly the file that gets forwarded to a
+    recipient's boss. omitted by default: the sample/preview render and the
+    pdf export itself both call this with neither set."""
     e = html.escape
     totals = compute_totals(audit)
     customer = e(audit.get("customer", ""))
@@ -122,7 +129,16 @@ def render_report(audit: dict, prepared_by: str = "plan B") -> str:
   .finding .f-head {{ display: flex; gap: 10px; align-items: baseline; margin-bottom: 8px; }}
   .finding p {{ margin: 6px 0; font-size: 13.5px; }}
   .foot {{ margin-top: 40px; color: #666; font-size: 12px; border-top: 1px solid #ccc; padding-top: 12px; }}
+  .toolbar {{ max-width: 720px; margin: 0 auto; padding: 14px 20px 0; display: flex; justify-content: space-between;
+             font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }}
+  .toolbar a {{ color: #1c6e63; text-decoration: none; }} .toolbar a:hover {{ text-decoration: underline; }}
+  .toolbar .pdf {{ font-weight: 600; }}
+  @media print {{ .noprint {{ display: none !important; }} }}
 </style></head><body>
+{f'''<div class="toolbar noprint">
+  <a href="{e(back_href or "/")}">&larr; back to plan B</a>
+  <a class="pdf" href="{e(pdf_href or "")}">download pdf</a>
+</div>''' if back_href or pdf_href else ""}
 
 <h1>messaging audit</h1>
 <div class="meta">{customer} · {period} · {prepared_line}{e(audit.get('prepared_on', date.today().isoformat()))}</div>

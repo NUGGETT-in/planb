@@ -70,9 +70,14 @@ const shim = { groupCollapsed: (...a) => logged.push(a.join(" ")), groupEnd() {}
                log: (...a) => logged.push(a.map(String).join(" ")),
                table: (rows) => logged.push("table:" + JSON.stringify(rows)) };
 
+const fetchStub = async () => ({ ok: false, status: 0, json: async () => ({}) });
 const context = vm.createContext({ document, chrome, console: shim, self: {},
-                                   setTimeout, clearTimeout, JSON, Promise });
-for (const file of ["shared.js", "panel.js"]) {
+                                   setTimeout, clearTimeout, JSON, Promise,
+                                   fetch: fetchStub, Headers: class {} });
+// the real load order from panel.html: shared.js's definitions, then auth.js's
+// session helpers (panel.js's bottom IIFE calls bootAuth(), which calls them),
+// then panel.js itself.
+for (const file of ["shared.js", "auth.js", "panel.js"]) {
   vm.runInContext(fs.readFileSync(path.join(extDir, file), "utf8"), context);
 }
 

@@ -111,12 +111,22 @@ def web_user(request: Request, response: Response) -> CurrentUser | None:
     return _verify(refreshed["access_token"])
 
 
-def _memberships(user_id: str) -> set[str]:
+def list_memberships(user_id: str) -> list[dict]:
+    """every org this user belongs to, with its name and their role in it -
+    the one query behind both require_org's membership check and the org
+    switcher (web nav, extension panel), so the two can never disagree about
+    who belongs where."""
     with scoped_connection(user_id) as conn:
         rows = conn.execute(
-            "SELECT org_id FROM org_member WHERE user_id = %s", (user_id,)
+            "SELECT o.id, o.name, m.role FROM org_member m "
+            "JOIN organization o ON o.id = m.org_id WHERE m.user_id = %s ORDER BY o.name",
+            (user_id,),
         ).fetchall()
-    return {str(row["org_id"]) for row in rows}
+    return [{"id": str(row["id"]), "name": row["name"], "role": row["role"]} for row in rows]
+
+
+def _memberships(user_id: str) -> set[str]:
+    return {m["id"] for m in list_memberships(user_id)}
 
 
 def require_org(x_org_id: str | None = Header(default=None),

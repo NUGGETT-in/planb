@@ -467,6 +467,51 @@ Extension runs are also visible as such: the filename is
 `extension-capture.har`, and [`result.html`](../templates/result.html) adds
 "captured via the extension" to the run's subtitle.
 
+## Signing in
+
+The extension is a caller like any other now that the server is multi-tenant
+(see [02-architecture.md](02-architecture.md)): `/api/check` and
+`/api/acknowledge` are behind `require_user`/`require_org` and reject a
+request with no bearer token outright. The panel gets a login screen for
+exactly that reason - [`auth.js`](../extension/auth.js) holds all of it,
+loaded before `panel.js` the same way `shared.js` is.
+
+**Signing in talks to supabase directly**, the same way
+[`login.html`](../templates/login.html) does from a browser tab: the anon key
+is safe client-side because row level security is what actually gates data,
+not the key. The extension has no `.env` of its own, so it asks whichever
+plan B server it is pointed at (the `server` field already in settings) for
+the two public values it needs: `GET /api/auth-config` returns
+`supabase_url` and `supabase_anon_key`, the same pair `login.html` gets
+rendered server-side. That is what lets one build point at a local stack or a
+hosted deployment with no code change, same as the server URL already did.
+
+**Tokens live in `chrome.storage.local`**, not `chrome.storage.session`: a
+signed-in marketer should not have to sign in again every time the browser
+restarts, unlike a capture buffer, which is deliberately wiped with the
+browser (see `shared.js` above). `planbAuthedFetch` is the one place that
+calls the server authenticated - it attaches `Authorization: Bearer` and, if
+the account has more than one organisation, `X-Org-Id`, then retries exactly
+once after a silent refresh (`grant_type=refresh_token` against supabase) on
+a `401`, so an expired token surfaces as nothing a marketer notices rather
+than a raw failure to interpret. A refresh that itself fails clears the
+stored session and the panel falls back to the login screen.
+
+**`GET /api/me`** runs once right after sign-in: it returns the caller's
+email and every organisation they belong to. One organisation resolves
+silently, same as `require_org` does for every other bearer call; more than
+one puts a `<select>` next to the email in the panel, and the choice is
+remembered in the same stored session as `org_id`. An account with no
+organisation yet - a fresh signup that has not been through `/onboarding` -
+is told to finish that on the web rather than shown a confusing 403 from the
+first real check.
+
+**The main UI stays hidden until a session resolves.** Capture and arming
+touch no server at all and would work signed out, but hiding `start capture`
+and everything under it keeps the panel honest about what "run the checks"
+is actually about to need - and it means a captured buffer never has an
+audience with nobody signed in to see the verdict.
+
 ## Server-side support
 
 Two things in [`server.py`](../app/server.py) exist only for the extension.
@@ -475,13 +520,14 @@ CORS is scoped to the extension scheme only:
 
 ```python
 app.add_middleware(CORSMiddleware, allow_origin_regex=r"chrome-extension://.*",
-                   allow_methods=["POST"], allow_headers=["*"],
+                   allow_methods=["GET", "POST"], allow_headers=["*"],
                    allow_private_network=True)
 ```
 
 Regular websites still cannot call the API cross-origin. `allow_private_network`
 answers Chrome's private-network-access preflight; without it, an extension page
-calling localhost fails with an unhelpful "Failed to fetch".
+calling localhost fails with an unhelpful "Failed to fetch". `GET` was added
+alongside `POST` for `/api/auth-config` and `/api/me`, both read-only.
 
 The server URL is configurable in the panel (default `http://localhost:8321`) and
 persisted in `chrome.storage.local`, so the same build points at a hosted plan B
@@ -529,6 +575,10 @@ every site.
 0. Open any MoEngage tab. The on-page badge is already there, dim,
    bottom-right - present because the extension is installed, not because
    anything has been armed.
+0.5. The first time (and again whenever a session has expired past
+   refreshing), opening the panel shows a login screen instead of the capture
+   controls. Sign in once; the session persists across browser restarts,
+   same as the server URL setting does.
 1. Open a campaign draft in the MoEngage dashboard.
 2. Click the plan B icon, or click the badge. The side panel opens either way.
 3. Click **start capture**. `tap.js` and `bridge.js` register and inject; the

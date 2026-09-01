@@ -117,12 +117,53 @@
   details input { font: inherit; width: 100%; padding: 7px 10px; border-radius: 9px;
                   border: 1px solid var(--line); background: var(--card); color: var(--ink); }
   details input:focus { outline: none; border-color: var(--teal); }
+
+  .fieldlabel { font-size: 11.5px; font-weight: 650; color: var(--gray); margin: 10px 0 4px; }
+  .fieldlabel:first-child { margin-top: 0; }
+  #loginview input { font: inherit; width: 100%; padding: 7px 10px; border-radius: 9px;
+                     border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  #loginview input:focus { outline: none; border-color: var(--teal); }
+  #loginview button { width: 100%; }
+  .who { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+  .who span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+                          white-space: nowrap; color: var(--gray); }
+  .who select { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radius: 7px;
+               padding: 3px 6px; background: var(--card); color: var(--ink); max-width: 40%; }
+  .who a { color: var(--teal); text-decoration: none; flex: none; }
+  .who a:hover { text-decoration: underline; }
+  .toggle { text-align: center; margin-top: 13px; font-size: 12px; color: var(--gray); }
+  .toggle a { color: var(--teal); cursor: pointer; text-decoration: none; }
+  .toggle a:hover { text-decoration: underline; }
+  #openweb { display: block; text-align: center; font-size: 12px; color: var(--teal);
+             text-decoration: none; margin: 2px 2px 14px; }
+  #openweb:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
   <div class="wordmark">plan <span class="dot">B</span></div>
   <p class="tagline">pre-send check · read-only · nothing sends</p>
 
+  <div class="card" id="authcard">
+    <div id="loginview">
+      <p class="fieldlabel">email</p>
+      <input id="login-email" type="email" autocomplete="email">
+      <p class="fieldlabel">password</p>
+      <input id="login-password" type="password" autocomplete="current-password" minlength="8">
+      <div class="row" style="margin-top:12px">
+        <button id="login-submit">sign in</button>
+      </div>
+      <p class="err" id="login-error"></p>
+      <div class="toggle" id="auth-toggle">new here? <a href="#" id="toggle-mode">create an account</a></div>
+    </div>
+    <div class="who" id="sessionview" hidden>
+      <span id="who-email"></span>
+      <select id="org-select" hidden></select>
+      <a href="#" id="signout">sign out</a>
+    </div>
+  </div>
+  <a href="#" id="openweb">open plan B on the web →</a>
+
+  <div id="mainui" hidden>
   <div class="card">
     <div class="row">
       <button id="start">start capture</button>
@@ -167,6 +208,7 @@
   <div id="findings"></div>
   <div id="notverified"></div>
   <div id="summary"></div>
+  </div>
 
   <details>
     <summary>settings</summary>
@@ -179,6 +221,7 @@
   </details>
 
   <script src="shared.js"></script>
+  <script src="auth.js"></script>
   <script src="panel.js"></script>
 </body>
 </html>

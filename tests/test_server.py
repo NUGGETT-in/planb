@@ -213,3 +213,33 @@ def test_a_fetch_by_name_without_keys_says_so(client, auth_headers, monkeypatch)
     # the api door keeps its json contract for the same failure
     api = client.post("/api/report-import", headers=auth_headers, data={"filename": "x.zip"})
     assert api.status_code == 422 and "detail" in api.json()
+
+
+# --- team: inviting a teammate ------------------------------------------------
+
+def test_the_team_page_shows_an_invite_without_crashing(client):
+    """regression: _invites() used to hand postgres's own datetime object
+    straight to _when(), which calls datetime.fromtimestamp() and expects a
+    number - raising "'datetime.datetime' object cannot be interpreted as an
+    integer" the moment an org had any invite to list."""
+    invited = client.post("/team/invite", data={"email": "renuka@example.test", "role": "member"})
+    assert invited.status_code == 200
+    assert "renuka@example.test" in invited.text
+
+    page = client.get("/team")
+    assert page.status_code == 200
+    assert "renuka@example.test" in page.text
+
+
+def test_audit_report_has_a_back_link_and_a_pdf_download(client):
+    page = client.get("/audit-report")
+    assert page.status_code == 200
+    assert 'href="/"' in page.text
+    assert "/audit-report.pdf" in page.text
+
+
+def test_audit_report_pdf_downloads_a_real_pdf(client):
+    response = client.get("/audit-report.pdf")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.content.startswith(b"%PDF")

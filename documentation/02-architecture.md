@@ -80,7 +80,8 @@ Detail: [03-check-pipeline.md](03-check-pipeline.md).
 | [`enrich.py`](../app/enrich.py) | 114 | Fills missing campaign names and channels from the campaigns/search API. |
 | [`report_ingest.py`](../app/report_ingest.py) | 159 | Downloads and parses a dashboard CSV export, the only route to WhatsApp metadata. |
 | [`audit.py`](../app/audit.py) | 162 | Assembles stored history and check runs into the audit data contract. |
-| [`report.py`](../app/report.py) | 233 | Renders that contract as one self-contained HTML document. |
+| [`report.py`](../app/report.py) | 249 | Renders that contract as one self-contained HTML document. |
+| [`report_pdf.py`](../app/report_pdf.py) | 30 | Renders that same HTML to a pdf file via headless chromium, for the audit report's download-pdf button. |
 
 Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
@@ -88,10 +89,10 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 795 | FastAPI app, 23 routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 937 | FastAPI app, 29 routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 259 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
 | [`db.py`](../app/db.py) | 74 | The connection pool. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. |
-| [`auth.py`](../app/auth.py) | 156 | Verifies a supabase session (bearer token for the api/extension, cookies with silent refresh for the browser pages) and resolves which organisation a request acts within. |
+| [`auth.py`](../app/auth.py) | 166 | Verifies a supabase session (bearer token for the api/extension, cookies with silent refresh for the browser pages) and resolves which organisation(s) a request acts within. |
 | [`acknowledge.py`](../app/acknowledge.py) | 76 | A marketer marking a finding intentional, applied when a run is read and never written into it. |
 | [`identity.py`](../app/identity.py) | 39 | The key a campaign keeps across re-checks. Depends on nothing, so anything may use it. |
 
@@ -125,6 +126,9 @@ have to scrape HTML.
 | POST | `/auth/logout` | Clears the cookie session. |
 | GET | `/onboarding` | Name an organisation, for a signed-in user who does not belong to one yet. |
 | POST | `/onboarding` | Creates that organisation and makes the caller its admin. |
+| POST | `/switch-org` | The nav's org switcher: re-checks membership, then remembers the choice in a cookie. |
+| GET | `/team` | The org's name, the caller's role, and - for an admin - the invite form and every invite sent. |
+| POST | `/team/invite` | The page version of `/api/org/invite`: same function, answered as the page just submitted rather than json. |
 | GET | `/` | Upload form plus the five most recent runs. |
 | POST | `/check` | Form upload. Redirects to the verdict page. |
 | GET | `/runs/{run_id}` | One verdict, rendered for a human. |
@@ -142,19 +146,28 @@ have to scrape HTML.
 | POST | `/api/report-import` | Ingest a dashboard report export and backfill names and channels. |
 | POST | `/api/org/invite` | An admin invites a teammate by email; it is matched to their account on first sign-in. |
 | GET | `/audit-report` | Render the audit live from everything stored. |
+| GET | `/audit-report.pdf` | The same document, rendered to a pdf file for one-click download. |
+| GET | `/api/auth-config` | The two public supabase values a client needs to sign in directly - the extension's own login screen asks for these instead of hardcoding a project. |
+| GET | `/api/me` | Who a bearer token belongs to and which organisations it can act within - the extension calls this once, right after sign-in. |
 
 `/api/collect` and the report-import routes take credentials from the form or,
 preferably, from the environment, so keys need not transit the browser.
 
-Every route above `/healthz` and the three auth/onboarding routes now resolves
-to a signed-in user and one organisation before it touches the store: the
-extension and scripts carry a bearer token (`require_user`/`require_org` in
-[`auth.py`](../app/auth.py)), a browser tab carries the same session as
-cookies instead (`web_user`/`web_org`), because a clicked link or a redirect
-never attaches an `Authorization` header. See
-[05-extension.md](05-extension.md) for the extension side of that, and the
-Storage section below for how the organisation boundary is enforced once a
-request reaches the database.
+Every route above `/healthz`, the three auth routes (`/login`, `/auth/session`,
+`/auth/logout`), and the handful of account routes that resolve identity
+before an organisation is known (`/onboarding`, `/switch-org`,
+`/api/auth-config`, `/api/me`) now resolves to a signed-in user and one
+organisation before it touches the store: the extension and scripts carry a
+bearer token (`require_user`/`require_org` in [`auth.py`](../app/auth.py)), a
+browser tab carries the same session as cookies instead (`web_user`/`web_org`),
+because a clicked link or a redirect never attaches an `Authorization` header.
+A user in more than one organisation picks which one on both paths: the
+extension sends `X-Org-Id` (from its own org picker, after `/api/me` lists the
+choices), a browser tab carries a `sb-active-org` cookie instead, set by
+`/switch-org`. Either resolves to the one org a single-org caller belongs to
+with nothing to choose. See [05-extension.md](05-extension.md)
+for the extension side of that, and the Storage section below for how the
+organisation boundary is enforced once a request reaches the database.
 
 ## Storage
 

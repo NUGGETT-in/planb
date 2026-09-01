@@ -227,6 +227,9 @@ pilot.
 [`report.py`](../app/report.py) turns the audit contract into one self-contained
 HTML file. No template engine, no external assets, `@page A4`, print-to-PDF
 friendly, so it can be emailed as-is and forwarded to the recipient's boss.
+On screen, `/audit-report` adds a small back-to-the-app / download-pdf toolbar,
+marked `.noprint` so it never appears in the printed or exported document -
+the file that actually gets forwarded stays exactly the audit, nothing else.
 
 Structure, in order:
 
@@ -292,5 +295,14 @@ http://localhost:8321/audit-report?customer=acme&period=1%20to%2014%20august
 
 Assembles and renders live from whatever is stored. No caching, no build step:
 collect more, import a report, reload, and the numbers move.
+
+### `GET /audit-report.pdf`
+
+The same assembly, rendered to an actual pdf file by
+[`report_pdf.py`](../app/report_pdf.py): headless chromium (via Playwright)
+opens the same self-contained HTML `render_report` produces and prints it,
+so the result is pixel-for-pixel what the browser's own print-to-pdf would
+give you, flexbox card row included, one click instead of the print dialog.
+Requires the browser binary once: `playwright install chromium`.
 
 Next: [05-extension.md](05-extension.md).
