@@ -78,10 +78,15 @@ per test.
 | [`test_panel_render.py`](../tests/test_panel_render.py) | 8 | What the panel draws: the brief checks counted rather than repeated, an empty checklist saying why it is empty, and no finding ever filtered out |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
 
-Running the suite needs the local supabase stack (`npx supabase start` -
+The database tests need the local supabase stack (`npx supabase start` -
 Docker) and the four `SUPABASE_*`/`DATABASE_URL` env vars from `.env.example`
-sourced first; `tests/conftest.py` fails fast with a plain message if they are
-missing rather than a wall of connection errors. Isolation no longer comes
+sourced first. Without them those tests **skip** with a plain message and the
+rest of the suite still runs: about 195 of these tests never touch postgres -
+link classification, brief parsing and normalisation, the rulepack, the panel
+and badge, the docs drift guard - and losing them on a machine without Docker
+would mean nobody could check their own work locally. The skip lives on the
+`org` fixture in `tests/conftest.py`, which every database test reaches through
+directly or via `client`. Isolation no longer comes
 from a fresh sqlite file per test - it comes from every test getting its own
 freshly created user and organisation (the `org`/`client` fixtures in
 `conftest.py`), and row level security means one test's organisation cannot

@@ -10,8 +10,8 @@ a database is a feature here, not a compromise.
 
 requires the local stack running (`npx supabase start`, or however the repo
 wraps that) and the four SUPABASE_*/DATABASE_URL env vars set - see
-.env.example. a suite run without that fails fast in supabase_env with a
-plain explanation rather than a wall of connection errors.
+.env.example. a suite run without that skips the database tests with a plain
+explanation, and still runs everything that does not need postgres.
 """
 
 import os
@@ -33,20 +33,48 @@ SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "")
 
 @pytest.fixture(scope="session", autouse=True)
 def supabase_env():
+    """report whether the local stack is configured, rather than ending the run.
+
+    it used to `pytest.exit` when the four variables were missing, which is the
+    right instinct - a database test against no database is a wall of
+    connection errors - but it took the whole session with it. about 150 of
+    these tests never touch postgres: link classification, brief parsing and
+    normalisation, the rulepack, the panel and badge, the docs drift guard.
+    losing those on a machine without Docker means nobody can check their own
+    work locally, which is a bigger cost than the confusion it was avoiding.
+
+    so the gate moved down one level: this reports, and the fixtures that
+    actually need a database skip with the same plain message. `-m "not
+    needs_db"` is not required - the tests that need it say so themselves.
+    """
     missing = [name for name, value in
               (("SUPABASE_URL", SUPABASE_URL), ("SUPABASE_ANON_KEY", SUPABASE_ANON_KEY),
                ("SUPABASE_SERVICE_ROLE_KEY", SUPABASE_SERVICE_ROLE_KEY),
                ("DATABASE_URL", os.environ.get("DATABASE_URL", ""))) if not value]
+    return missing
+
+
+SKIP_REASON = ("needs the local supabase stack: `npx supabase start` (Docker), then "
+               "source .env - see .env.example. every test that does not touch the "
+               "database still runs without it.")
+
+
+def require_stack(missing):
     if missing:
-        pytest.exit(f"missing {', '.join(missing)} - run the local supabase stack and "
-                    "source .env first (see .env.example).", returncode=1)
+        pytest.skip(SKIP_REASON, allow_module_level=False)
 
 
 @pytest.fixture()
 def org(supabase_env):
     """a fresh confirmed user, signed in, owning a fresh org. returns a dict
     with user_id, email, access_token and org_id - everything a test needs to
-    act as a real logged-in admin of a real organisation."""
+    act as a real logged-in admin of a real organisation.
+
+    every database test depends on this fixture, directly or through `client`,
+    so this is the one place the stack has to be present - and the one place
+    that skips when it is not.
+    """
+    require_stack(supabase_env)
     email = f"test-{uuid.uuid4().hex[:12]}@example.test"
     password = uuid.uuid4().hex
 
