@@ -54,7 +54,7 @@ store holds customer captures.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-222 tests across fourteen files, all local. Every MoEngage HTTP client is still
+242 tests across fifteen files, all local. Every MoEngage HTTP client is still
 monkeypatched, so the suite never touches MoEngage or the internet - but it
 does need the local Supabase stack running (`npx supabase start`), since
 isolation now comes from row level security rather than a fresh sqlite file
@@ -70,7 +70,8 @@ per test.
 | [`test_extension_contract.py`](../tests/test_extension_contract.py) | 6 | The synthetic HAR shape, across classic push, rich push, SMS, email, and in-app |
 | [`test_summary.py`](../tests/test_summary.py) | 5 | The campaign review list: grouping, compliance switches, clipping, invented rows |
 | [`test_docs.py`](../tests/test_docs.py) | 12 | The drift guard: docs quote the real versions, the rule table row by row, test counts, module line counts, routes, tables, takes, and every module |
-| [`test_brief.py`](../tests/test_brief.py) | 37 | Briefs: parsing a sheet, normalised comparison, all three comparisons, snapshotting, and never guessing a brief onto a campaign |
+| [`test_brief.py`](../tests/test_brief.py) | 44 | Briefs: parsing a sheet, normalised comparison, all three comparisons, snapshotting, never guessing a brief onto a campaign, and loading a snapshot from a pasted google sheets link |
+| [`test_brief_drive.py`](../tests/test_brief_drive.py) | 13 | A pasted google sheets link to xlsx bytes: id extraction never fetches the pasted url itself, sharing failures read as a fixable message, an access-denied html page is never mistaken for a spreadsheet |
 | [`test_acknowledge.py`](../tests/test_acknowledge.py) | 20 | The findings checklist: sinking without hiding, judgements following a campaign, and the stored verdict staying untouched |
 | [`test_deeplinks.py`](../tests/test_deeplinks.py) | 26 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 24 | Automatic capture and the pre-check refresh: the one-campaign buffer rule, measured freshness, and the consent and read-only lines |

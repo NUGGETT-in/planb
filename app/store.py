@@ -37,14 +37,21 @@ def _looks_like_uuid(value: str) -> bool:
 
 
 def save_brief(conn: Connection, org_id: str, user_id: str, vendor: str, filename: str,
-               raw_ref: str, content_hash: str, campaigns: dict) -> str:
+               raw_ref: str, content_hash: str, campaigns: dict,
+               source: str = "upload", source_url: str = "") -> str:
     """store one snapshot of a brief. snapshots are never updated in place: an
     edited sheet is a new brief, so a verdict can always name the exact intent
-    it was checked against."""
+    it was checked against.
+
+    `source` is just provenance ("upload" or "drive_link") for the briefs page
+    to display - it plays no part in matching or comparison, which read the
+    same `campaigns` shape either way."""
     row = conn.execute(
-        """INSERT INTO brief (org_id, created_by, vendor, filename, raw_ref, content_hash, campaigns)
-           VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
-        (org_id, user_id, vendor, filename, raw_ref, content_hash, Jsonb(campaigns)),
+        """INSERT INTO brief (org_id, created_by, vendor, filename, raw_ref, content_hash,
+                              campaigns, source, source_url)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+        (org_id, user_id, vendor, filename, raw_ref, content_hash, Jsonb(campaigns),
+         source, source_url),
     ).fetchone()
     return str(row["id"])
 
@@ -65,7 +72,8 @@ def latest_brief(conn: Connection, org_id: str, vendor: str) -> dict | None:
         return None
     return {"brief_id": str(row["id"]), "filename": row["filename"],
             "content_hash": row["content_hash"], "created_at": row["created_at"].timestamp(),
-            "campaigns": row["campaigns"]}
+            "campaigns": row["campaigns"], "source": row["source"],
+            "source_url": row["source_url"]}
 
 
 def set_brief_pin(conn: Connection, org_id: str, campaign_key: str, brief_row_key: str) -> None:
@@ -129,7 +137,8 @@ def list_briefs(conn: Connection, org_id: str, limit: int = 20) -> list[dict]:
     ).fetchall()
     return [{"id": str(r["id"]), "vendor": r["vendor"], "filename": r["filename"],
              "content_hash": r["content_hash"], "created_at": r["created_at"].timestamp(),
-             "campaigns": len(r["campaigns"])} for r in rows]
+             "campaigns": len(r["campaigns"]), "source": r["source"],
+             "source_url": r["source_url"]} for r in rows]
 
 
 def set_acknowledgement(conn: Connection, org_id: str, user_id: str, campaign_key: str,

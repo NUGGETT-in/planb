@@ -38,6 +38,7 @@ from app.db import scoped_connection
 from app.extraction import extract_campaign
 from app.har_parser import parse_har
 from app.brief import brief_as_campaign, parse_brief
+from app.brief_drive import extract_sheet_id, fetch_sheet_bytes
 from app.brief_match import resolve as resolve_brief
 from app.store import (clear_brief_pin, get_acknowledgements, get_brief_pin, get_run,
                        latest_brief, list_briefs, list_runs, save_brief,
@@ -789,10 +790,54 @@ async def briefs_form(request: Request, user: CurrentUser | None = Depends(web_u
     return templates.TemplateResponse(request, "briefs.html", context)
 
 
+@app.post("/briefs/link")
+async def briefs_link_form(request: Request, user: CurrentUser | None = Depends(web_user),
+                           sheet_url: str = Form(...), vendor: str = Form("moengage")):
+    """the page-form twin of /api/brief-link: a human pastes a viewer link
+    instead of choosing a file, and everything past that point - archive,
+    snapshot, check - is the same ingest the upload form runs."""
+    routed = _require_web(request, user)
+    if isinstance(routed, RedirectResponse):
+        return routed
+    user, org_id = routed
+
+    sheet_id = extract_sheet_id(sheet_url)
+    if sheet_id is None:
+        return templates.TemplateResponse(request, "error.html", {
+            "message": "that doesn't look like a google sheets link.",
+            "detail": "paste the url from the sheet's address bar, or 'share > copy link'.",
+        }, status_code=422)
+
+    fetched = fetch_sheet_bytes(sheet_id)
+    if not fetched["ok"]:
+        return templates.TemplateResponse(request, "error.html", {
+            "message": "that brief could not be loaded.", "detail": fetched["detail"],
+        }, status_code=422)
+
+    try:
+        with scoped_connection(user.id) as conn:
+            result = await _ingest_brief(conn, org_id, user.id, fetched["payload"],
+                                         f"sheet_{sheet_id}.xlsx", vendor,
+                                         source="drive_link", source_url=sheet_url.strip())
+            context = _brief_page_context(conn, org_id, vendor,
+                                          result["problems_with_the_brief_itself"])
+    except ValueError as error:
+        return templates.TemplateResponse(request, "error.html", {
+            "message": "that brief could not be loaded.", "detail": str(error),
+        }, status_code=422)
+    context.update(_nav(user, org_id))
+    return templates.TemplateResponse(request, "briefs.html", context)
+
+
 async def _ingest_brief(conn: Connection, org_id: str, user_id: str, data: bytes, filename: str,
-                        vendor: str) -> dict:
-    """parse, snapshot and check one brief sheet. shared by the page and the api
-    so the two entry points cannot drift. raises ValueError with a plain message."""
+                        vendor: str, source: str = "upload", source_url: str = "") -> dict:
+    """parse, snapshot and check one brief sheet. shared by the upload page, the
+    upload api and the drive-link path so none of them can drift. raises
+    ValueError with a plain message.
+
+    `source`/`source_url` are pure provenance for the briefs page - everything
+    from here down (archiving, hashing, parsing, checking) is identical
+    regardless of whether the bytes came from an upload or a pasted link."""
     if len(data) > 10 * 1024 * 1024:
         raise ValueError("that file is over 10 mb. a campaign brief should be a sheet, "
                          "not a database export.")
@@ -801,7 +846,7 @@ async def _ingest_brief(conn: Connection, org_id: str, user_id: str, data: bytes
         raise ValueError(parsed["detail"])
 
     brief_id = save_brief(conn, org_id, user_id, vendor, filename, parsed["raw_ref"],
-                          parsed["content_hash"], parsed["campaigns"])
+                          parsed["content_hash"], parsed["campaigns"], source, source_url)
 
     # every brief is itself checked against the rulepack. a campaign can match
     # its brief exactly and still be broken, because the brief asked for
@@ -847,6 +892,41 @@ async def brief_upload(
     try:
         with scoped_connection(user.id) as conn:
             return await _ingest_brief(conn, org_id, user.id, data, file.filename or "brief.csv", vendor)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error))
+
+
+@app.post("/api/brief-link")
+async def brief_link(
+    user: CurrentUser = Depends(require_user),
+    org_id: str = Depends(require_org),
+    sheet_url: str = Form(...),
+    vendor: str = Form("moengage"),
+) -> dict:
+    """take the sheet that says what campaigns were asked to be, from a pasted
+    google sheets link instead of an uploaded file.
+
+    no oauth: the sheet must be shared 'anyone with the link - viewer', and
+    that sharing setting is the human's access control, in google's own share
+    dialog rather than ours. this fetches the sheet exactly once, archives the
+    bytes before parsing, and feeds the same _ingest_brief as an upload - a
+    drive link only changes where the bytes come from.
+    """
+    sheet_id = extract_sheet_id(sheet_url)
+    if sheet_id is None:
+        raise HTTPException(status_code=422, detail="that doesn't look like a google "
+                            "sheets link. paste the url from the sheet's address bar, "
+                            "or 'share > copy link'.")
+
+    fetched = fetch_sheet_bytes(sheet_id)
+    if not fetched["ok"]:
+        raise HTTPException(status_code=422, detail=fetched["detail"])
+
+    try:
+        with scoped_connection(user.id) as conn:
+            return await _ingest_brief(conn, org_id, user.id, fetched["payload"],
+                                       f"sheet_{sheet_id}.xlsx", vendor,
+                                       source="drive_link", source_url=sheet_url.strip())
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
 

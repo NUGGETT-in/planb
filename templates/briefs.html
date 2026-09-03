@@ -28,13 +28,34 @@ is what the brief asked for even sendable.</p>
   rewrites a verdict that has already been given, and re-loading it makes a new snapshot.</p>
 </div>
 
+<div class="card" style="margin-top:14px">
+  <form action="/briefs/link" method="post">
+    <label>platform</label>
+    <select name="vendor">
+      <option value="moengage">moengage</option>
+      <option value="demo">demo (synthetic)</option>
+    </select>
+    <label>or paste a google sheets link</label>
+    <input type="url" name="sheet_url" placeholder="https://docs.google.com/spreadsheets/d/..." required>
+    <button type="submit">load from the link</button>
+  </form>
+  <p class="muted" style="margin-top:14px">the sheet must be shared as <b>anyone with the
+  link - viewer</b> (share &gt; general access, in google sheets). plan B never signs in to
+  google or asks for account access - it fetches the sheet the same way anyone with that
+  link could, once, when you click load. sharing it back to just yourself again is the same
+  as revoking access.</p>
+  <p class="muted">this is a snapshot too: the same click-to-load, never-read-live rule as an
+  upload. edit the sheet, then load the link again to check against the new version.</p>
+</div>
+
 {% if loaded %}
 <h1 style="font-size:17px;margin:26px 0 10px">what is loaded now</h1>
 <div class="card">
   <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px">
     <b style="font-size:14px">{{ loaded.filename }}</b>
     <span class="muted">{{ loaded.campaigns | length }} campaign(s) · snapshot
-      <code>{{ loaded.content_hash }}</code></span>
+      <code>{{ loaded.content_hash }}</code>{% if loaded.source == "drive_link" %}
+      · loaded from a pasted link{% endif %}</span>
   </div>
   <p class="muted" style="margin-top:6px">this is the snapshot every check is compared
   against. a campaign not listed here is reported as "no brief row", never as a pass.</p>
@@ -87,11 +108,12 @@ for something unsendable — and that is a fix upstream, before anyone builds it
 <h1 style="font-size:17px;margin:26px 0 10px">earlier snapshots</h1>
 <div class="card">
   <table>
-    <tr><th>when</th><th>file</th><th>campaigns</th><th>snapshot</th></tr>
+    <tr><th>when</th><th>file</th><th>source</th><th>campaigns</th><th>snapshot</th></tr>
     {% for b in history %}
     <tr>
       <td>{{ b.when }}</td>
       <td>{{ b.filename }}</td>
+      <td class="muted">{{ "pasted link" if b.source == "drive_link" else "upload" }}</td>
       <td>{{ b.campaigns }}</td>
       <td><code>{{ b.content_hash }}</code></td>
     </tr>

@@ -203,10 +203,32 @@ proposes a brief, a human confirms it once, and comparison against the confirmed
 snapshot stays deterministic. An unconfirmed brief must never block a send, or
 plan B starts inventing requirements.
 
-**A live Google Sheets connection.** Upload matches the product's access model
-exactly — a human hands over their own file — and needs no OAuth, no verified
-app, and no background sync. A live connection must still snapshot at check time,
-so it changes how the bytes arrive and nothing else.
+**A live Google Sheets connection is built, the narrow way.** `POST
+/api/brief-link` and the "paste a link" form on `/briefs` take a Google Sheets
+url instead of an uploaded file. There is deliberately no OAuth: the sheet
+must be shared *anyone with the link — viewer*, and that sharing setting is
+the human's access control, sitting in Google's own share dialog rather than
+ours — turning it back off is the same "revocable from the same control"
+property capture arming has, just living on Google's side. Plan B never signs
+in to Google and never asks for account access.
+
+`app/brief_drive.py` extracts the sheet id from the pasted link and always
+builds the fetch url itself (`docs.google.com/.../export?format=xlsx`) rather
+than requesting whatever url was pasted — a pasted value can only ever select
+*which* sheet, never *where* the request goes. The export endpoint returns a
+real xlsx with every tab intact, so it lands on the same `_rows_from_workbook`
+path an uploaded workbook does, unchanged.
+
+Fetching is a click ("load from the link"), not a subscription: there is no
+polling and no watcher on the sheet. Re-checking a campaign after the sheet
+changes means clicking that button again, which makes a new immutable
+snapshot exactly like a re-upload would — the two invariants below hold
+identically either way. `brief.source` records which door a snapshot came in
+by (`upload` or `drive_link`) for the briefs page to display; nothing about
+matching or comparison reads it.
+
+Upload remains the default and is unchanged — this is a second way to hand
+over the same kind of file, not a replacement.
 
 **Writing anything back.** Posting verdicts into the channel the brief came from
 would break read-only, and it would make plan B's own output an input to the next

@@ -430,6 +430,128 @@ def test_the_upload_refuses_a_file_that_is_not_a_brief(client):
     assert "campaign id or campaign name" in response.json()["detail"]
 
 
+# ------------------------------------------------------- loading from a link
+
+_SHEET_URL = ("https://docs.google.com/spreadsheets/d/"
+              "1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AB/edit#gid=0")
+
+
+def _xlsx_bytes(rows_by_tab: dict) -> bytes:
+    """a minimal real xlsx: the same channel-tabbed shape a client workbook is,
+    which is what google sheets' own xlsx export produces too."""
+    import io
+
+    import openpyxl
+
+    workbook = openpyxl.Workbook()
+    workbook.remove(workbook.active)
+    for tab, rows in rows_by_tab.items():
+        sheet = workbook.create_sheet(tab)
+        headers = list(rows[0].keys())
+        sheet.append(headers)
+        for row in rows:
+            sheet.append([row.get(h, "") for h in headers])
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def _serve_sheet(monkeypatch, status_code=200, content=b"", content_type=""):
+    """stands in for google sheets' export endpoint, the way test_report_ingest
+    stands in for the report api: a fake httpx.Client under brief_drive."""
+    from app import brief_drive
+
+    class _Resp:
+        def __init__(self):
+            self.status_code = status_code
+            self.content = content
+            self.headers = {"content-type": content_type}
+
+    class _Client:
+        def __init__(self, **kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def get(self, url):
+            _serve_sheet.requested_url = url
+            return _Resp()
+
+    monkeypatch.setattr(brief_drive.httpx, "Client", _Client)
+
+
+_XLSX_CT = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def test_brief_link_loads_a_sheet_the_same_way_an_upload_does(client, monkeypatch):
+    xlsx = _xlsx_bytes({"SMS": [{"Campaign Name": "Diwali Sale",
+                                 "Approved Copy": "Hi {{first_name}}, 40% off today.",
+                                 "Segment": "lapsed users"}]})
+    _serve_sheet(monkeypatch, content=xlsx, content_type=_XLSX_CT)
+
+    response = client.post("/api/brief-link", data={"sheet_url": _SHEET_URL, "vendor": "moengage"})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["campaigns"] == 1 and body["rows"] == 1
+    # google's export url is what got fetched, not the pasted url verbatim
+    assert _serve_sheet.requested_url == (
+        "https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AB"
+        "/export?format=xlsx")
+
+    # and it feeds the same comparison an uploaded copy of the same sheet would
+    payload = check(client, message="Hi {{first_name}}, 30% off today.")
+    assert outcome(payload, "brief_offer_matches")[0] == "finding"
+
+
+def test_brief_link_records_where_the_snapshot_came_from(client, monkeypatch):
+    xlsx = _xlsx_bytes({"SMS": [{"Campaign Name": "Diwali Sale", "Approved Copy": "hi"}]})
+    _serve_sheet(monkeypatch, content=xlsx, content_type=_XLSX_CT)
+    client.post("/api/brief-link", data={"sheet_url": _SHEET_URL})
+
+    briefs = client.get("/api/briefs").json()["briefs"]
+    assert briefs[0]["source"] == "drive_link"
+    assert briefs[0]["source_url"] == _SHEET_URL
+
+
+def test_brief_link_rejects_a_url_that_is_not_a_google_sheet(client):
+    response = client.post("/api/brief-link", data={"sheet_url": "https://example.com/x"})
+    assert response.status_code == 422
+    assert "doesn't look like a google sheets link" in response.json()["detail"]
+
+
+def test_brief_link_reports_a_sharing_problem_in_plain_language(client, monkeypatch):
+    """a sheet not shared 'anyone with the link - viewer' must read as a fixable
+    sharing problem, never as a raw http status or a traceback."""
+    _serve_sheet(monkeypatch, status_code=403)
+    response = client.post("/api/brief-link", data={"sheet_url": _SHEET_URL})
+    assert response.status_code == 422
+    assert "anyone with the link" in response.json()["detail"]
+
+
+def test_brief_link_does_not_mistake_an_access_denied_page_for_a_sheet(client, monkeypatch):
+    """google can answer a plain 200 with an html "you need access" page rather
+    than a 403 - the content type has to be checked, not just the status."""
+    _serve_sheet(monkeypatch, status_code=200,
+                 content=b"<html>request access from the owner</html>",
+                 content_type="text/html")
+    response = client.post("/api/brief-link", data={"sheet_url": _SHEET_URL})
+    assert response.status_code == 422
+    assert "did not return a spreadsheet" in response.json()["detail"]
+
+
+def test_brief_link_page_form_renders_the_briefs_page_on_success(client, monkeypatch):
+    xlsx = _xlsx_bytes({"SMS": [{"Campaign Name": "Diwali Sale", "Approved Copy": "hi"}]})
+    _serve_sheet(monkeypatch, content=xlsx, content_type=_XLSX_CT)
+    response = client.post("/briefs/link", data={"sheet_url": _SHEET_URL, "vendor": "moengage"})
+    assert response.status_code == 200
+    assert "loaded from a pasted link" in response.text
+
+
+def test_brief_link_page_form_shows_a_clean_error_not_json(client, monkeypatch):
+    _serve_sheet(monkeypatch, status_code=403)
+    response = client.post("/briefs/link", data={"sheet_url": _SHEET_URL})
+    assert response.status_code == 422
+    assert "anyone with the link" in response.text
+
+
 def test_customer_data_directories_are_all_ignored():
     """every archive of customer data must be gitignored, briefs included.
 

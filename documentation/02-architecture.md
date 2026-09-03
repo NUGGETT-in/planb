@@ -67,6 +67,7 @@ capture arrived, without the engine changing.
 | [`check_engine.py`](../app/check_engine.py) | 413 | Field dict plus rulepack to a verdict. Ten logic types, all fixed functions. |
 | [`brief.py`](../app/brief.py) | 452 | A sheet saying what a campaign was asked to be: workbook parsing, snapshotting, normalised comparison. |
 | [`brief_match.py`](../app/brief_match.py) | 133 | Which sheet row is the campaign on screen. Pin, then channel and name, then candidates for a human. |
+| [`brief_drive.py`](../app/brief_drive.py) | 88 | A pasted Google Sheets link to xlsx bytes. No OAuth: the sheet's own "anyone with the link - viewer" setting is the access control. |
 | [`deeplinks.py`](../app/deeplinks.py) | 235 | Harvest urls out of campaign copy, classify them, and follow the web ones to whatever finally answers. |
 | [`summary.py`](../app/summary.py) | 90 | The same field dict rendered as the campaign review list, grouped by dashboard step. Render-time only: it stores nothing and no rule reads it. |
 
@@ -89,8 +90,8 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 937 | FastAPI app, 29 routes, Jinja templates, CORS for the extension. |
-| [`store.py`](../app/store.py) | 259 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
+| [`server.py`](../app/server.py) | 1017 | FastAPI app, 31 routes, Jinja templates, CORS for the extension. |
+| [`store.py`](../app/store.py) | 268 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
 | [`db.py`](../app/db.py) | 74 | The connection pool. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. |
 | [`auth.py`](../app/auth.py) | 166 | Verifies a supabase session (bearer token for the api/extension, cookies with silent refresh for the browser pages) and resolves which organisation(s) a request acts within. |
 | [`acknowledge.py`](../app/acknowledge.py) | 76 | A marketer marking a finding intentional, applied when a run is read and never written into it. |
@@ -134,10 +135,12 @@ have to scrape HTML.
 | GET | `/runs/{run_id}` | One verdict, rendered for a human. |
 | GET | `/briefs` | The brief sheet in force, what each row asks for, and earlier snapshots. |
 | POST | `/briefs` | Browser form: load a sheet, answered as the page rather than json. |
+| POST | `/briefs/link` | Browser form: load a sheet from a pasted Google Sheets link instead of a file. |
 | GET | `/history` | Every check run this organisation has made. |
 | POST | `/api/check` | JSON in, JSON out. Used by the extension and by scripts. |
 | POST | `/api/acknowledge` | Mark one finding intentional, or tick it back on. |
 | POST | `/api/brief-upload` | Upload the sheet saying what campaigns were asked to be. |
+| POST | `/api/brief-link` | Load that same sheet from a pasted Google Sheets link. No OAuth: the sheet must be shared "anyone with the link - viewer". |
 | GET | `/api/briefs` | The brief snapshots on file. |
 | POST | `/api/brief-pin` | Confirm which sheet row a campaign is, or clear it. |
 | POST | `/api/collect` | Pull historical stats for a date window, then enrich and store. |
@@ -247,8 +250,9 @@ rather than double-counting. That property is tested directly
 
 ### `brief`
 
-One row per uploaded snapshot. Snapshots are never updated in place: an edited
-sheet is a new brief, so a verdict can always name the exact intent it used.
+One row per snapshot, uploaded or loaded from a link. Snapshots are never
+updated in place: an edited sheet is a new brief, so a verdict can always name
+the exact intent it used.
 
 | Column | Notes |
 |---|---|
@@ -258,6 +262,7 @@ sheet is a new brief, so a verdict can always name the exact intent it used.
 | `raw_ref` | The archived bytes in `raw_briefs/`, prefixed with `org_id/` |
 | `content_hash` | First 16 of sha256, shown on the run page |
 | `campaigns` | Campaign key to expectations, jsonb |
+| `source`, `source_url` | `upload` or `drive_link`, plus the pasted url if any. Display only - matching and comparison read `campaigns`, not this. |
 | `created_at` | timestamptz. Newest snapshot mentioning a campaign wins. |
 
 See [08-briefs.md](08-briefs.md).
