@@ -59,7 +59,10 @@ def main() -> None:
         with service_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute("insert into organization (name) values (%s) returning id", (name,))
-                org_id = cur.fetchone()[0]
+                row = cur.fetchone()
+                # the shared pool uses dict_row; a plain psycopg cursor would
+                # give a tuple, so accept either rather than assuming
+                org_id = row["id"] if isinstance(row, dict) else row[0]
                 cur.execute("""insert into org_member (org_id, user_id, role)
                                values (%s, %s, 'admin')""", (org_id, user_id))
             conn.commit()
