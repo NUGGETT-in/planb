@@ -51,7 +51,20 @@ def supabase_env():
               (("SUPABASE_URL", SUPABASE_URL), ("SUPABASE_ANON_KEY", SUPABASE_ANON_KEY),
                ("SUPABASE_SERVICE_ROLE_KEY", SUPABASE_SERVICE_ROLE_KEY),
                ("DATABASE_URL", os.environ.get("DATABASE_URL", ""))) if not value]
-    return missing
+    if missing:
+        return f"these are unset: {', '.join(missing)}"
+    # configured is not the same as running. .env is committed-by-example and
+    # normally points at 127.0.0.1, so on a machine where Docker is simply not
+    # up, all four variables are present and every database test used to fail
+    # with a raw httpx.ConnectError - 65 of them, which reads like the app is
+    # broken rather than like the stack is down. one probe, once per session,
+    # turns that wall of red back into the plain skip this fixture promises.
+    try:
+        httpx.get(f"{SUPABASE_URL}/auth/v1/health",
+                  headers={"apikey": SUPABASE_ANON_KEY}, timeout=5.0)
+    except httpx.HTTPError as exc:
+        return f"{SUPABASE_URL} is not answering ({type(exc).__name__})"
+    return ""
 
 
 SKIP_REASON = ("needs the local supabase stack: `npx supabase start` (Docker), then "
@@ -59,9 +72,9 @@ SKIP_REASON = ("needs the local supabase stack: `npx supabase start` (Docker), t
                "database still runs without it.")
 
 
-def require_stack(missing):
-    if missing:
-        pytest.skip(SKIP_REASON, allow_module_level=False)
+def require_stack(unavailable):
+    if unavailable:
+        pytest.skip(f"{SKIP_REASON} ({unavailable})", allow_module_level=False)
 
 
 @pytest.fixture()

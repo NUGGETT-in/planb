@@ -15,19 +15,13 @@ python -m venv .venv-win
 
 [`../requirements.txt`](../requirements.txt) pins exact versions: FastAPI,
 uvicorn, pydantic, python-multipart, httpx, pyyaml, jinja2, pytest, psycopg
-(the postgres driver, no ORM), python-dotenv and playwright (headless
-chromium, for the audit report's pdf export). Versions match what the team
+(the postgres driver, no ORM) and python-dotenv. Versions match what the team
 already runs elsewhere.
 
 Also needs the local Supabase stack for the database, auth and the test
 suite: `npx supabase start` (Docker required - the CLI itself needs no global
 install), then copy [`../.env.example`](../.env.example) to `.env` and fill
 in the four values `supabase start` prints.
-
-`playwright install chromium` is a one-time step after `pip install`, the same
-way `npx supabase start` is: pip installs the Python package, this downloads
-the actual browser binary it drives. Only `/audit-report.pdf` needs it - the
-rest of the app has no dependency on it.
 
 `python-multipart` is not optional. Every route that accepts a form or an upload
 fails at request time without it, with `RuntimeError: Form data requires
@@ -54,7 +48,7 @@ store holds customer captures.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-242 tests across fifteen files, all local. Every MoEngage HTTP client is still
+243 tests across fifteen files, all local. Every MoEngage HTTP client is still
 monkeypatched, so the suite never touches MoEngage or the internet - but it
 does need the local Supabase stack running (`npx supabase start`), since
 isolation now comes from row level security rather than a fresh sqlite file
@@ -64,9 +58,9 @@ per test.
 |---|---|---|
 | [`test_pipeline.py`](../tests/test_pipeline.py) | 25 | HAR parsing, both rulesets, the engine contract, the site end to end, the SMS and email rules |
 | [`test_collector.py`](../tests/test_collector.py) | 11 | Pagination, nesting normalisation, enrichment, waste arithmetic, audit assembly |
-| [`test_report.py`](../tests/test_report.py) | 9 | Totals, cost ranking, required sections, escaping, the naming rule, the screen-only pdf/back toolbar |
+| [`test_report.py`](../tests/test_report.py) | 10 | Totals, cost ranking, required sections, escaping, the naming rule, the screen-only back toolbar, no pdf link |
 | [`test_report_ingest.py`](../tests/test_report_ingest.py) | 7 | Signature auth, zip and gzip unpacking, tolerant CSV headers, the directory bridge |
-| [`test_server.py`](../tests/test_server.py) | 19 | Every route answers, human errors get pages, API errors stay JSON, the channel is named, the team page survives an invite, the audit report's pdf download |
+| [`test_server.py`](../tests/test_server.py) | 19 | Every route answers, human errors get pages, API errors stay JSON, the channel is named, the team page survives an invite, the audit report's back link and the retired pdf route |
 | [`test_extension_contract.py`](../tests/test_extension_contract.py) | 6 | The synthetic HAR shape, across classic push, rich push, SMS, email, and in-app |
 | [`test_summary.py`](../tests/test_summary.py) | 5 | The campaign review list: grouping, compliance switches, clipping, invented rows |
 | [`test_docs.py`](../tests/test_docs.py) | 12 | The drift guard: docs quote the real versions, the rule table row by row, test counts, module line counts, routes, tables, takes, and every module |
