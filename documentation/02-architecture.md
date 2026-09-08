@@ -89,7 +89,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 1059 | FastAPI app, 31 routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 1110 | FastAPI app, 32 routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 268 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
 | [`db.py`](../app/db.py) | 81 | The connection pool. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |
@@ -129,8 +129,9 @@ have to scrape HTML.
 | GET | `/onboarding` | Name an organisation, for a signed-in user who does not belong to one yet. |
 | POST | `/onboarding` | Creates that organisation and makes the caller its admin. |
 | POST | `/switch-org` | The nav's org switcher: re-checks membership, then remembers the choice in a cookie. |
-| GET | `/team` | The org's name, the caller's role, and - for an admin - the invite form and every invite sent. |
+| GET | `/team` | The org's name, the caller's role, who else is in it, and - for an admin - the invite form and every invite sent. |
 | POST | `/team/invite` | The page version of `/api/org/invite`: same function, answered as the page just submitted rather than json. Returns the invite link, and whether the email went. |
+| POST | `/team/role` | Promoting or demoting a teammate. Separate from inviting on purpose: letting someone in and changing what they can do are different intentions, and used to ride one button. The database refuses to leave an org with no admin. |
 | GET | `/invite/{token}` | **Public.** What an invited person opens before they have an account. Names the organisation, the invited address and the role, via the `invite_by_token` security-definer function - never the org's id or any of its data. |
 | GET | `/` | Upload form plus the five most recent runs. |
 | POST | `/check` | Form upload. Redirects to the verdict page. |

@@ -296,6 +296,21 @@ def _invite_link(request: Request, token: str) -> str:
     return f"{base}/invite/{token}"
 
 
+def _members(conn: Connection, org_id: str, me: str) -> list[dict]:
+    """everyone in this organisation. `org_members` is gated on membership, so
+    a member sees the list too - knowing who else is in the room is not an
+    admin-only fact, and hiding it would only make the product feel smaller."""
+    rows = conn.execute("SELECT * FROM org_members(%s)", (org_id,)).fetchall()
+    return [dict(row, when=_when(row["joined_at"].timestamp()),
+                 is_me=str(row["user_id"]) == str(me)) for row in rows]
+
+
+def _admin_count(members: list[dict]) -> int:
+    # so the page can say "the only admin" rather than offering a button whose
+    # only possible outcome is the database refusing it.
+    return sum(1 for member in members if member["role"] == "admin")
+
+
 @app.get("/team")
 def team_page(request: Request, user: CurrentUser | None = Depends(web_user)):
     routed = _require_web(request, user)
@@ -303,8 +318,44 @@ def team_page(request: Request, user: CurrentUser | None = Depends(web_user)):
         return routed
     user, org_id = routed
     context = {"active": "team", **_nav(user, org_id)}
-    if context["current_role"] == "admin":
+    with scoped_connection(user.id) as conn:
+        context["members"] = _members(conn, org_id, user.id)
+        context["admin_count"] = _admin_count(context["members"])
+        if context["current_role"] == "admin":
+            context["invites"] = _invites(conn, org_id)
+    return templates.TemplateResponse(request, "team.html", context)
+
+
+@app.post("/team/role")
+def team_set_role(request: Request, user: CurrentUser | None = Depends(web_user),
+                  member_id: str = Form(...), role: str = Form(...)):
+    """promoting or demoting a teammate.
+
+    separate from inviting on purpose: "let this person in" and "change what
+    this person can do" are different intentions, and they used to ride the
+    same button. the database refuses to leave an organisation with no admin,
+    so the one click that could lock everyone out is answered with a reason.
+    """
+    routed = _require_web(request, user)
+    if isinstance(routed, RedirectResponse):
+        return routed
+    user, org_id = routed
+    context = {"active": "team", **_nav(user, org_id)}
+    try:
         with scoped_connection(user.id) as conn:
+            conn.execute("SELECT set_member_role(%s, %s, %s)", (org_id, member_id, role))
+    except Exception as error:
+        context["error"] = str(error).strip().splitlines()[0]
+    else:
+        context["role_changed"] = role
+    # re-read after the change so the page shows what is true now, including
+    # the caller's own role if they just changed it.
+    context.update(_nav(user, org_id))
+    context["active"] = "team"
+    with scoped_connection(user.id) as conn:
+        context["members"] = _members(conn, org_id, user.id)
+        context["admin_count"] = _admin_count(context["members"])
+        if context["current_role"] == "admin":
             context["invites"] = _invites(conn, org_id)
     return templates.TemplateResponse(request, "team.html", context)
 

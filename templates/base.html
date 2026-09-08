@@ -53,6 +53,11 @@
                     border: 1px solid var(--line); border-radius: 7px; background: #fff;
                     color: var(--teal); cursor: pointer; }
   .linkbox button:hover { background: #f2f8f8; }
+  /* a button that performs an action but should not shout: inline in a table
+     row, next to the thing it acts on. */
+  .linkish { font: inherit; font-size: 13px; background: none; border: 0; padding: 0;
+             color: var(--teal); cursor: pointer; }
+  .linkish:hover { text-decoration: underline; }
   /* the findings checklist. an unticked finding is dimmed and sunk, never hidden. */
   .finding { display: flex; gap: 13px; align-items: flex-start; transition: opacity .15s; }
   .finding .tick { margin-top: 3px; flex: none; width: 16px; height: 16px;

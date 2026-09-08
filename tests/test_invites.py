@@ -268,3 +268,172 @@ def test_only_an_admin_can_invite(org, supabase_env):
         with service_connection() as conn:
             conn.execute("delete from org_member where user_id = %s", (member_id,))
             conn.execute("delete from auth.users where id = %s", (member_id,))
+
+
+# ---------------------------------------------------------------------------
+# an invite is for someone who is not here yet; a role change is its own act.
+
+
+def test_inviting_someone_already_in_the_team_is_refused(org):
+    """it used to be accepted, and quietly rewrote the role they already had
+    on their next sign-in - "let this person in" and "change what this person
+    can do" riding one button, with only one of them named on it."""
+    import psycopg
+    from app.db import scoped_connection
+
+    with scoped_connection(org["user_id"]) as conn:
+        with pytest.raises(psycopg.errors.RaiseException) as raised:
+            conn.execute("SELECT invite_to_organization(%s, %s, %s)",
+                         (org["org_id"], org["email"], "member"))
+    message = str(raised.value)
+    assert "already an admin" in message
+    # the refusal has to say what to do instead, or it is just a wall.
+    assert "members list" in message
+
+
+def test_the_member_list_names_everyone_in_your_own_org_and_no_others(org):
+    from app.db import scoped_connection
+
+    with scoped_connection(org["user_id"]) as conn:
+        rows = conn.execute("SELECT * FROM org_members(%s)", (org["org_id"],)).fetchall()
+
+    assert [row["email"] for row in rows] == [org["email"]]
+    assert rows[0]["role"] == "admin"
+
+
+def test_a_stranger_cannot_read_another_orgs_member_list(org, supabase_env):
+    require_stack(supabase_env)
+    import psycopg
+    from app.db import scoped_connection, service_connection
+
+    outsider = uuid.uuid4()
+    with service_connection() as conn:
+        conn.execute("""insert into auth.users (id, instance_id, email, aud, role,
+                                                email_confirmed_at, created_at, updated_at)
+                        values (%s, '00000000-0000-0000-0000-000000000000',
+                                %s, 'authenticated', 'authenticated', now(), now(), now())""",
+                     (outsider, f"outsider-{outsider.hex[:8]}@example.test"))
+    try:
+        with scoped_connection(str(outsider)) as conn:
+            with pytest.raises(psycopg.errors.RaiseException, match="not a member"):
+                conn.execute("SELECT * FROM org_members(%s)", (org["org_id"],))
+    finally:
+        with service_connection() as conn:
+            conn.execute("delete from auth.users where id = %s", (outsider,))
+
+
+def test_the_only_admin_cannot_demote_themselves(org):
+    """an organisation with no admin can never invite, never change a role and
+    never make itself an admin again. one click, locked forever - so it is
+    refused by name rather than left as a trap."""
+    import psycopg
+    from app.db import scoped_connection
+
+    with scoped_connection(org["user_id"]) as conn:
+        with pytest.raises(psycopg.errors.RaiseException) as raised:
+            conn.execute("SELECT set_member_role(%s, %s, %s)",
+                         (org["org_id"], org["user_id"], "member"))
+    assert "only admin" in str(raised.value)
+
+    with scoped_connection(org["user_id"]) as conn:
+        still = conn.execute("select role from org_member where org_id=%s and user_id=%s",
+                             (org["org_id"], org["user_id"])).fetchone()
+    assert still["role"] == "admin", "a refused demotion must change nothing"
+
+
+def test_an_admin_can_be_demoted_once_another_admin_exists(org, supabase_env):
+    require_stack(supabase_env)
+    from app.db import scoped_connection, service_connection
+
+    second = uuid.uuid4()
+    with service_connection() as conn:
+        conn.execute("""insert into auth.users (id, instance_id, email, aud, role,
+                                                email_confirmed_at, created_at, updated_at)
+                        values (%s, '00000000-0000-0000-0000-000000000000',
+                                %s, 'authenticated', 'authenticated', now(), now(), now())""",
+                     (second, f"second-{second.hex[:8]}@example.test"))
+        conn.execute("insert into org_member (org_id, user_id, role) values (%s, %s, 'admin')",
+                     (org["org_id"], second))
+    try:
+        with scoped_connection(org["user_id"]) as conn:
+            conn.execute("SELECT set_member_role(%s, %s, %s)",
+                         (org["org_id"], org["user_id"], "member"))
+            role = conn.execute("select role from org_member where org_id=%s and user_id=%s",
+                                (org["org_id"], org["user_id"])).fetchone()["role"]
+        assert role == "member"
+    finally:
+        with service_connection() as conn:
+            conn.execute("update org_member set role='admin' where org_id=%s and user_id=%s",
+                         (org["org_id"], org["user_id"]))
+            conn.execute("delete from org_member where user_id = %s", (second,))
+            conn.execute("delete from auth.users where id = %s", (second,))
+
+
+def test_a_member_cannot_change_anyone_s_role(org, supabase_env):
+    require_stack(supabase_env)
+    import psycopg
+    from app.db import scoped_connection, service_connection
+
+    plain = uuid.uuid4()
+    with service_connection() as conn:
+        conn.execute("""insert into auth.users (id, instance_id, email, aud, role,
+                                                email_confirmed_at, created_at, updated_at)
+                        values (%s, '00000000-0000-0000-0000-000000000000',
+                                %s, 'authenticated', 'authenticated', now(), now(), now())""",
+                     (plain, f"plain-{plain.hex[:8]}@example.test"))
+        conn.execute("insert into org_member (org_id, user_id, role) values (%s, %s, 'member')",
+                     (org["org_id"], plain))
+    try:
+        with scoped_connection(str(plain)) as conn:
+            with pytest.raises(psycopg.errors.RaiseException, match="only an admin"):
+                conn.execute("SELECT set_member_role(%s, %s, %s)",
+                             (org["org_id"], plain, "admin"))
+    finally:
+        with service_connection() as conn:
+            conn.execute("delete from org_member where user_id = %s", (plain,))
+            conn.execute("delete from auth.users where id = %s", (plain,))
+
+
+def test_a_role_is_only_ever_admin_or_member(org):
+    import psycopg
+    from app.db import scoped_connection
+
+    with scoped_connection(org["user_id"]) as conn:
+        with pytest.raises(psycopg.errors.RaiseException, match="admin or member"):
+            conn.execute("SELECT set_member_role(%s, %s, %s)",
+                         (org["org_id"], org["user_id"], "owner"))
+
+
+def test_the_team_page_lists_members_and_offers_the_role_switch(client, org):
+    """with a second person in the org there is a real role switch to offer -
+    the single-admin case is covered separately, and shows a reason instead."""
+    from app.db import service_connection
+
+    other = uuid.uuid4()
+    with service_connection() as conn:
+        conn.execute("""insert into auth.users (id, instance_id, email, aud, role,
+                                                email_confirmed_at, created_at, updated_at)
+                        values (%s, '00000000-0000-0000-0000-000000000000',
+                                %s, 'authenticated', 'authenticated', now(), now(), now())""",
+                     (other, f"mate-{other.hex[:8]}@example.test"))
+        conn.execute("insert into org_member (org_id, user_id, role) values (%s, %s, 'member')",
+                     (org["org_id"], other))
+    try:
+        response = client.get("/team")
+        assert response.status_code == 200
+        assert org["email"] in response.text
+        assert f"mate-{other.hex[:8]}@example.test" in response.text
+        assert "/team/role" in response.text
+        assert "make admin" in response.text      # the other one is a member
+    finally:
+        with service_connection() as conn:
+            conn.execute("delete from org_member where user_id = %s", (other,))
+            conn.execute("delete from auth.users where id = %s", (other,))
+
+
+def test_the_page_says_only_admin_rather_than_offering_a_doomed_button(client, org):
+    """the database refuses to leave an organisation with no admin. a button
+    whose only outcome is that refusal is worse than a sentence saying why."""
+    response = client.get("/team")
+    assert "the only admin" in response.text
+    assert "make member" not in response.text

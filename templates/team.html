@@ -41,6 +41,42 @@ function copyInvite(button) {
 </script>
 {% endif %}
 
+{% if role_changed %}
+<div class="card" style="border-color:var(--green)">
+  <p style="color:var(--green)">role updated to {{ role_changed }}.</p>
+</div>
+{% endif %}
+
+<h1 style="font-size:17px;margin:26px 0 10px">members</h1>
+<div class="card">
+  <table>
+    <tr><th>email</th><th>role</th><th>joined</th>{% if current_role == 'admin' %}<th></th>{% endif %}</tr>
+    {% for member in members %}
+    <tr>
+      <td>{{ member.email }}{% if member.is_me %} <span class="muted">(you)</span>{% endif %}</td>
+      <td>{{ member.role }}</td>
+      <td>{{ member.when }}</td>
+      {% if current_role == 'admin' %}
+      <td style="text-align:right">
+        {% if member.role == 'admin' and admin_count == 1 %}
+        {# the database refuses this, and would be right to: an organisation
+           with no admin can never invite or change a role again. saying so
+           here is kinder than a button whose only outcome is an error. #}
+        <span class="muted">the only admin</span>
+        {% else %}
+        <form action="/team/role" method="post" style="display:inline">
+          <input type="hidden" name="member_id" value="{{ member.user_id }}">
+          <input type="hidden" name="role" value="{% if member.role == 'admin' %}member{% else %}admin{% endif %}">
+          <button type="submit" class="linkish">make {% if member.role == 'admin' %}member{% else %}admin{% endif %}</button>
+        </form>
+        {% endif %}
+      </td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </table>
+</div>
+
 {% if current_role == 'admin' %}
 <div class="card">
   <form action="/team/invite" method="post">
