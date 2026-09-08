@@ -19,8 +19,3 @@ pytest==8.4.2
 psycopg[binary]==3.2.3
 psycopg-pool==3.2.4
 python-dotenv==1.0.1
-
-# audit report -> pdf. headless chromium renders the exact same html/css the
-# browser would (flexbox cards included), which xhtml2pdf-style pure-python
-# renderers can't. after installing, run once: playwright install chromium
-playwright==1.62.0

@@ -601,11 +601,10 @@ def audit_report(request: Request, user: CurrentUser | None = Depends(web_user),
     """the paid deliverable, rendered live from everything stored: collected
     history (real waste math) plus blocked pre-send checks.
 
-    on screen this carries a small back-to-the-app / download-pdf toolbar
-    (report.py marks it .noprint); the pdf export below renders the same
-    document without it, since neither link means anything inside a file."""
+    on screen this carries a small back-to-the-app toolbar (report.py marks it
+    .noprint), so the document the browser prints is exactly the file that
+    gets forwarded to a recipient's boss."""
     from fastapi.responses import HTMLResponse
-    from urllib.parse import urlencode
 
     routed = _require_web(request, user)
     if isinstance(routed, RedirectResponse):
@@ -615,39 +614,11 @@ def audit_report(request: Request, user: CurrentUser | None = Depends(web_user),
     from app.audit import assemble_audit
     from app.report import render_report
 
-    query = urlencode({"customer": customer, "period": period})
     with scoped_connection(user.id) as conn:
         html = render_report(
-            assemble_audit(conn, org_id, customer, period),
-            back_href="/", pdf_href=f"/audit-report.pdf?{query}",
+            assemble_audit(conn, org_id, customer, period), back_href="/",
         )
         return HTMLResponse(html)
-
-
-@app.get("/audit-report.pdf")
-def audit_report_pdf(request: Request, user: CurrentUser | None = Depends(web_user),
-                     customer: str = "your company", period: str = "collected window"):
-    """the same document as /audit-report, rendered to an actual pdf file
-    (headless chromium via report_pdf.py) rather than left to the browser's
-    own print dialog, so one click downloads it."""
-    from fastapi.responses import Response
-
-    routed = _require_web(request, user)
-    if isinstance(routed, RedirectResponse):
-        return routed
-    user, org_id = routed
-
-    from app.audit import assemble_audit
-    from app.report import render_report
-    from app.report_pdf import html_to_pdf
-
-    with scoped_connection(user.id) as conn:
-        html = render_report(assemble_audit(conn, org_id, customer, period))
-    pdf_bytes = html_to_pdf(html)
-    return Response(
-        content=pdf_bytes, media_type="application/pdf",
-        headers={"Content-Disposition": 'attachment; filename="messaging-audit.pdf"'},
-    )
 
 
 @app.post("/api/acknowledge")

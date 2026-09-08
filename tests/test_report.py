@@ -57,20 +57,26 @@ def test_untrusted_text_is_escaped():
 
 
 def test_no_toolbar_by_default():
-    """the sample/preview render and the pdf export both call render_report
-    with neither href set - the document that gets forwarded stays exactly
-    the audit, nothing else."""
+    """the sample/preview render calls render_report without back_href - the
+    document that gets forwarded stays exactly the audit, nothing else."""
     html_out = render_report(sample_audit())
     assert '<div class="toolbar' not in html_out
-    assert "download pdf" not in html_out
 
 
 def test_the_toolbar_appears_on_screen_and_is_marked_noprint():
-    html_out = render_report(sample_audit(), back_href="/", pdf_href="/audit-report.pdf?x=1")
+    html_out = render_report(sample_audit(), back_href="/")
     assert 'class="toolbar noprint"' in html_out
     assert 'href="/"' in html_out
-    assert 'href="/audit-report.pdf?x=1"' in html_out
     assert "@media print" in html_out and ".noprint" in html_out
+
+
+def test_the_report_never_offers_a_pdf_download():
+    """the pdf export is gone: the document is printed by the browser, not
+    rendered server-side. no surface may advertise a download that 404s."""
+    for html_out in (render_report(sample_audit()),
+                     render_report(sample_audit(), back_href="/")):
+        assert "download pdf" not in html_out.lower()
+        assert ".pdf" not in html_out
 
 
 def test_naming_rules():

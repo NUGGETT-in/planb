@@ -81,8 +81,7 @@ Detail: [03-check-pipeline.md](03-check-pipeline.md).
 | [`enrich.py`](../app/enrich.py) | 114 | Fills missing campaign names and channels from the campaigns/search API. |
 | [`report_ingest.py`](../app/report_ingest.py) | 159 | Downloads and parses a dashboard CSV export, the only route to WhatsApp metadata. |
 | [`audit.py`](../app/audit.py) | 162 | Assembles stored history and check runs into the audit data contract. |
-| [`report.py`](../app/report.py) | 249 | Renders that contract as one self-contained HTML document. |
-| [`report_pdf.py`](../app/report_pdf.py) | 30 | Renders that same HTML to a pdf file via headless chromium, for the audit report's download-pdf button. |
+| [`report.py`](../app/report.py) | 246 | Renders that contract as one self-contained HTML document. |
 
 Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
@@ -90,7 +89,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 1034 | FastAPI app, 31 routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 1005 | FastAPI app, 30 routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 268 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
 | [`db.py`](../app/db.py) | 81 | The connection pool. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |
@@ -150,7 +149,6 @@ have to scrape HTML.
 | POST | `/api/report-import` | Ingest a dashboard report export and backfill names and channels. |
 | POST | `/api/org/invite` | An admin invites a teammate by email; it is matched to their account on first sign-in. |
 | GET | `/audit-report` | Render the audit live from everything stored. |
-| GET | `/audit-report.pdf` | The same document, rendered to a pdf file for one-click download. |
 | GET | `/api/auth-config` | The two public supabase values a client needs to sign in directly - the extension's own login screen asks for these instead of hardcoding a project. |
 | GET | `/api/me` | Who a bearer token belongs to and which organisations it can act within - the extension calls this once, right after sign-in. |
 

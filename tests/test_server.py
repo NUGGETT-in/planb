@@ -231,15 +231,14 @@ def test_the_team_page_shows_an_invite_without_crashing(client):
     assert "renuka@example.test" in page.text
 
 
-def test_audit_report_has_a_back_link_and_a_pdf_download(client):
+def test_audit_report_has_a_back_link_and_no_pdf_download(client):
     page = client.get("/audit-report")
     assert page.status_code == 200
     assert 'href="/"' in page.text
-    assert "/audit-report.pdf" in page.text
+    assert ".pdf" not in page.text
 
 
-def test_audit_report_pdf_downloads_a_real_pdf(client):
-    response = client.get("/audit-report.pdf")
-    assert response.status_code == 200
-    assert response.headers["content-type"] == "application/pdf"
-    assert response.content.startswith(b"%PDF")
+def test_the_pdf_export_route_is_gone(client):
+    """the server-side pdf render was removed; nothing should still answer on
+    the old path, and nothing should link to it."""
+    assert client.get("/audit-report.pdf").status_code == 404
