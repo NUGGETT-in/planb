@@ -64,7 +64,7 @@ capture arrived, without the engine changing.
 |---|---|---|
 | [`har_parser.py`](../app/har_parser.py) | 89 | HAR bytes to a list of captured responses. Format-generic, vendor-blind. |
 | [`extraction.py`](../app/extraction.py) | 147 | Captured responses to one flat field dict, driven by a vendor ruleset. |
-| [`check_engine.py`](../app/check_engine.py) | 413 | Field dict plus rulepack to a verdict. Ten logic types, all fixed functions. |
+| [`check_engine.py`](../app/check_engine.py) | 457 | Field dict plus rulepack to a verdict. Ten logic types, all fixed functions. Prices each finding via `pricing.py`. |
 | [`brief.py`](../app/brief.py) | 452 | A sheet saying what a campaign was asked to be: workbook parsing, snapshotting, normalised comparison. |
 | [`brief_match.py`](../app/brief_match.py) | 133 | Which sheet row is the campaign on screen. Pin, then channel and name, then candidates for a human. |
 | [`brief_drive.py`](../app/brief_drive.py) | 88 | A pasted Google Sheets link to xlsx bytes. No OAuth: the sheet's own "anyone with the link - viewer" setting is the access control. |
@@ -89,12 +89,13 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 1110 | FastAPI app, 32 routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 1118 | FastAPI app, 32 routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 268 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
 | [`db.py`](../app/db.py) | 81 | The connection pool. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |
 | [`auth.py`](../app/auth.py) | 166 | Verifies a supabase session (bearer token for the api/extension, cookies with silent refresh for the browser pages) and resolves which organisation(s) a request acts within. |
-| [`acknowledge.py`](../app/acknowledge.py) | 76 | A marketer marking a finding intentional, applied when a run is read and never written into it. |
+| [`acknowledge.py`](../app/acknowledge.py) | 94 | A marketer marking a finding intentional, applied when a run is read and never written into it. Also totals a run's saving, counting only findings still outstanding. |
+| [`pricing.py`](../app/pricing.py) | 153 | What catching a finding was worth, in rupees, sized on the account's own collected history - or an explicit reason it cannot be sized. |
 | [`mailer.py`](../app/mailer.py) | 113 | The one email this product sends: an invite. Returns why it did or did not send, so a silent failure cannot look like a delivery. |
 | [`identity.py`](../app/identity.py) | 39 | The key a campaign keeps across re-checks. Depends on nothing, so anything may use it. |
 

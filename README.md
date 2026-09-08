@@ -64,7 +64,7 @@ The two middle stages are driven by **data files, not code**:
   MoEngage ruleset is at version 8, covering five channels and two push editor
   generations). Adding a field is a JSON edit.
 - `rulepacks/pack_v1.yaml` says *what to check*.
-  It is at rulepack version 6, 26 rules; adding a check built from an existing
+  It is at rulepack version 7, 26 rules; adding a check built from an existing
   logic type is a YAML edit.
 
 Only a genuinely new *kind* of check touches Python. That is why the same engine

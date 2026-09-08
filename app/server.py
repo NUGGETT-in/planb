@@ -43,7 +43,7 @@ from app.brief import brief_as_campaign, parse_brief
 from app.brief_drive import extract_sheet_id, fetch_sheet_bytes
 from app.brief_match import resolve as resolve_brief
 from app.store import (clear_brief_pin, get_acknowledgements, get_brief_pin, get_run,
-                       latest_brief, list_briefs, list_runs, save_brief,
+                       latest_brief, list_briefs, list_history, list_runs, save_brief,
                        save_capture, save_check_run, set_acknowledgement,
                        set_brief_pin)
 
@@ -115,7 +115,14 @@ def _process(conn: Connection, org_id: str, user_id: str, data: bytes, filename:
         # a sheet exists but this campaign's row could not be identified. that is
         # a different problem from having no sheet, and says so.
         brief = {"unmatched_reason": match["reason"]}
-    verdict = run_checks(extracted, network=network, brief=brief)
+
+    # the account's own collected campaigns, so a finding can say what catching
+    # it was worth. a draft carries a segment definition, never a headcount, so
+    # this is the only honest source of an audience size - and with no history
+    # the findings still stand, each saying it could not be sized rather than
+    # reporting a zero that reads as "free". see app/pricing.py.
+    verdict = run_checks(extracted, network=network, brief=brief,
+                         history=list_history(conn, org_id))
 
     capture_id = save_capture(conn, org_id, user_id, filename, vendor, f"{org_id}/{raw_name}", extracted)
     return save_check_run(conn, org_id, capture_id, verdict)
@@ -490,6 +497,7 @@ def run_page(request: Request, run_id: str, user: CurrentUser | None = Depends(w
     return templates.TemplateResponse(request, "result.html", {
         "active": "check", "run": run, "when": _when(run["created_at"]), **_nav(user, org_id),
         "findings": view["findings"], "outstanding": view["outstanding"],
+        "saving_rupees": view["saving_rupees"], "sizing_note": view["sizing_note"],
         "campaign_key": key, "brief": brief,
         "extracted_keys": sorted(run["fields"].keys()),
         "summary": build_summary(run["fields"]),

@@ -69,8 +69,26 @@ def outstanding(findings_view: list[dict], checks_run: int = 0) -> dict:
 def decorate_run(run: dict, acknowledged_rule_ids) -> dict:
     """one call for a stored run: findings annotated and reordered, plus the
     outstanding summary. `run` itself is left alone."""
+    from app.pricing import rupees
+
     view = apply_to_findings(run.get("findings", []), acknowledged_rule_ids)
+    for finding in view:
+        paise = finding.get("estimated_saving_paise") or 0
+        # rendered here rather than in the template so every surface that reads
+        # a run - the page, the panel, a future export - says the figure the
+        # same way, in lakh and crore rather than raw digits.
+        finding["saving_rupees"] = rupees(paise) if paise > 0 else ""
+
+    # what this run was worth, counting only findings still outstanding: a
+    # marketer who has marked something intentional has decided to send it, and
+    # claiming credit for a saving they declined would be a lie in our favour.
+    still_open = sum(f.get("estimated_saving_paise") or 0
+                     for f in view if not f.get("acknowledged"))
     return {
         "findings": view,
         "outstanding": outstanding(view, run.get("checks_run", 0)),
+        "saving_paise": still_open,
+        "saving_rupees": rupees(still_open) if still_open > 0 else "",
+        "sizing_basis": run.get("sizing_basis", ""),
+        "sizing_note": run.get("sizing_note", ""),
     }

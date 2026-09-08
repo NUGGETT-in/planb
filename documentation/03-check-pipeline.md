@@ -387,9 +387,47 @@ Rules that ended in `not_verified` are not counted, because they did not run.
 
 ## The rulepack
 
-[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 6` and holds 26
+[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 7` and holds 26
 rules. The filename is the pack's identity; the `version` field inside is what
 gets stored with every run.
+
+### What a catch was worth
+
+Five rules carry a `cost` block. It names the arithmetic, not the number:
+
+```yaml
+cost: { model: extra_segments, why: "the message still arrives; the waste is
+        the extra billed segments, on every send" }
+```
+
+Two models exist. `wasted_sends` is for a send that was paid for and could not
+do its job — an unresolved token, a dead link, a link whose personalisation
+never resolved — and its quantity is the whole audience. `extra_segments` is
+for a send that arrives but is overcharged, currently only the SMS unicode
+rule, and its quantity is the difference in billed segments.
+
+The audience is the hard part, and the reason this took a module of its own
+([`pricing.py`](../app/pricing.py)). A draft carries a segment *definition*,
+never a headcount, so there is nothing in the capture to multiply by. The
+number therefore comes from the account's own collected history: the **median**
+real send size on that channel. Median rather than mean, because the real
+account holds an 11.8-million-send campaign that would drag a mean an order of
+magnitude away from typical, and an estimate a customer can dismiss in one
+question is worse than no estimate.
+
+Three refusals keep the figures defensible:
+
+- No history for that channel, no figure. The finding still fires and carries
+  `cost_unknown` naming why. A zero meaning "we don't know" and a zero meaning
+  "this is free" must never look the same.
+- No `cost` block, no cost. The compliance rules are legal exposure rather than
+  a per-message charge, and pricing one would make every figure arguable.
+- An acknowledged finding stops counting toward the run's total. A marketer who
+  marked something intentional has decided to send it.
+
+Every figure travels with the arithmetic that produced it and the sentence
+saying what it was sized on, because a number a customer cannot interrogate is
+a number they will not repeat to their boss.
 
 | # | Rule | Sev | Det | Channels | Requires | Logic |
 |---|---|---|---|---|---|---|

@@ -76,10 +76,19 @@ def _describe(items: list) -> str:
 
 
 def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = False,
-               brief: dict | None = None, input_kind: str = "campaign") -> dict:
+               brief: dict | None = None, input_kind: str = "campaign",
+               history: list[dict] | None = None) -> dict:
     """evaluate every applicable rule. `campaign` is the extraction result's fields
     plus metadata: {vendor, matched, fields: {...}}. network=False keeps the run
-    offline; network-dependent rules then report could_not_verify."""
+    offline; network-dependent rules then report could_not_verify.
+
+    `history` is the organisation's collected campaign records. it is what lets
+    a finding carry a rupee figure: a draft knows its segment definition but
+    never how many people that is, so the audience comes from what this
+    account's own campaigns on this channel actually reached. without it the
+    findings still stand, and each one says it could not be sized rather than
+    reporting a zero that reads like "this is free". see app/pricing.py.
+    """
     started = time.monotonic()
     pack = load_rulepack(rulepack_name)
     fields = campaign.get("fields", {})
@@ -89,6 +98,14 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
     not_verified: list[dict] = []
     ran_clean = 0
     link_cache: dict = {}
+
+    # sized once per run, not once per finding: the answer depends only on the
+    # channel and the account's history, and re-deriving it per rule would make
+    # two findings on one campaign able to disagree about the audience.
+    from app.audit import load_rates
+    from app.pricing import audience_from_history
+    rates = load_rates()
+    sizing = audience_from_history(history or [], channel)
 
     for rule in pack["rules"]:
         # a rule may declare which inputs it is about. the pack is run over two
@@ -134,6 +151,7 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
         elif outcome.get("could_not_verify"):
             not_verified.append({"rule_id": rule["id"], "reason": outcome["reason"]})
         else:
+            _price(rule, outcome, channel, sizing, rates)
             findings.append(outcome)
 
     findings.sort(key=lambda f: (_SEVERITY_ORDER.get(f["severity"], 9), f["rule_id"]))
@@ -148,7 +166,33 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
         "checks_run": ran_clean + len(findings),
         "findings": findings,
         "not_verified": not_verified,
+        # what this run was worth, and on what basis. the basis travels with
+        # the figure so a customer reading "we saved you ₹18,400" can see the
+        # sentence that produced it without asking anyone.
+        "estimated_saving_paise": sum(f.get("estimated_saving_paise", 0) for f in findings),
+        "sizing_basis": sizing["basis"],
+        "sizing_note": sizing["note"],
     }
+
+
+def _price(rule: dict, finding: dict, channel: str, sizing: dict, rates: dict) -> None:
+    """attach the rupee value of catching this, in place.
+
+    a rule with no `cost` block is left at zero with no explanation, which is
+    correct: the compliance rules are not per-message charges and pretending
+    otherwise would make every figure in the product arguable. a rule that
+    *could* be costed but was not sized carries the reason instead, because a
+    zero meaning "we don't know" and a zero meaning "this is free" must never
+    look the same.
+    """
+    from app.pricing import value_finding
+
+    valued = value_finding(rule, finding, channel, sizing, rates)
+    finding["estimated_saving_paise"] = valued["paise"]
+    if valued["math"]:
+        finding["cost_math"] = valued["math"]
+    elif valued["why_not"]:
+        finding["cost_unknown"] = valued["why_not"]
 
 
 def _evaluate(rule: dict, fields: dict, network: bool,

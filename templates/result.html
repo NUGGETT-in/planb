@@ -83,6 +83,19 @@ dashboard. change anything in moengage's own ui, re-capture, and re-run to confi
 {% endfor %}
 {% endif %}
 
+{% if saving_rupees %}
+{# the headline the whole product exists to produce: not "you have problems"
+   but "sending this would have cost you that". acknowledged findings are
+   excluded upstream - claiming credit for a saving the marketer declined
+   would be a lie in our favour. #}
+<div class="card" style="border-color:var(--green);background:var(--green-soft)">
+  <p style="font-size:19px;font-weight:650;color:var(--green)">
+    catching this before it sent saves {{ saving_rupees }}</p>
+  <p class="muted" style="margin-top:6px">{{ sizing_note }}. every figure below shows
+  the arithmetic that produced it.</p>
+</div>
+{% endif %}
+
 {% if findings %}
 <h1 style="font-size:17px;margin:26px 0 10px">findings</h1>
 <p class="muted" style="margin-bottom:12px">tick means still to fix. untick anything
@@ -104,6 +117,15 @@ the verdict above is what the rules found either way.</p>
       </div>
       <p style="margin-top:10px">{{ f.message }}</p>
       {% if f.evidence %}<p class="muted evidence">{{ f.evidence }}</p>{% endif %}
+      {# what catching this was worth. the formula and its basis sit next to the
+         figure, because a number a customer cannot interrogate is a number they
+         will not repeat to their boss. #}
+      {% if f.saving_rupees %}
+      <p class="saving">catching this saves {{ f.saving_rupees }}</p>
+      <p class="muted">{{ f.cost_math }}</p>
+      {% elif f.cost_unknown %}
+      <p class="muted">cost not estimated: {{ f.cost_unknown }}</p>
+      {% endif %}
     </div>
   </div>
 </div>

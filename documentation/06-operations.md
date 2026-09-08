@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-278 tests across seventeen files, all local. Every MoEngage HTTP client is still
+292 tests across eighteen files, all local. Every MoEngage HTTP client is still
 monkeypatched, so the suite never touches MoEngage or the internet - but it
 does need the local Supabase stack running (`npx supabase start`), since
 isolation now comes from row level security rather than a fresh sqlite file
@@ -97,13 +97,14 @@ per test.
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 24 | Automatic capture and the pre-check refresh: the one-campaign buffer rule, measured freshness, and the consent and read-only lines |
 | [`test_panel_render.py`](../tests/test_panel_render.py) | 8 | What the panel draws: the brief checks counted rather than repeated, an empty checklist saying why it is empty, and no finding ever filtered out |
 | [`test_invites.py`](../tests/test_invites.py) | 24 | Invite links: the token is unguessable and expires, an expired invite joins nobody, a bad link reveals nothing, the wrong signed-in person is refused, re-inviting replaces rather than stacks, acceptance is ordered, inviting an existing member is refused, only an admin can invite or change a role, the last admin cannot demote themselves, and mail failures are reported rather than swallowed |
+| [`test_pricing.py`](../tests/test_pricing.py) | 14 | What a catch was worth: sized on the account's own history, the median so one giant campaign cannot distort it, no figure at all without a basis, compliance rules left uncosted, and an acknowledged finding stops counting |
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
 
 The database tests need the local supabase stack (`npx supabase start` -
 Docker) and the four `SUPABASE_*`/`DATABASE_URL` env vars from `.env.example`
 sourced first. Without them those tests **skip** with a plain message and the
-rest of the suite still runs: about 209 of these tests never touch postgres -
+rest of the suite still runs: about 223 of these tests never touch postgres -
 link classification, brief parsing and normalisation, the rulepack, the panel
 and badge, the docs drift guard - and losing them on a machine without Docker
 would mean nobody could check their own work locally. The skip lives on the
@@ -188,7 +189,7 @@ See [03-check-pipeline.md](03-check-pipeline.md) for the formats.
 
 | File | Controls |
 |---|---|
-| [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run (currently version 6, 26 rules) |
+| [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run (currently version 7, 26 rules) |
 | [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 8) |
 | [`../rulesets/demo.json`](../rulesets/demo.json) | The synthetic test vendor |
 | [`../rates.yaml`](../rates.yaml) | Per-channel rupee rates for the waste arithmetic |
@@ -294,14 +295,35 @@ decision, not a code change. The contract in
 [`deeplinks.py`](../app/deeplinks.py) is shaped so a browser-backed renderer
 slots in behind `follow_url` without touching the rules.
 
-### Findings carry no rupee figure
+### Findings carry no rupee figure — fixed
 
-[`check_engine.py`](../app/check_engine.py) sets `estimated_saving_paise` to 0 on
-every finding, while its own docstring promises "a paise saving where waste is
-quantifiable". Pre-send findings therefore contribute nothing to the audit's
-money total, and only collected history produces figures. The SMS unicode rule is
-the clearest candidate to fix first, since it already computes the extra segment
-count that the cost follows.
+Closed by [`pricing.py`](../app/pricing.py) and rulepack v7 (8 sep 2026). Five
+rules now carry a `cost` block naming the arithmetic — `wasted_sends` for a
+send that was paid for and could not do its job, `extra_segments` for one that
+arrives but is overcharged — and the engine prices each finding from it.
+
+The interesting problem was the audience. A draft carries a segment
+*definition*, never a headcount, so there is no number to multiply by, and
+inventing one would make every figure in the product worthless the first time
+a customer checked it. The audience therefore comes from the account's own
+collected history: the **median** real send size on that channel, median
+rather than mean because the real account holds an 11.8-million-send campaign
+that would drag a mean an order of magnitude away from typical.
+
+Three refusals hold the figures defensible:
+
+- **No history, no figure.** The finding still fires; it carries
+  `cost_unknown` naming why it could not be sized. A zero meaning "we don't
+  know" and a zero meaning "this is free" must never look the same.
+- **No cost block, no cost.** The compliance rules are legal exposure, not a
+  per-message charge, and dressing one as rupees would make every number in
+  the product arguable.
+- **An acknowledged finding stops counting.** A marketer who marked something
+  intentional has decided to send it; claiming credit for a saving they
+  declined would be a lie in our favour.
+
+Every figure travels with the arithmetic that produced it and the sentence
+saying what it was sized on.
 
 ### Version drift in the docs — fixed, and now guarded
 
@@ -377,10 +399,10 @@ rule's description is *accurate*, only that a count, a version, a severity and a
 channel list match. Reviewing the prose is still a human job — three of the four
 findings above were prose, and only one of them is now mechanically caught.
 
-### Deprecated FastAPI startup hook
+### Deprecated FastAPI startup hook — fixed
 
-`@app.on_event("startup")` emits a deprecation warning on every test run and is
-scheduled for removal. Lifespan handlers are the replacement.
+Closed 8 sep 2026 by the lifespan handler that prints the database's region on
+boot. There is no `on_event` left in the codebase.
 
 ### The size guard buffers first
 

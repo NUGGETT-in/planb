@@ -2,7 +2,7 @@
 # every rule: id, version, severity, determinism, optional applies_to.channels,
 # optional requires (dotted field paths that must exist), logic (a fixed type the
 # engine implements), finding (the one-sentence message, lowercase).
-version: 6
+version: 7
 rules:
   - id: campaign_named
     version: 1
@@ -81,6 +81,7 @@ rules:
     requires: [body]
     logic: { type: regex_absent, path: body, pattern: "\\{\\{[^}]*\\}\\}|\\{#[^#]*#\\}" }
     finding: "{n} personalisation tokens are unresolved. someone would receive the raw token instead of their name."
+    cost: { model: wasted_sends, why: "a message that reads hi {{first_name}} was paid for and did not do its job" }
 
   - id: unresolved_tokens_subject
     version: 2
@@ -90,6 +91,7 @@ rules:
     requires: [subject]
     logic: { type: regex_absent, path: subject, pattern: "\\{\\{[^}]*\\}\\}|\\{#[^#]*#\\}" }
     finding: "{n} personalisation tokens are unresolved in the subject or title. someone would see the raw token."
+    cost: { model: wasted_sends, why: "a raw token in the subject is the whole reason the message is not opened" }
 
   - id: sms_length
     version: 1
@@ -125,6 +127,7 @@ rules:
     requires: [links]
     logic: { type: links_resolve, path: links }
     finding: "{n} links in this campaign do not resolve. recipients would tap into nothing."
+    cost: { model: wasted_sends, why: "a campaign whose call to action is dead was paid for and cannot convert" }
 
   # a url built per recipient that never got its value. unlike an unresolved
   # token in copy, which looks silly, an unresolved token in a link is a 404 for
@@ -138,6 +141,7 @@ rules:
     requires: [links]
     logic: { type: urls_without_tokens, path: links }
     finding: "{n} links still contain an unresolved personalisation token, starting with {url}. every recipient who taps one lands on a broken page."
+    cost: { model: wasted_sends, why: "every recipient who taps lands on a broken page, so the send bought nothing" }
 
   # the deeplink case: the link answers, so links_resolve is happy, but it does
   # not answer with the page the campaign pointed at. a deeplink to a product
@@ -197,6 +201,7 @@ rules:
     requires: [body]
     logic: { type: sms_unicode_segments, path: body }
     finding: "unicode characters ({chars}) switch this {len}-char sms from gsm to ucs-2 encoding: {segs} billed segments instead of {gsm}. that multiplies the cost of every single send."
+    cost: { model: extra_segments, why: "the message still arrives; the waste is the extra billed segments, on every send" }
 
   # --- the brief: what this campaign was asked to be -------------------------
   # these compare the captured campaign against the sheet somebody filled in
