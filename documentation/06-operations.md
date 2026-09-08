@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-265 tests across seventeen files, all local. Every MoEngage HTTP client is still
+269 tests across seventeen files, all local. Every MoEngage HTTP client is still
 monkeypatched, so the suite never touches MoEngage or the internet - but it
 does need the local Supabase stack running (`npx supabase start`), since
 isolation now comes from row level security rather than a fresh sqlite file
@@ -96,7 +96,7 @@ per test.
 | [`test_deeplinks.py`](../tests/test_deeplinks.py) | 26 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 24 | Automatic capture and the pre-check refresh: the one-campaign buffer rule, measured freshness, and the consent and read-only lines |
 | [`test_panel_render.py`](../tests/test_panel_render.py) | 8 | What the panel draws: the brief checks counted rather than repeated, an empty checklist saying why it is empty, and no finding ever filtered out |
-| [`test_invites.py`](../tests/test_invites.py) | 11 | Invite links: the token is unguessable and expires, an expired invite joins nobody, a bad link reveals nothing, the wrong signed-in person is refused, and mail failures are reported rather than swallowed |
+| [`test_invites.py`](../tests/test_invites.py) | 15 | Invite links: the token is unguessable and expires, an expired invite joins nobody, a bad link reveals nothing, the wrong signed-in person is refused, re-inviting replaces rather than stacks, acceptance is ordered, only an admin can invite, and mail failures are reported rather than swallowed |
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
 

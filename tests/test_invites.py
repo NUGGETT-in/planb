@@ -8,6 +8,8 @@ email. these tests hold that line, and the expiry line with it.
 
 import uuid
 
+import pytest
+
 from tests.conftest import require_stack
 
 
@@ -175,3 +177,94 @@ def test_the_email_escapes_an_org_name_that_contains_markup():
     _, html = _body("<script>alert(1)</script>", "member", "https://x/i/1", "a@b.in")
     assert "<script>alert(1)</script>" not in html
     assert "&lt;script&gt;" in html
+
+
+def test_re_inviting_replaces_the_pending_invite_rather_than_stacking(org):
+    """found live, 8 sep 2026: three pending invites to the same address, two
+    of them stale, and acceptance picked one by arbitrary row order. the
+    invitee got admin from a forty-minute-old invite instead of the member
+    role the admin had just chosen. one pending invite per person, so there is
+    nothing to pick between."""
+    from app.db import scoped_connection
+
+    email = f"repeat-{uuid.uuid4().hex[:8]}@example.test"
+    with scoped_connection(org["user_id"]) as conn:
+        first = conn.execute("SELECT invite_to_organization(%s, %s, %s) AS id",
+                             (org["org_id"], email, "admin")).fetchone()["id"]
+        second = conn.execute("SELECT invite_to_organization(%s, %s, %s) AS id",
+                              (org["org_id"], email, "member")).fetchone()["id"]
+
+        rows = conn.execute(
+            """select role, token from org_invite
+                where org_id = %s and lower(email) = lower(%s) and accepted_at is null""",
+            (org["org_id"], email)).fetchall()
+
+    assert first == second, "re-inviting must update the pending row, not insert another"
+    assert len(rows) == 1
+    # the newest decision is the one that stands.
+    assert rows[0]["role"] == "member"
+
+
+def test_a_link_already_shared_still_works_after_the_role_is_corrected(org):
+    """an admin fixing a wrong role has often already sent the link. breaking
+    it would be a worse surprise than the role changing under it."""
+    from app.db import scoped_connection
+
+    email = f"corrected-{uuid.uuid4().hex[:8]}@example.test"
+    with scoped_connection(org["user_id"]) as conn:
+        conn.execute("SELECT invite_to_organization(%s, %s, %s)",
+                     (org["org_id"], email, "admin"))
+        token = conn.execute(
+            "select token from org_invite where org_id=%s and lower(email)=lower(%s)",
+            (org["org_id"], email)).fetchone()["token"]
+
+        conn.execute("SELECT invite_to_organization(%s, %s, %s)",
+                     (org["org_id"], email, "member"))
+        found = conn.execute("SELECT * FROM invite_by_token(%s)", (token,)).fetchone()
+
+    assert found is not None, "the shared link must still resolve"
+    assert found["role"] == "member", "and must show the corrected role"
+
+
+def test_accepting_is_ordered_rather_than_whichever_row_lands_first(org):
+    """the original loop had no ORDER BY. same inputs, different outcome - the
+    one thing this codebase refuses to do anywhere else."""
+    import re
+    from app.db import service_connection
+
+    with service_connection() as conn:
+        body = conn.execute(
+            "select prosrc from pg_proc where proname = 'accept_pending_invites'"
+        ).fetchone()["prosrc"]
+
+    assert re.search(r"order\s+by", body, re.I), "acceptance must have a defined order"
+    assert "expires_at > now()" in body, "and must never consume an expired invite"
+
+
+def test_only_an_admin_can_invite(org, supabase_env):
+    """the check that was working correctly all along, pinned so it stays that
+    way: a member posting the invite call directly is refused by the database,
+    not merely by a hidden form."""
+    require_stack(supabase_env)
+    import psycopg
+    from app.db import scoped_connection, service_connection
+
+    member_id = uuid.uuid4()
+    with service_connection() as conn:
+        conn.execute("""insert into auth.users (id, instance_id, email, aud, role,
+                                                email_confirmed_at, created_at, updated_at)
+                        values (%s, '00000000-0000-0000-0000-000000000000',
+                                %s, 'authenticated', 'authenticated', now(), now(), now())""",
+                     (member_id, f"plain-{member_id.hex[:8]}@example.test"))
+        conn.execute("insert into org_member (org_id, user_id, role) values (%s, %s, 'member')",
+                     (org["org_id"], member_id))
+
+    try:
+        with scoped_connection(str(member_id)) as conn:
+            with pytest.raises(psycopg.errors.RaiseException, match="only an admin"):
+                conn.execute("SELECT invite_to_organization(%s, %s, %s)",
+                             (org["org_id"], "someone@example.test", "admin"))
+    finally:
+        with service_connection() as conn:
+            conn.execute("delete from org_member where user_id = %s", (member_id,))
+            conn.execute("delete from auth.users where id = %s", (member_id,))
