@@ -54,7 +54,7 @@ store holds customer captures.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-242 tests across fifteen files, all local. Every MoEngage HTTP client is still
+251 tests across sixteen files, all local. Every MoEngage HTTP client is still
 monkeypatched, so the suite never touches MoEngage or the internet - but it
 does need the local Supabase stack running (`npx supabase start`), since
 isolation now comes from row level security rather than a fresh sqlite file
@@ -76,12 +76,13 @@ per test.
 | [`test_deeplinks.py`](../tests/test_deeplinks.py) | 26 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 24 | Automatic capture and the pre-check refresh: the one-campaign buffer rule, measured freshness, and the consent and read-only lines |
 | [`test_panel_render.py`](../tests/test_panel_render.py) | 8 | What the panel draws: the brief checks counted rather than repeated, an empty checklist saying why it is empty, and no finding ever filtered out |
+| [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
 
 The database tests need the local supabase stack (`npx supabase start` -
 Docker) and the four `SUPABASE_*`/`DATABASE_URL` env vars from `.env.example`
 sourced first. Without them those tests **skip** with a plain message and the
-rest of the suite still runs: about 195 of these tests never touch postgres -
+rest of the suite still runs: about 204 of these tests never touch postgres -
 link classification, brief parsing and normalisation, the rulepack, the panel
 and badge, the docs drift guard - and losing them on a machine without Docker
 would mean nobody could check their own work locally. The skip lives on the

@@ -20,8 +20,10 @@ two entry points do the same check work:
 """
 
 import json
+import os
 import time
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
@@ -48,7 +50,22 @@ from app.store import (clear_brief_pin, get_acknowledgements, get_brief_pin, get
 RAW_DIR = Path(__file__).resolve().parent.parent / "raw_uploads"
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "templates"))
 
-app = FastAPI(title="plan B")
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    """say where the data lives, on every boot.
+
+    the residency guard itself lives in the pool (app/db.py) and fires lazily,
+    on the first query - which means it can land in the middle of a request
+    log where nobody reads it. saying it at startup puts it above everything
+    else in the terminal, where whoever launched the server will see it.
+    """
+    from app.residency import describe
+    print(f"plan B database: {describe(os.environ.get('DATABASE_URL', ''))}")
+    yield
+
+
+app = FastAPI(title="plan B", lifespan=_lifespan)
 
 # the browser extension posts to /api/check from a chrome-extension:// origin,
 # carrying its own bearer token rather than a cookie, so no site cookie could

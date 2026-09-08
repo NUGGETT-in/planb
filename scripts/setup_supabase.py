@@ -48,9 +48,19 @@ def main() -> None:
 
     import psycopg
 
+    from app.residency import ResidencyError, check_configured_database, describe
+
     url = os.environ["DATABASE_URL"]
-    where = url.split("@")[-1].split("/")[0] if "@" in url else "the database"
-    print(f"connecting to {where} ...")
+    # this script is the one that puts a schema on a brand new project, so it
+    # is the last useful moment to notice the project is in the wrong region.
+    # it connects with raw psycopg rather than through app/db.py, so the check
+    # that lives in the pool does not cover it - it has to be asked for here.
+    try:
+        check_configured_database(url)
+    except ResidencyError as error:
+        fail(str(error))
+
+    print(f"connecting to {describe(url)} ...")
     try:
         conn = psycopg.connect(url, connect_timeout=15)
     except Exception as error:                       # noqa: BLE001 - any driver error

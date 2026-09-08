@@ -30,6 +30,8 @@ from dotenv import load_dotenv
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
+from app.residency import check_configured_database
+
 load_dotenv()  # must run before DATABASE_URL is read below - .env is never committed (see .gitignore)
 
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
@@ -42,6 +44,11 @@ def _get_pool() -> ConnectionPool:
     if _pool is None:
         if not DATABASE_URL:
             raise RuntimeError("DATABASE_URL is not set - copy .env.example to .env")
+        # where the database physically is, before a single row moves. this is
+        # the one choke point every process shares - server, scripts, tests -
+        # so the ap-south-1 lock in 06-technical-annex.md is checked here
+        # rather than trusted to whoever ran the setup wizard.
+        check_configured_database(DATABASE_URL)
         # dict_row so every store.py query reads back as {column: value}, the
         # same shape sqlite3.Row gave it before.
         _pool = ConnectionPool(DATABASE_URL, min_size=1, max_size=10, open=True,
