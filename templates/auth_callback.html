@@ -40,9 +40,18 @@
   const status = document.getElementById("status");
   const errorBox = document.getElementById("error");
 
+  // `message` is attacker-controlled: it comes out of the url fragment, which
+  // anybody can put anything in. this used to build the error with innerHTML,
+  // which meant a crafted sign-in link ran script on our own origin. text
+  // nodes and a real element instead - the link is fixed markup we build, and
+  // the message is never parsed as html.
   const fail = (message) => {
     status.textContent = "that did not work.";
-    errorBox.innerHTML = message + ' <a href="/login">back to sign in</a>';
+    errorBox.textContent = message + " ";
+    const back = document.createElement("a");
+    back.href = "/login";
+    back.textContent = "back to sign in";
+    errorBox.appendChild(back);
     errorBox.style.display = "block";
   };
 

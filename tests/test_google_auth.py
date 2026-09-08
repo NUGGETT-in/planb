@@ -89,3 +89,16 @@ def test_a_google_sign_in_still_accepts_pending_invites(client, org):
     server = _read("app", "server.py")
     session_route = server.split('@app.post("/auth/session")')[1].split("@app.post")[0]
     assert "accept_pending_invites" in session_route
+
+
+def test_the_callback_page_never_builds_its_error_with_innerhtml():
+    """the error text comes out of the url fragment, so anybody can put
+    anything in it. built with innerHTML - as this page was when it shipped -
+    a crafted sign-in link runs script on our own origin, which on a deployed
+    instance is a session-theft vector. text nodes only.
+    """
+    page = _read("templates", "auth_callback.html")
+    # the assignment, not the word: the comment above the fix names it.
+    assert not re.search(r"innerHTML\s*=", page)
+    assert "errorBox.textContent" in page
+    assert "createElement" in page
