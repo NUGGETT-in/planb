@@ -1,0 +1,91 @@
+"""
+signing in with google, and the properties that make it safe to.
+
+the shape worth protecting: this backend has never seen a credential, and
+adding google must not change that. the tokens arrive in a url fragment, which
+a browser does not transmit, so the callback route cannot see them even in
+principle - it renders a page that reads them client-side and posts them to
+the same /auth/session door password sign-in already uses.
+"""
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _read(*parts: str) -> str:
+    return (ROOT.joinpath(*parts)).read_text(encoding="utf-8")
+
+
+def test_the_callback_route_renders_without_a_session(client):
+    """someone arriving from google is by definition not signed in yet. the
+    callback must answer them, not bounce them to /login."""
+    client.cookies.clear()
+    response = client.get("/auth/callback", follow_redirects=False)
+    assert response.status_code == 200
+    assert "signing you in" in response.text
+
+
+def test_the_callback_route_never_reads_a_token_server_side():
+    """the fragment is the whole security property. if this route ever starts
+    reading query parameters for tokens, the tokens are in the access log."""
+    server = _read("app", "server.py")
+    body = server.split('@app.get("/auth/callback")')[1].split("@app.post")[0]
+    for leak in ("access_token", "refresh_token", "request.query_params", "request.url"):
+        assert leak not in body, f"the callback route must not touch {leak}"
+
+
+def test_the_login_page_offers_google_and_keeps_password_sign_in():
+    login = _read("templates", "login.html")
+    assert "continue with google" in login
+    assert "provider=google" in login
+    # the password path is not replaced. a google-only account cannot sign into
+    # the extension, so removing this would strand those users entirely.
+    assert "grant_type=password" in login
+
+
+def test_the_authorize_url_is_built_from_the_projects_own_supabase_url():
+    """never a host from the page's own location or anything a visitor can
+    influence - the same instinct as brief_drive constructing its own url."""
+    login = _read("templates", "login.html")
+    authorize = re.search(r"\$\{SUPABASE_URL\}/auth/v1/authorize", login)
+    assert authorize, "the authorize url must be built from SUPABASE_URL"
+    assert "redirect_to=${encodeURIComponent(back)}" in login, "the return url must be encoded"
+
+
+def test_the_return_url_is_this_apps_own_origin():
+    """so a deployment behind any domain returns to itself, and a pasted or
+    injected redirect_to cannot send a session somewhere else."""
+    login = _read("templates", "login.html")
+    assert "${window.location.origin}/auth/callback" in login
+
+
+def test_the_callback_page_clears_the_tokens_out_of_the_address_bar():
+    page = _read("templates", "auth_callback.html")
+    assert "history.replaceState" in page
+
+
+def test_the_callback_page_reports_what_google_actually_said():
+    """never silently pass, and never flatten a real reason into 'something
+    went wrong' - the same rule the check engine lives by."""
+    page = _read("templates", "auth_callback.html")
+    assert "error_description" in page
+    assert 'fragment.get("error")' in page
+
+
+def test_the_callback_page_posts_to_the_existing_session_door():
+    """one place turns tokens into a cookie session, for both sign-in paths.
+    two would eventually disagree about cookie flags or invite acceptance."""
+    page = _read("templates", "auth_callback.html")
+    assert '"/auth/session"' in page
+    assert "access_token, refresh_token" in page
+
+
+def test_a_google_sign_in_still_accepts_pending_invites(client, org):
+    """/auth/session runs accept_pending_invites, so an invited person joining
+    by google lands in the org that invited them rather than a new empty one.
+    google-verified emails are exactly what that matching wants."""
+    server = _read("app", "server.py")
+    session_route = server.split('@app.post("/auth/session")')[1].split("@app.post")[0]
+    assert "accept_pending_invites" in session_route

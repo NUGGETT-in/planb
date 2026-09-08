@@ -188,6 +188,19 @@ def login_page(request: Request):
     })
 
 
+@app.get("/auth/callback")
+def auth_callback(request: Request):
+    """where google sends someone back, by way of supabase.
+
+    it renders a page and nothing else. the tokens arrive in the url fragment,
+    which a browser never transmits, so this route cannot see them even in
+    principle - no access log, proxy or referer header on the path here can
+    hold a session. the page reads them client-side and posts them to
+    /auth/session, the same door password sign-in already uses.
+    """
+    return templates.TemplateResponse(request, "auth_callback.html", {})
+
+
 @app.post("/auth/session")
 def auth_session(payload: dict):
     """the login page calls supabase auth itself, then hands the resulting

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>signing you in - plan B</title>
+<style>
+  :root { --ink: #1f2e33; --gray: #5e7175; --line: #e3e9ea; --bg: #fafbfb; --card: #ffffff;
+          --teal: #028090; --red: #b32424; --red-soft: #fbebeb; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg);
+         color: var(--ink); min-height: 100vh; display: flex; align-items: center;
+         justify-content: center; padding: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+          padding: 30px; width: 100%; max-width: 360px; text-align: center; }
+  .wordmark { font-weight: 650; margin-bottom: 10px; }
+  .wordmark .dot { color: var(--teal); }
+  .sub { color: var(--gray); font-size: 14px; }
+  #error { display: none; background: var(--red-soft); color: var(--red); font-size: 13px;
+           padding: 10px 12px; border-radius: 8px; margin-top: 16px; text-align: left; }
+  a { color: var(--teal); }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="wordmark">plan <span class="dot">B</span></div>
+  <p class="sub" id="status">signing you in...</p>
+  <div id="error"></div>
+</div>
+
+<script>
+// google returns through supabase, which hands the tokens back in the url
+// FRAGMENT rather than the query string. that is the whole reason this page
+// exists: a fragment is never sent to a server, so the tokens cannot land in
+// an access log, a proxy, or a referer header on the way here. the page reads
+// them in the browser and posts them to /auth/session, which is the same door
+// password sign-in already goes through - the backend still never sees a
+// credential, only tokens it verifies.
+(async () => {
+  const status = document.getElementById("status");
+  const errorBox = document.getElementById("error");
+
+  const fail = (message) => {
+    status.textContent = "that did not work.";
+    errorBox.innerHTML = message + ' <a href="/login">back to sign in</a>';
+    errorBox.style.display = "block";
+  };
+
+  const fragment = new URLSearchParams(window.location.hash.slice(1));
+  const query = new URLSearchParams(window.location.search);
+
+  // google or supabase refusing is reported as it was given to us, not
+  // flattened into "something went wrong".
+  const problem = fragment.get("error_description") || fragment.get("error")
+               || query.get("error_description") || query.get("error");
+  if (problem) return fail(problem);
+
+  const access_token = fragment.get("access_token");
+  const refresh_token = fragment.get("refresh_token");
+  if (!access_token || !refresh_token) {
+    return fail("this sign-in link did not carry a session. it may have already been used.");
+  }
+
+  // drop the tokens out of the address bar before anything else, so a
+  // screenshot, a shoulder, or a shared browser history cannot carry them.
+  history.replaceState(null, "", window.location.pathname);
+
+  try {
+    const response = await fetch("/auth/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ access_token, refresh_token }),
+    });
+    if (!response.ok) throw new Error("could not start a session.");
+    window.location.href = "/";
+  } catch (error) {
+    fail(error.message);
+  }
+})();
+</script>
+</body>
+</html>

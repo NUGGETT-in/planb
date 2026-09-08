@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-292 tests across eighteen files, all local. Every MoEngage HTTP client is still
+301 tests across nineteen files, all local. Every MoEngage HTTP client is still
 monkeypatched, so the suite never touches MoEngage or the internet - but it
 does need the local Supabase stack running (`npx supabase start`), since
 isolation now comes from row level security rather than a fresh sqlite file
@@ -97,6 +97,7 @@ per test.
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 24 | Automatic capture and the pre-check refresh: the one-campaign buffer rule, measured freshness, and the consent and read-only lines |
 | [`test_panel_render.py`](../tests/test_panel_render.py) | 8 | What the panel draws: the brief checks counted rather than repeated, an empty checklist saying why it is empty, and no finding ever filtered out |
 | [`test_invites.py`](../tests/test_invites.py) | 24 | Invite links: the token is unguessable and expires, an expired invite joins nobody, a bad link reveals nothing, the wrong signed-in person is refused, re-inviting replaces rather than stacks, acceptance is ordered, inviting an existing member is refused, only an admin can invite or change a role, the last admin cannot demote themselves, and mail failures are reported rather than swallowed |
+| [`test_google_auth.py`](../tests/test_google_auth.py) | 9 | Google sign-in: the callback answers without a session, never reads a token server-side, the authorize url is built from our own project url, the return url is our own origin, tokens leave the address bar, and a refusal is reported as google gave it |
 | [`test_pricing.py`](../tests/test_pricing.py) | 14 | What a catch was worth: sized on the account's own history, the median so one giant campaign cannot distort it, no figure at all without a basis, compliance rules left uncosted, and an acknowledged finding stops counting |
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
@@ -104,7 +105,7 @@ per test.
 The database tests need the local supabase stack (`npx supabase start` -
 Docker) and the four `SUPABASE_*`/`DATABASE_URL` env vars from `.env.example`
 sourced first. Without them those tests **skip** with a plain message and the
-rest of the suite still runs: about 223 of these tests never touch postgres -
+rest of the suite still runs: about 231 of these tests never touch postgres -
 link classification, brief parsing and normalisation, the rulepack, the panel
 and badge, the docs drift guard - and losing them on a machine without Docker
 would mean nobody could check their own work locally. The skip lives on the
@@ -164,6 +165,40 @@ Prefer these over form fields so keys never transit the browser.
 
 Missing credentials produce a 422 naming both variables rather than a stack
 trace.
+
+### Signing in with Google
+
+Optional, and off until it is configured in Supabase - the button is on the
+login page either way, and without the provider enabled Supabase answers the
+authorize call with a plain error the callback page shows as-is.
+
+Two steps, neither of them in this codebase:
+
+1. **Google Cloud Console** - create an OAuth 2.0 Client ID (type: Web
+   application) with one authorised redirect URI:
+   `https://<project-ref>.supabase.co/auth/v1/callback`. That is *Supabase's*
+   callback, not ours: Google talks to Supabase, Supabase returns to us.
+2. **Supabase dashboard** - Authentication -> Providers -> Google, paste the
+   client id and secret. Then Authentication -> URL Configuration, add every
+   origin the app runs on (`http://localhost:8321` for development) to the
+   redirect allow-list, or Supabase refuses the return.
+
+How it fits what was already here: the tokens come back in the URL **fragment**,
+which a browser never sends to a server, so `/auth/callback` cannot see them
+even in principle - no access log, proxy or referer header on the way there can
+hold a session. The page reads them client-side and posts them to
+`/auth/session`, the same door password sign-in uses, so there is still exactly
+one place tokens become a cookie session and this backend still never sees a
+credential.
+
+Password sign-in stays enabled alongside it, deliberately: **the extension
+signs in with `grant_type=password`, so a Google-only account cannot use the
+panel at all.** Closing that needs `chrome.identity.launchWebAuthFlow` in the
+extension, which is its own piece of work and needs the extension id registered
+in the Google console.
+
+Sensible whichever way: Google-verified emails make `accept_pending_invites`
+stronger, since it matches on a verified address.
 
 Sending an invite email is optional, and off until these are set. With none of
 them the invite still works: the team page shows a link to copy and says

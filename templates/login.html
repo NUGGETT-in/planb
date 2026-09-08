@@ -24,12 +24,34 @@
   .toggle a { color: var(--teal); cursor: pointer; text-decoration: none; }
   #error { display: none; background: var(--red-soft); color: var(--red); font-size: 13px;
            padding: 10px 12px; border-radius: 8px; margin-top: 16px; }
+  /* google's button is deliberately not our teal: people look for google's own
+     colours, and dressing it as ours makes it read as a fake. */
+  .google { display: flex; align-items: center; justify-content: center; gap: 10px;
+            width: 100%; font: inherit; font-weight: 600; background: #fff; color: #3c4043;
+            border: 1px solid #dadce0; border-radius: 9px; padding: 10px; cursor: pointer;
+            margin-top: 0; }
+  .google:hover { background: #f8f9fa; }
+  .google svg { width: 18px; height: 18px; flex: none; }
+  .or { display: flex; align-items: center; gap: 12px; color: var(--gray);
+        font-size: 12px; margin: 18px 0 14px; }
+  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 </style>
 </head>
 <body>
 <div class="card">
   <div class="wordmark">plan <span class="dot">B</span></div>
   <div class="sub" id="mode-sub">sign in to your organisation's account</div>
+
+  <button type="button" class="google" id="google-btn">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.08-1.92 3.27-4.74 3.27-8.09z"/>
+      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/>
+      <path fill="#FBBC05" d="M5.84 14.11a6.6 6.6 0 0 1 0-4.22V7.05H2.18a11 11 0 0 0 0 9.9l3.66-2.84z"/>
+      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.05l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z"/>
+    </svg>
+    continue with google
+  </button>
+  <div class="or">or</div>
 
   <form id="auth-form">
     <label>email</label>
@@ -45,6 +67,21 @@
 <script>
 const SUPABASE_URL = {{ supabase_url | tojson }};
 const SUPABASE_ANON_KEY = {{ supabase_anon_key | tojson }};
+
+// google sign-in. the url is built here rather than pulled in with the supabase
+// client library, because this page has no dependencies and one button is not a
+// reason to acquire one. supabase does the oauth dance and returns to
+// /auth/callback with the tokens in the fragment - see that page for why the
+// fragment matters.
+//
+// this same button is both sign-in and sign-up: google either knows the person
+// or it does not, and asking them to pick first would be a question with no
+// meaning behind it.
+document.getElementById("google-btn").addEventListener("click", () => {
+  const back = `${window.location.origin}/auth/callback`;
+  window.location.href = `${SUPABASE_URL}/auth/v1/authorize`
+    + `?provider=google&redirect_to=${encodeURIComponent(back)}`;
+});
 
 let mode = "signin"; // or "signup"
 const form = document.getElementById("auth-form");
