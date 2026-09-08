@@ -77,7 +77,7 @@ Detail: [03-check-pipeline.md](03-check-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`collector.py`](../app/collector.py) | 174 | Pages MoEngage's campaign-stats API, normalises metrics across variable nesting. |
+| [`collector.py`](../app/collector.py) | 189 | Pages MoEngage's campaign-stats API, normalises metrics across variable nesting. `records_from_stats_payload` is that normalisation on its own, so an archived response replays through the same arithmetic as a live one. |
 | [`enrich.py`](../app/enrich.py) | 114 | Fills missing campaign names and channels from the campaigns/search API. |
 | [`report_ingest.py`](../app/report_ingest.py) | 159 | Downloads and parses a dashboard CSV export, the only route to WhatsApp metadata. |
 | [`audit.py`](../app/audit.py) | 162 | Assembles stored history and check runs into the audit data contract. |

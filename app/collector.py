@@ -95,6 +95,33 @@ def _find_name_and_channel(node) -> tuple[str, str]:
     return name, channel
 
 
+def records_from_stats_payload(payload: dict, start_date: str, end_date: str,
+                               raw_ref: str = "") -> list[dict]:
+    """one stats response -> the records we store. no network, no side effects.
+
+    pulled out of the fetch loop below so that a payload read back off disk
+    goes through exactly the same normalisation as one just off the wire.
+    every response is archived before it is parsed (the raw-before-parse rule),
+    which only pays off if the archive can actually be replayed - and a second
+    copy of this arithmetic living in a script is how the replay quietly stops
+    matching the real thing.
+    """
+    records = []
+    for campaign_id, campaign_node in (payload.get("data") or {}).items():
+        totals: dict = {}
+        reasons: dict = {}
+        _sum_metrics(campaign_node, totals)
+        _collect_failure_reasons(campaign_node, reasons)
+        name, channel = _find_name_and_channel(campaign_node)
+        records.append({
+            "vendor": "moengage", "campaign_id": str(campaign_id),
+            "name": name, "channel": channel.lower(),
+            "window_start": start_date, "window_end": end_date,
+            "metrics": totals, "failure_reasons": reasons, "raw_ref": raw_ref,
+        })
+    return records
+
+
 def collect_moengage_stats(
     workspace_id: str, api_key: str, data_center: str,
     start_date: str, end_date: str, max_pages: int = 50,
@@ -145,19 +172,7 @@ def collect_moengage_stats(
             raw_refs.append(raw_ref)
             pages += 1
 
-            data = payload.get("data") or {}
-            for campaign_id, campaign_node in data.items():
-                totals: dict = {}
-                reasons: dict = {}
-                _sum_metrics(campaign_node, totals)
-                _collect_failure_reasons(campaign_node, reasons)
-                name, channel = _find_name_and_channel(campaign_node)
-                records.append({
-                    "vendor": "moengage", "campaign_id": str(campaign_id),
-                    "name": name, "channel": channel.lower(),
-                    "window_start": start_date, "window_end": end_date,
-                    "metrics": totals, "failure_reasons": reasons, "raw_ref": raw_ref,
-                })
+            records.extend(records_from_stats_payload(payload, start_date, end_date, raw_ref))
 
             # offset is a record offset, not a page number: verified live, offset+1
             # just slides the window by one campaign. advance by the page size, and

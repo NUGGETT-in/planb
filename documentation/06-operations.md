@@ -42,13 +42,39 @@ Add `--reload` while developing. Bind to `127.0.0.1` explicitly if you do not
 want the server reachable from the local network, which matters because the
 store holds customer captures.
 
+The first line it prints says where the database is
+(`plan B database: aws-0-ap-south-1.pooler.supabase.com (ap-south-1)`).
+[`../app/residency.py`](../app/residency.py) refuses to open a pool against a
+remote host outside ap-south-1, or one whose region cannot be read at all -
+the hosting decision in `06-technical-annex.md` is checked rather than
+remembered. `docs/move-to-mumbai.md` is the runbook if it ever needs moving.
+
+### Seeding a demo
+
+A fresh database is empty, and a demo should not depend on MoEngage's api
+being up, on its rate limit, or on the 30-day window that answers http 500.
+Every stats response we ever collected was archived before it was parsed, so
+[`../scripts/seed_demo.py`](../scripts/seed_demo.py) replays that archive into
+a signed-up user's organisation:
+
+```powershell
+.venv-win\Scripts\python.exe scripts/seed_demo.py you@example.com --dry-run
+.venv-win\Scripts\python.exe scripts/seed_demo.py you@example.com
+```
+
+It invents nothing. The records go through `records_from_stats_payload`, the
+same normalisation a live collection uses, and the archived campaign-search
+responses and report zip supply the names - so the audit report shows the same
+real traffic, from the same real account, that a live collection would. With
+an empty `raw_collect/` it says so and stops rather than making numbers up.
+
 ## Testing
 
 ```powershell
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-252 tests across sixteen files, all local. Every MoEngage HTTP client is still
+254 tests across sixteen files, all local. Every MoEngage HTTP client is still
 monkeypatched, so the suite never touches MoEngage or the internet - but it
 does need the local Supabase stack running (`npx supabase start`), since
 isolation now comes from row level security rather than a fresh sqlite file
@@ -57,7 +83,7 @@ per test.
 | File | Tests | Covers |
 |---|---|---|
 | [`test_pipeline.py`](../tests/test_pipeline.py) | 25 | HAR parsing, both rulesets, the engine contract, the site end to end, the SMS and email rules |
-| [`test_collector.py`](../tests/test_collector.py) | 11 | Pagination, nesting normalisation, enrichment, waste arithmetic, audit assembly |
+| [`test_collector.py`](../tests/test_collector.py) | 13 | Pagination, nesting normalisation, enrichment, waste arithmetic, audit assembly |
 | [`test_report.py`](../tests/test_report.py) | 10 | Totals, cost ranking, required sections, escaping, the naming rule, the screen-only back toolbar, no pdf link |
 | [`test_report_ingest.py`](../tests/test_report_ingest.py) | 7 | Signature auth, zip and gzip unpacking, tolerant CSV headers, the directory bridge |
 | [`test_server.py`](../tests/test_server.py) | 19 | Every route answers, human errors get pages, API errors stay JSON, the channel is named, the team page survives an invite, the audit report's back link and the retired pdf route |

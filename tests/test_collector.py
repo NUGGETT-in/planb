@@ -271,3 +271,39 @@ def test_recollecting_a_window_overwrites(org):
         rows = store.list_history(conn, org["org_id"])
     assert len(rows) == 1
     assert rows[0]["name"] == "v2" and rows[0]["metrics"]["sent"] == 2
+
+
+def test_a_payload_read_off_disk_normalises_the_same_way_as_one_off_the_wire():
+    """the replay seam. every stats response is archived before it is parsed, and
+    the archive is only worth keeping if it can be replayed through the same
+    arithmetic - a second copy in a script would drift silently."""
+    from app.collector import records_from_stats_payload
+
+    payload = {
+        "total_campaigns": 1,
+        "data": {
+            "abc123": {
+                "platforms": {"ALL_PLATFORMS": {"locales": {"all_locale": {"variations": {
+                    "all_variations": {
+                        "performance_stats": {"sent": 100, "failed": 40, "attempted": 100},
+                        "failure_breakdown": {"bad__request": 40},
+                    }}}}}},
+            }
+        },
+    }
+    records = records_from_stats_payload(payload, "2026-08-01", "2026-08-14", raw_ref="on-disk")
+    assert len(records) == 1
+    record = records[0]
+    assert record["campaign_id"] == "abc123"
+    assert record["vendor"] == "moengage"
+    assert record["window_start"] == "2026-08-01" and record["window_end"] == "2026-08-14"
+    assert record["metrics"]["failed"] == 40
+    assert record["failure_reasons"]["bad__request"] == 40
+    assert record["raw_ref"] == "on-disk"
+
+
+def test_an_empty_payload_yields_no_records_rather_than_a_blank_one():
+    from app.collector import records_from_stats_payload
+
+    assert records_from_stats_payload({}, "2026-08-01", "2026-08-14") == []
+    assert records_from_stats_payload({"data": {}}, "2026-08-01", "2026-08-14") == []
