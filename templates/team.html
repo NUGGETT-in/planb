@@ -11,9 +11,34 @@
 {% endif %}
 {% if invited %}
 <div class="card" style="border-color:var(--green)">
-  <p style="color:var(--green)">invited {{ invited }}. they join this organisation the next
-  time they sign in with that email - share the sign-in link directly, there is no email sent yet.</p>
+  <p style="color:var(--green)">invited {{ invited }} to {{ current_org_name }}.</p>
+  {% if mail and mail.sent %}
+  <p class="muted">{{ mail.detail }}. the link below is the same one they were sent.</p>
+  {% else %}
+  <p class="muted">{{ mail.detail if mail else 'nothing was emailed' }}. send them this link
+  yourself and the invite works exactly the same.</p>
+  {% endif %}
+  <div class="linkbox">
+    <input type="text" readonly value="{{ invite_link }}" id="invite-link"
+           onclick="this.select()">
+    <button type="button" onclick="copyInvite(this)">copy</button>
+  </div>
+  <p class="muted">they must sign in with {{ invited }}. the link says who invited them and
+  does not by itself let anyone else in.</p>
 </div>
+<script>
+function copyInvite(button) {
+  var field = document.getElementById("invite-link");
+  field.select();
+  navigator.clipboard.writeText(field.value).then(function () {
+    button.textContent = "copied";
+    setTimeout(function () { button.textContent = "copy"; }, 1800);
+  }, function () {
+    // clipboard permission refused: the field is selected, ctrl+c still works.
+    button.textContent = "press ctrl+c";
+  });
+}
+</script>
 {% endif %}
 
 {% if current_role == 'admin' %}
@@ -34,14 +59,17 @@
 <div class="card">
   {% if invites %}
   <table>
-    <tr><th>email</th><th>role</th><th>sent</th><th>status</th></tr>
+    <tr><th>email</th><th>role</th><th>sent</th><th>status</th><th>link</th></tr>
     {% for invite in invites %}
     <tr>
       <td>{{ invite.email }}</td>
       <td>{{ invite.role }}</td>
       <td>{{ invite.when }}</td>
       <td>{% if invite.accepted_at %}<span class="chip clean">accepted</span>
+          {% elif invite.expired %}<span class="chip incomplete">expired</span>
           {% else %}<span class="chip incomplete">pending</span>{% endif %}</td>
+      <td>{% if invite.accepted_at or invite.expired %}<span class="muted">-</span>
+          {% else %}<a href="/invite/{{ invite.token }}">open</a>{% endif %}</td>
     </tr>
     {% endfor %}
   </table>

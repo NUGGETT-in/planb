@@ -42,6 +42,17 @@
   .chip.medium { background: var(--amber-soft); color: var(--amber); }
   .chip.low { background: #eee; color: var(--gray); }
   .muted { color: var(--gray); font-size: 13px; }
+  /* a link the human is meant to copy out and paste into slack or whatsapp:
+     wide, selectable, and not styled to look clickable, because clicking it
+     here is not what it is for. */
+  .linkbox { display: flex; gap: 8px; margin: 12px 0; }
+  .linkbox input { flex: 1; font: 13px ui-monospace, SFMono-Regular, Consolas, monospace;
+                   padding: 8px 10px; border: 1px solid var(--line); border-radius: 7px;
+                   background: #f7fafa; color: var(--ink); }
+  .linkbox button { font: inherit; font-size: 13px; font-weight: 600; padding: 8px 14px;
+                    border: 1px solid var(--line); border-radius: 7px; background: #fff;
+                    color: var(--teal); cursor: pointer; }
+  .linkbox button:hover { background: #f2f8f8; }
   /* the findings checklist. an unticked finding is dimmed and sunk, never hidden. */
   .finding { display: flex; gap: 13px; align-items: flex-start; transition: opacity .15s; }
   .finding .tick { margin-top: 3px; flex: none; width: 16px; height: 16px;

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>invitation - plan B</title>
+<style>
+  :root { --ink: #1f2e33; --gray: #5e7175; --line: #e3e9ea; --bg: #fafbfb; --card: #ffffff;
+          --teal: #028090; --red: #b32424; --red-soft: #fbebeb; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg);
+         color: var(--ink); min-height: 100vh; display: flex; align-items: center; justify-content: center;
+         padding: 20px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+          padding: 30px; width: 100%; max-width: 400px; }
+  .wordmark { font-weight: 650; margin-bottom: 4px; }
+  .wordmark .dot { color: var(--teal); }
+  .sub { color: var(--gray); font-size: 13px; margin-bottom: 20px; }
+  h1 { font-size: 18px; font-weight: 650; margin: 0 0 10px; }
+  p { margin: 0 0 12px; }
+  .who { background: #f3f7f8; border: 1px solid var(--line); border-radius: 8px;
+         padding: 12px 14px; font-size: 14px; margin: 16px 0; }
+  .who strong { font-weight: 650; }
+  .note { color: var(--gray); font-size: 13px; }
+  a.button { display: block; text-align: center; font-weight: 600; background: var(--teal);
+             color: #fff; border-radius: 9px; padding: 11px; text-decoration: none; margin-top: 18px; }
+  .bad { background: var(--red-soft); color: var(--red); font-size: 13px;
+         padding: 10px 12px; border-radius: 8px; margin-top: 14px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="wordmark">plan <span class="dot">B</span></div>
+
+  {% if not invite %}
+    <div class="sub">invitation</div>
+    <h1>this link does not work</h1>
+    <p class="note">it may have been mistyped, or the invitation may have been withdrawn.
+    ask whoever invited you to send a new one.</p>
+
+  {% elif invite.expired %}
+    <div class="sub">invitation</div>
+    <h1>this invitation has expired</h1>
+    <p class="note">invitations to {{ invite.org_name }} are good for 14 days.
+    ask an admin there to send a new one.</p>
+
+  {% elif invite.accepted %}
+    <div class="sub">invitation</div>
+    <h1>this invitation has already been used</h1>
+    <p class="note">{{ invite.email }} is already a member of {{ invite.org_name }}.
+    <a href="/login" style="color:var(--teal)">sign in</a> instead.</p>
+
+  {% else %}
+    <div class="sub">you have been invited</div>
+    <h1>join {{ invite.org_name }}</h1>
+    <p class="note">plan B checks lifecycle campaigns before they send, and reports what
+    broken sends cost. it never edits or sends anything itself.</p>
+
+    <div class="who">
+      <strong>{{ invite.email }}</strong><br>
+      joining as {% if invite.role == 'admin' %}an admin{% else %}a member{% endif %}
+    </div>
+
+    {% if signed_in_as %}
+      <div class="bad">you are signed in as {{ signed_in_as }}, and this invitation is for
+      {{ invite.email }}. sign out and sign in with that address to accept it.</div>
+      <a class="button" href="/login">sign in as {{ invite.email }}</a>
+    {% else %}
+      <a class="button" href="/login">sign in or create an account</a>
+      <p class="note" style="margin-top:14px">use <strong>{{ invite.email }}</strong>. the
+      invitation is matched to that address, so signing in with a different one will not
+      join you to {{ invite.org_name }}.</p>
+    {% endif %}
+  {% endif %}
+</div>
+</body>
+</html>

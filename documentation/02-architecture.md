@@ -89,12 +89,13 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 1005 | FastAPI app, 30 routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 1059 | FastAPI app, 31 routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 268 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
 | [`db.py`](../app/db.py) | 81 | The connection pool. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |
 | [`auth.py`](../app/auth.py) | 166 | Verifies a supabase session (bearer token for the api/extension, cookies with silent refresh for the browser pages) and resolves which organisation(s) a request acts within. |
 | [`acknowledge.py`](../app/acknowledge.py) | 76 | A marketer marking a finding intentional, applied when a run is read and never written into it. |
+| [`mailer.py`](../app/mailer.py) | 113 | The one email this product sends: an invite. Returns why it did or did not send, so a silent failure cannot look like a delivery. |
 | [`identity.py`](../app/identity.py) | 39 | The key a campaign keeps across re-checks. Depends on nothing, so anything may use it. |
 
 ## Request flow: a HAR upload
@@ -129,7 +130,8 @@ have to scrape HTML.
 | POST | `/onboarding` | Creates that organisation and makes the caller its admin. |
 | POST | `/switch-org` | The nav's org switcher: re-checks membership, then remembers the choice in a cookie. |
 | GET | `/team` | The org's name, the caller's role, and - for an admin - the invite form and every invite sent. |
-| POST | `/team/invite` | The page version of `/api/org/invite`: same function, answered as the page just submitted rather than json. |
+| POST | `/team/invite` | The page version of `/api/org/invite`: same function, answered as the page just submitted rather than json. Returns the invite link, and whether the email went. |
+| GET | `/invite/{token}` | **Public.** What an invited person opens before they have an account. Names the organisation, the invited address and the role, via the `invite_by_token` security-definer function - never the org's id or any of its data. |
 | GET | `/` | Upload form plus the five most recent runs. |
 | POST | `/check` | Form upload. Redirects to the verdict page. |
 | GET | `/runs/{run_id}` | One verdict, rendered for a human. |

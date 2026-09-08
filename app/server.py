@@ -24,7 +24,7 @@ import os
 import time
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
@@ -275,10 +275,25 @@ def _invites(conn: Connection, org_id: str) -> list[dict]:
     org - a member who somehow reached this query gets nothing back, not an
     error, which is why the route above gates on role before calling it."""
     rows = conn.execute(
-        "SELECT email, role, created_at, accepted_at FROM org_invite "
+        "SELECT email, role, created_at, accepted_at, token, expires_at FROM org_invite "
         "WHERE org_id = %s ORDER BY created_at DESC", (org_id,),
     ).fetchall()
-    return [dict(row, when=_when(row["created_at"].timestamp())) for row in rows]
+    now = datetime.now(timezone.utc)
+    return [dict(row, when=_when(row["created_at"].timestamp()),
+                 expired=bool(row["expires_at"] and row["expires_at"] <= now))
+            for row in rows]
+
+
+def _invite_link(request: Request, token: str) -> str:
+    """the url to hand the invitee.
+
+    built from the request the admin is on, so it is right on a laptop
+    (`http://localhost:8321/...`) and right behind a domain without anything
+    to configure. PLANB_BASE_URL overrides it for the case the request cannot
+    know about - a proxy that terminates tls, where the app sees http.
+    """
+    base = os.environ.get("PLANB_BASE_URL", "").rstrip("/") or str(request.base_url).rstrip("/")
+    return f"{base}/invite/{token}"
 
 
 @app.get("/team")
@@ -307,10 +322,21 @@ def team_invite(request: Request, user: CurrentUser | None = Depends(web_user),
     context = {"active": "team", **_nav(user, org_id)}
     try:
         with scoped_connection(user.id) as conn:
-            conn.execute("SELECT invite_to_organization(%s, %s, %s)",
-                        (org_id, email.strip(), role))
+            row = conn.execute("SELECT invite_to_organization(%s, %s, %s) AS id",
+                              (org_id, email.strip(), role)).fetchone()
+            token = conn.execute("SELECT token FROM org_invite WHERE id = %s",
+                                (row["id"],)).fetchone()["token"]
             context["invited"] = email.strip()
+            context["invite_link"] = _invite_link(request, token)
             context["invites"] = _invites(conn, org_id)
+
+        # the invite is already written and already usable through the link
+        # above. mail is a notification on top of it, so its failure is
+        # reported rather than raised - the admin needs to know whether they
+        # still have to message this person themselves.
+        from app.mailer import send_invite
+        context["mail"] = send_invite(email.strip(), context["current_org_name"], role,
+                                      context["invite_link"], invited_by=user.email)
     except Exception as error:
         # invite_to_organization raises a plain message ("only an admin can
         # invite to this organization") for the one case the role check above
@@ -320,6 +346,34 @@ def team_invite(request: Request, user: CurrentUser | None = Depends(web_user),
             with scoped_connection(user.id) as conn:
                 context["invites"] = _invites(conn, org_id)
     return templates.TemplateResponse(request, "team.html", context)
+
+
+@app.get("/invite/{token}")
+def invite_landing(request: Request, token: str,
+                   user: CurrentUser | None = Depends(web_user)):
+    """what an invited person opens, before they have an account.
+
+    deliberately public: the invitee cannot be signed in yet, so no row level
+    security policy could let them read their own invite. `invite_by_token` is
+    a security-definer function that returns only the organisation's name, the
+    invited address and the role - never the org's id, and none of its data.
+
+    the token is a pointer, not a key. accepting still matches the invitee's
+    *verified* email exactly as before, so a link forwarded to the wrong
+    person tells them who invited whom and then refuses to let them in.
+    """
+    from app.db import service_connection
+
+    with service_connection() as conn:
+        found = conn.execute(
+            "SELECT * FROM invite_by_token(%s)", (token,)).fetchone()
+
+    context = {"invite": found, "signed_in_as": user.email if user else ""}
+    if found and user and user.email.lower() == found["email"].lower():
+        # already signed in as the right person: accept_pending_invites runs on
+        # every sign-in, so the membership is already theirs. send them in.
+        return RedirectResponse("/", status_code=303)
+    return templates.TemplateResponse(request, "invite.html", context)
 
 
 @app.get("/")

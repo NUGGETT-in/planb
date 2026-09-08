@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-254 tests across sixteen files, all local. Every MoEngage HTTP client is still
+265 tests across seventeen files, all local. Every MoEngage HTTP client is still
 monkeypatched, so the suite never touches MoEngage or the internet - but it
 does need the local Supabase stack running (`npx supabase start`), since
 isolation now comes from row level security rather than a fresh sqlite file
@@ -96,13 +96,14 @@ per test.
 | [`test_deeplinks.py`](../tests/test_deeplinks.py) | 26 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 24 | Automatic capture and the pre-check refresh: the one-campaign buffer rule, measured freshness, and the consent and read-only lines |
 | [`test_panel_render.py`](../tests/test_panel_render.py) | 8 | What the panel draws: the brief checks counted rather than repeated, an empty checklist saying why it is empty, and no finding ever filtered out |
+| [`test_invites.py`](../tests/test_invites.py) | 11 | Invite links: the token is unguessable and expires, an expired invite joins nobody, a bad link reveals nothing, the wrong signed-in person is refused, and mail failures are reported rather than swallowed |
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
 
 The database tests need the local supabase stack (`npx supabase start` -
 Docker) and the four `SUPABASE_*`/`DATABASE_URL` env vars from `.env.example`
 sourced first. Without them those tests **skip** with a plain message and the
-rest of the suite still runs: about 204 of these tests never touch postgres -
+rest of the suite still runs: about 209 of these tests never touch postgres -
 link classification, brief parsing and normalisation, the rulepack, the panel
 and badge, the docs drift guard - and losing them on a machine without Docker
 would mean nobody could check their own work locally. The skip lives on the
@@ -162,6 +163,23 @@ Prefer these over form fields so keys never transit the browser.
 
 Missing credentials produce a 422 naming both variables rather than a stack
 trace.
+
+Sending an invite email is optional, and off until these are set. With none of
+them the invite still works: the team page shows a link to copy and says
+plainly that nothing was emailed. See [`../app/mailer.py`](../app/mailer.py).
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `SMTP_HOST` | Mail server, for example `smtp.gmail.com`. Nothing is sent without it. | none |
+| `SMTP_PORT` | `587` for starttls, `465` for implicit tls | `587` |
+| `SMTP_USER` | Login. Omit for a server that does not authenticate. | none |
+| `SMTP_PASSWORD` | An app password, never an account password | none |
+| `MAIL_FROM` | The From header, for example `plan B <no-reply@example.in>` | none |
+| `PLANB_BASE_URL` | Overrides the URL invite links are built from. Only needed behind a proxy that terminates TLS, where the app itself sees plain http. | the request's own base url |
+
+A send that fails is reported on the team page with the reason, and the link
+is shown anyway. That is deliberate: a notification layer that quietly does
+nothing is worse than none, because the admin believes the person was told.
 
 ### Content files
 
