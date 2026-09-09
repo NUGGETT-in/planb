@@ -30,10 +30,10 @@ design is defensive:
   toggle arms until it is switched off. The toggle is off on a fresh install.
   The on-page badge is the one thing visible before either of these - see
   below - but visibility is not capture: the badge cannot arm anything itself.
-- It **moves nothing on screen** unless separately asked. The one exception is
-  the refresh described below: it reloads the page the marketer is already on,
-  on the click they were making anyway, on its own opt-in that is off on a
-  fresh install and never implied by turning capture on.
+- It **moves nothing on screen, ever.** There is no reload path anywhere in the
+  extension. A marketer who wants the checks to read what they just typed
+  reloads the campaign page themselves (ctrl+r) before clicking *run the
+  checks*.
 - **Nothing leaves the browser on its own.** Running the checks is a click in
   every mode. Automatic capture fills a local buffer; it never posts one.
 - **Captured data dies with the browser session.** Everything lives in
@@ -120,13 +120,12 @@ forwarding anything.
 The panel and the service worker both arm capture and both reason about the
 buffer, so the rules live in one file loaded by each (`importScripts` in the
 worker, a script tag in the panel). It holds the content-script definitions,
-both consent defaults (`PLANB_AUTOCAPTURE_DEFAULT` and `PLANB_AUTORELOAD_DEFAULT`,
-each `false`), `MOENGAGE_TAB` (the host test), `planbAbsorb` (the buffer rule
-described under the next heading) and `planbNewestDraft` (how the refresh knows
-it worked). A test asserts neither side keeps a private copy of any of them.
+the consent default (`PLANB_AUTOCAPTURE_DEFAULT`, `false`), `MOENGAGE_TAB` (the
+host test) and `planbAbsorb` (the buffer rule described under the next
+heading). A test asserts neither side keeps a private copy of any of them.
 
-Both `planbAbsorb` and `planbNewestDraft` are pure functions, which is what lets
-[`test_autocapture.py`](../tests/test_autocapture.py) mirror them in Python and
+`planbAbsorb` is a pure function, which is what lets
+[`test_autocapture.py`](../tests/test_autocapture.py) mirror it in Python and
 then cross-check the mirror by running the real JavaScript under `node` over the
 same inputs. Node is not a project dependency; that test skips when it is absent.
 
@@ -276,14 +275,15 @@ While the toggle is on, the *start capture* button is disabled and says so on
 hover. One control owns the observer at a time, so there is never a button that
 silently fights the checkbox.
 
-The panel owns the second switch too, *refresh the campaign before checking it*,
-and the freshness line under it.
-
-The panel's own **reload page** button was removed once the refresh worked. The
-usual objection — that an automatic convenience should not remove the control it
-automates — does not apply here, because the control was never ours to remove:
-reloading a page is `ctrl+r`, and the panel's status line says so where it used
-to point at the button.
+The panel has no reload path of its own — no button, no switch, no
+`chrome.tabs.reload` call anywhere in the extension. A campaign's own editor
+sets its own unsaved-changes guard on the tab, so any reload the extension
+forced would surface the browser's native "leave site" confirmation on top of
+it, which is jarring on every click and, if ever auto-dismissed, risks
+discarding a marketer's real unsaved edits — exactly the kind of silent
+side-effect the read-only rule exists to prevent. Reloading a page stays
+`ctrl+r`, on the marketer, same as it always was; the panel's status line says
+so.
 
 **Why there is no "campaign screen" URL pattern.** The obvious implementation of
 "capture when they open a campaign" is to match the dashboard's create and edit
@@ -600,9 +600,11 @@ screen, or creating a new campaign, captures it. The marketer opens the panel
 and clicks **run the checks**. Moving on to the next campaign needs nothing at
 all, because the buffer follows whichever campaign is on screen.
 
-With the refresh switched on as well, step 4 stops depending on anyone
-remembering to reload: **run the checks** reloads the campaign first and waits
-for its draft, so what is checked is what the marketer has just finished
-entering. The button says *refresh and run the checks* while that is on.
+Step 4 still matters if the marketer keeps typing after the last capture: the
+checks read whatever the dashboard last fetched, so a campaign edited further
+without a reload is checked as it stood before those edits. Reloading the
+campaign page (`ctrl+r`) before clicking **run the checks** is how to make sure
+what gets checked is what is on screen now — the extension will not do that
+reload itself.
 
 Next: [06-operations.md](06-operations.md).

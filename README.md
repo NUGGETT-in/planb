@@ -17,9 +17,7 @@ There are two halves, and they share a store.
 
 **Before the send.** A marketer builds a campaign in MoEngage. Our browser
 extension sees the draft their own dashboard just loaded, sends it to the plan B
-server, and 26 rules run against it in about 30ms. An opt-in switch refreshes the
-campaign as the checks run, so what is judged is what was actually typed rather
-than the draft as the screen first opened. The panel says blocked,
+server, and 26 rules run against it in about 30ms. The panel says blocked,
 advisory or clean, with each finding naming the dashboard step to fix it in.
 
 **After the send.** We pull what a customer actually sent through MoEngage's
@@ -93,7 +91,7 @@ The extension loads unpacked: `chrome://extensions` → Developer mode → **Loa
 unpacked** → pick the `extension/` folder. Full walkthrough in
 [docs/extension-howto.md](docs/extension-howto.md).
 
-Tests: `.venv-win\Scripts\python.exe -m pytest -q` (222, all local — the suite
+Tests: `.venv-win\Scripts\python.exe -m pytest -q` (236, all local — the suite
 never touches MoEngage or the internet, but it does need `supabase start`
 running, since isolation now comes from real row level security rather than a
 fresh sqlite file per test).

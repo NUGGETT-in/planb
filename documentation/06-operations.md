@@ -48,7 +48,7 @@ store holds customer captures.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-243 tests across fifteen files, all local. Every MoEngage HTTP client is still
+236 tests across fifteen files, all local. Every MoEngage HTTP client is still
 monkeypatched, so the suite never touches MoEngage or the internet - but it
 does need the local Supabase stack running (`npx supabase start`), since
 isolation now comes from row level security rather than a fresh sqlite file
@@ -68,7 +68,7 @@ per test.
 | [`test_brief_drive.py`](../tests/test_brief_drive.py) | 13 | A pasted google sheets link to xlsx bytes: id extraction never fetches the pasted url itself, sharing failures read as a fixable message, an access-denied html page is never mistaken for a spreadsheet |
 | [`test_acknowledge.py`](../tests/test_acknowledge.py) | 20 | The findings checklist: sinking without hiding, judgements following a campaign, and the stored verdict staying untouched |
 | [`test_deeplinks.py`](../tests/test_deeplinks.py) | 26 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
-| [`test_autocapture.py`](../tests/test_autocapture.py) | 24 | Automatic capture and the pre-check refresh: the one-campaign buffer rule, measured freshness, and the consent and read-only lines |
+| [`test_autocapture.py`](../tests/test_autocapture.py) | 17 | Automatic capture: the one-campaign buffer rule, the consent default, and that no part of the extension ever reloads a tab |
 | [`test_panel_render.py`](../tests/test_panel_render.py) | 8 | What the panel draws: the brief checks counted rather than repeated, an empty checklist saying why it is empty, and no finding ever filtered out |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
 

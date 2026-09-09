@@ -66,62 +66,13 @@ const PLANB_BUFFER_LIMIT = 50;
 // on moengage. panel.js and background.js both read it from here.
 const MOENGAGE_TAB = /^https?:\/\/([^/]+\.)?moengage\.com(\/|$)/i;
 
-// ------------------------------------------------------------- the refresh
-//
-// the problem. the tap loads with the page, and the draft json the checks read
-// is fetched while the page boots. a marketer who opens a campaign, fills in
-// three steps and then runs the checks is checking the draft as it was when the
-// screen opened, not what they just typed.
-//
-// the fix is to make the dashboard fetch its own draft again, which means
-// reloading the tab: the tap observes requests and is never allowed to make one,
-// so there is no other refresh available.
-//
-// the trigger is the click on "run the checks", not a page of the wizard. the
-// first attempt counted wizard pages by watching the url, and moengage does not
-// change its url between steps - the counter sat on page one however far a
-// marketer clicked, so it could never fire. the check itself is a signal that
-// needs no vendor knowledge at all: it is the moment the marketer says they are
-// finished, on every channel and every editor generation.
-//
-// like automatic capture, opt-in and off until a human turns it on. unlike it,
-// it moves something on the marketer's screen. tests/test_autocapture.py pins
-// the default.
-const PLANB_AUTORELOAD_DEFAULT = false;
-
-// how long to wait for the dashboard to re-fetch its draft after the reload.
-// generous: a slow dashboard must not be reported as a failed refresh. when it
-// does run out the panel says so rather than checking the old capture quietly.
-const PLANB_REFRESH_WAIT_MS = 12000;
-
-// a draft response, from either editor generation. the classic url names the
-// campaign after /draft/campaigns/get/; the in-app v4 editor puts it inside
-// /campaigns/inapp/draft/{id}/partial, which PLANB_CAMPAIGN_ID does not match -
-// so freshness cannot be decided by the campaign id alone.
-const PLANB_DRAFT_URL = /\/draft\/campaigns\/get\/|\/campaigns\/inapp\/draft\//;
-
-// when the newest draft response in a buffer arrived, or 0 if there is none.
-// comparing this before and after a reload is how the panel knows the refresh
-// actually produced something, rather than assuming it did.
-function planbNewestDraft(list) {
-  let newest = 0;
-  for (const entry of list || []) {
-    const at = entry.at || 0;
-    if (PLANB_DRAFT_URL.test(String(entry.url)) && at > newest) newest = at;
-  }
-  return newest;
-}
-
 // the worker has no window; the panel has no importScripts. this covers both.
 if (typeof self !== "undefined") {
   self.PLANB_SCRIPTS = PLANB_SCRIPTS;
   self.PLANB_SCRIPT_IDS = PLANB_SCRIPT_IDS;
   self.PLANB_AUTOCAPTURE_DEFAULT = PLANB_AUTOCAPTURE_DEFAULT;
-  self.PLANB_AUTORELOAD_DEFAULT = PLANB_AUTORELOAD_DEFAULT;
-  self.PLANB_REFRESH_WAIT_MS = PLANB_REFRESH_WAIT_MS;
   self.PLANB_BUFFER_LIMIT = PLANB_BUFFER_LIMIT;
   self.MOENGAGE_TAB = MOENGAGE_TAB;
   self.planbCampaignOf = planbCampaignOf;
   self.planbAbsorb = planbAbsorb;
-  self.planbNewestDraft = planbNewestDraft;
 }

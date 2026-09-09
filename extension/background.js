@@ -83,8 +83,7 @@ function queue(work) {
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (!msg || !sender.tab || sender.tab.id == null) return;
-  // the observer is registered for moengage only, so this is belt and braces -
-  // and belt and braces is the right amount for something that reloads a page.
+  // the observer is registered for moengage only, so this is belt and braces.
   if (!MOENGAGE_TAB.test(sender.tab.url || "")) return;
   const tabId = sender.tab.id;
 

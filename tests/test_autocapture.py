@@ -73,30 +73,6 @@ def absorb(buffer, entry, limit=None):
     return out
 
 
-def _wait_ms() -> int:
-    found = re.search(r"const PLANB_REFRESH_WAIT_MS = (\d+);", SHARED)
-    assert found, "shared.js must define PLANB_REFRESH_WAIT_MS"
-    return int(found.group(1))
-
-
-def _draft_pattern() -> re.Pattern:
-    found = re.search(r"const PLANB_DRAFT_URL = /(.+)/;", SHARED)
-    assert found, "shared.js must define PLANB_DRAFT_URL as a regex literal"
-    return re.compile(found.group(1).replace(r"\/", "/"))
-
-
-def newest_draft(entries):
-    """python mirror of planbNewestDraft. comparing this across a reload is how
-    the panel knows a refresh actually produced a draft rather than assuming."""
-    pattern = _draft_pattern()
-    newest = 0
-    for entry in entries or []:
-        at = entry.get("at") or 0
-        if pattern.search(str(entry.get("url", ""))) and at > newest:
-            newest = at
-    return newest
-
-
 # ------------------------------------------------------------------ fixtures
 
 def draft_entry(name, campaign_id, body="hello there"):
@@ -208,94 +184,26 @@ def test_an_evicting_capture_still_produces_a_normal_verdict():
     assert extracted["fields"]["campaign_name"] == "campaign b"
 
 
-# ------------------------------------------------------------- the refresh
-
-def test_a_reloaded_draft_is_recognised_as_fresher():
-    """the panel reloads the tab and then waits for exactly this to change. if
-    it cannot tell old from new, the refresh is a guess."""
-    before = [dict(draft_entry("campaign a", "aaa111"), at=1000)]
-    assert newest_draft(before) == 1000
-    after = [dict(draft_entry("campaign a", "aaa111", body="edited"), at=2000)]
-    assert newest_draft(after) > newest_draft(before)
-
-
-def test_freshness_ignores_everything_that_is_not_a_draft():
-    """template metadata arrives on a reload too, and arrives on its own when a
-    marketer picks a template. only a draft means the campaign was re-read."""
-    held = [dict(draft_entry("campaign a", "aaa111"), at=1000)]
-    later = held + [dict(template_entry("t" * 24), at=5000)]
-    assert newest_draft(later) == 1000, (
-        "a template response must not be mistaken for a refreshed campaign"
-    )
-
-
-def test_the_in_app_editor_counts_as_a_draft_too():
-    """the v4 in-app editor names the campaign inside its path, so
-    PLANB_CAMPAIGN_ID does not match it. freshness must not depend on that."""
-    inapp = [{"url": DASHBOARD + "/v3/campaigns/inapp/draft/aaa111/partial",
-              "body": "{}", "at": 4000}]
-    assert newest_draft(inapp) == 4000
-    assert campaign_of(inapp[0]["url"]) is None, (
-        "guard on the reason this test exists: the campaign-id regex genuinely "
-        "does not match the in-app url, so freshness cannot be built on it"
-    )
-
-
-def test_an_empty_buffer_is_not_fresh():
-    assert newest_draft([]) == 0
-    assert newest_draft(None) == 0
-
-
-def test_automatic_refresh_is_off_until_a_human_turns_it_on():
-    assert "const PLANB_AUTORELOAD_DEFAULT = false;" in SHARED, (
-        "the refresh reloads the marketer's own page: it must default to off, "
-        "and turning capture on must never imply it"
-    )
-    panel = (EXT / "panel.js").read_text(encoding="utf-8")
-    assert 'el("autoreload")' in panel, "the panel must own a separate switch"
-
-
-def test_the_refresh_is_the_panel_s_job_and_never_the_worker_s():
-    """the reload happens on a click the marketer makes. a service worker that
-    could reload a tab on its own initiative is the thing the hard line forbids,
-    so it must hold neither the switch nor the call."""
-    worker = (EXT / "background.js").read_text(encoding="utf-8")
-    assert "chrome.tabs.reload" not in worker
-    assert "autoreload" not in worker
-
-
-def test_the_refresh_gives_up_rather_than_waiting_forever():
-    panel = (EXT / "panel.js").read_text(encoding="utf-8")
-    assert "PLANB_REFRESH_WAIT_MS" in panel, "the wait must be bounded"
-    assert 0 < _wait_ms() <= 30000, "a check that hangs for half a minute is broken"
-    assert "clearTimeout" in panel and "removeListener" in panel, (
-        "the wait must clean up after itself either way"
-    )
-
-
-def test_a_refresh_that_did_not_land_is_never_silent():
-    """the hard line the whole feature could quietly break: checking the older
-    capture and presenting the verdict as if it described the campaign now."""
-    panel = (EXT / "panel.js").read_text(encoding="utf-8")
-    assert "could not refresh - " in panel, (
-        "a failed refresh must say so next to the verdict, not fall through"
-    )
-    body = panel[panel.index('el("run").addEventListener'):]
-    assert "sayFreshness" in body, "the run path must report its own freshness"
-    for reason in ("not a moengage campaign screen", "capture is off",
-                   "did not load its draft again in time"):
-        assert reason in panel, "unexplained refresh failure: " + reason
-
-
 def test_the_tap_never_navigates():
-    """the tap observes responses. the reload is chrome's, asked for by the
-    panel on a click; nothing in the page's own world moves the page."""
+    """the tap observes responses; nothing in the page's own world moves the
+    page. plan B has no reload path at all - a marketer who wants a fresh
+    capture reloads the campaign tab themselves (ctrl+r)."""
     tap = (EXT / "tap.js").read_text(encoding="utf-8")
     for banned in (r"location\.assign", r"location\.replace", r"location\.reload",
                    r"window\.open", r"history\.pushState", r"history\.replaceState",
                    r"history\.go\(", r"history\.back\(",
                    r"location(\.href)?\s*=(?!=)"):
         assert not re.search(banned, tap), "the tap navigates with " + banned
+
+
+def test_no_part_of_the_extension_reloads_a_tab():
+    """the reload-before-checking feature (and its native leave-site
+    confirmation) is gone entirely - reload stays a thing the marketer does
+    with ctrl+r, never the extension."""
+    for name in ("panel.js", "background.js", "tap.js", "bridge.js"):
+        source = (EXT / name).read_text(encoding="utf-8")
+        assert "chrome.tabs.reload" not in source, name + " must not reload a tab"
+        assert "autoreload" not in source, name + " must not reference autoreload"
 
 
 # ------------------------------------------------------------- the hard lines
