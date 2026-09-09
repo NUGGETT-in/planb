@@ -40,8 +40,7 @@ def test_the_login_page_offers_google_and_keeps_password_sign_in():
     login = _read("templates", "login.html")
     assert "continue with google" in login
     assert "provider=google" in login
-    # the password path is not replaced. a google-only account cannot sign into
-    # the extension, so removing this would strand those users entirely.
+    # Both website login methods remain supported; the extension now reuses either session.
     assert "grant_type=password" in login
 
 

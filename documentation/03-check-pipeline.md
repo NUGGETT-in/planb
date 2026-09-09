@@ -173,7 +173,7 @@ passing them over an empty list.
 
 ### The shipped rulesets
 
-**[`moengage.json`](../rulesets/moengage.json)**, version 8. Three matchers. The
+**[`moengage.json`](../rulesets/moengage.json)**, version 9. Three matchers. The
 draft matcher pulls 26 fields covering content, sender identity, segmentation,
 and delivery controls. The template matcher reads `/template_meta/{id}` for
 WhatsApp template name, status, body, category, language, and provider.
@@ -556,3 +556,14 @@ becomes `could_not_verify` naming the type, so a rulepack written for a newer
 engine degrades honestly on an older one instead of appearing to pass.
 
 Next: [04-audit-pipeline.md](04-audit-pipeline.md).
+
+
+### Selected metadata in ruleset v9
+
+A matcher may declare `requires: {"field": "wa_template_id", "equals_path": "id"}`.
+Extraction reads primary matchers first, then linked matchers. The latter may
+contribute fields only when the previously extracted field is present and equals
+the value at that path under the candidate response root. Thus a WhatsApp draft
+is joined only to its selected template, even when metadata arrived before the
+draft or several templates were previewed. An uncaptured selected template stays
+unverified rather than borrowing another template's approval status or body.

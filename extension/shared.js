@@ -22,14 +22,14 @@ const PLANB_SCRIPTS = [
 
 const PLANB_SCRIPT_IDS = PLANB_SCRIPTS.map((s) => s.id);
 
-// automatic capture is opt-in and off until a human turns it on. this default
-// is the consent rule in one line, and tests/test_autocapture.py pins it.
-const PLANB_AUTOCAPTURE_DEFAULT = false;
+// V1 product decision, September 2026: capture automatically on install.
+// A previously saved pause is always respected. Uploading remains a click.
+const PLANB_AUTOCAPTURE_DEFAULT = true;
 
 // the campaign a captured response belongs to. the draft endpoint names the
 // campaign id in its url; template metadata does not (it is keyed by template).
 // mirrored in python by tests/test_autocapture.py, which reads this file.
-const PLANB_CAMPAIGN_ID = /\/draft\/campaigns\/get\/([^/?#]+)/;
+const PLANB_CAMPAIGN_ID = /\/(?:draft\/campaigns\/get|campaigns\/inapp\/draft)\/([^/?#]+)/;
 
 function planbCampaignOf(url) {
   const found = String(url).match(PLANB_CAMPAIGN_ID);
@@ -46,12 +46,18 @@ function planbCampaignOf(url) {
 function planbAbsorb(list, entry, limit) {
   let next = list.slice();
   const incoming = planbCampaignOf(entry.url);
+  // A slow response from the campaign just left must not replace a newer
+  // request's draft. Arrival order alone is insufficient during navigation.
+  const newestRequest = Math.max(0, ...next.filter((e) => incoming ? planbCampaignOf(e.url) : e.url === entry.url)
+    .map((e) => e.startedAt || 0));
+  if (entry.startedAt && entry.startedAt < newestRequest) return next;
   if (incoming) {
     const buffered = next.map((e) => planbCampaignOf(e.url)).find(Boolean);
     if (buffered && buffered !== incoming) next = [];
   }
   // one entry per url, newest wins: re-fetches of the same draft replace it
-  const existing = next.findIndex((e) => e.url === entry.url);
+  const existing = next.findIndex((e) => e.url === entry.url ||
+    (incoming && planbCampaignOf(e.url) === incoming));
   if (existing >= 0) next.splice(existing, 1);
   next.push(entry);
   while (next.length > limit) next.shift();
@@ -60,11 +66,16 @@ function planbAbsorb(list, entry, limit) {
 
 const PLANB_BUFFER_LIMIT = 50;
 
+// Verdicts depend on template metadata too, not only the draft response.
+function planbNewestCapture(list) {
+  return Math.max(0, ...(list || []).map((entry) => entry.at || 0));
+}
+
 // the one host test. the tab query's url filter is documented as ignored when
 // permissions do not back it, and we hold localhost permission for the plan B
 // site itself, so this is what actually keeps the observer - and the reload -
 // on moengage. panel.js and background.js both read it from here.
-const MOENGAGE_TAB = /^https?:\/\/([^/]+\.)?moengage\.com(\/|$)/i;
+const MOENGAGE_TAB = /^https?:\/\/(?:[a-z0-9-]+\.)*moengage\.com(?::\d+)?(?:\/|$)/i;
 
 // ------------------------------------------------------------- the refresh
 //

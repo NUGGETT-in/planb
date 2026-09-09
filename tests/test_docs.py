@@ -215,7 +215,7 @@ def test_every_app_module_has_a_row_in_the_architecture_doc():
 
 
 def test_the_route_table_and_the_route_count_match_the_server():
-    server = _read("app", "server.py")
+    server = _read("app", "server.py") + "\n" + _read("app", "v1.py")
     real = re.findall(r'@app\.(get|post)\("([^"]+)"\)', server)
     doc = _read("documentation", "02-architecture.md")
 

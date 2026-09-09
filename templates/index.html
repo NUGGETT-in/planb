@@ -1,17 +1,30 @@
 {% extends "base.html" %}
 {% block content %}
-<h1>run a check</h1>
-<p class="sub">upload a HAR saved from a campaign screen. it is parsed here, checked here, and stored here; nothing is sent anywhere else.</p>
+<div class="eyebrow">CAMPAIGN CONFIDENCE, BEFORE THE SEND</div>
+<div class="hero">
+<h1>a second look.<br>before your next send.</h1>
+<p class="sub">your brief, your campaign, your standards. planB compares them, flags what needs attention, and saves the verdict.</p>
+<a class="btn" href="/connections">connect your sheet →</a> <a class="btn secondary" href="/demo">try the demo studio</a>
+</div>
+<div class="section-heading"><h2>your V1 workflow</h2><span class="muted">{{ current_org_name }}</span></div>
+<div class="workflow">
+  <div class="card"><span class="step-number">✓</span><h3>account ready</h3><p>{{ user.email }}</p><a class="text-link" href="/team">manage team →</a></div>
+  <div class="card"><span class="step-number">02</span><h3>{{ 'brief loaded' if snapshot else 'load the brief' }}</h3><p>{{ snapshot.filename if snapshot else 'choose a Google Sheet or upload your campaign plan.' }}</p><a class="text-link" href="/briefs">review brief →</a></div>
+  <div class="card"><span class="step-number">03</span><h3>set your standards</h3><p>{{ custom_count }} active custom checks, alongside the built-in campaign rules.</p><a class="text-link" href="/checks">custom checks →</a></div>
+  <div class="card"><span class="step-number">04</span><h3>check &amp; review</h3><p>capture the campaign in MoEngage. review the verdict and keep the decision trail.</p><a class="text-link" href="/history">saved history →</a></div>
+</div>
+<div class="section-heading"><h2>run a check</h2><a class="text-link" href="/connections">set up the extension →</a></div>
+<p class="sub">use the extension inside MoEngage, or upload a HAR capture below. planB checks the campaign without sending a message.</p>
 
 <div class="card">
   <form action="/check" method="post" enctype="multipart/form-data">
-    <label>platform</label>
-    <select name="vendor">
+    <label for="vendor">platform</label>
+    <select id="vendor" name="vendor">
       <option value="moengage">moengage</option>
       <option value="demo">demo (synthetic)</option>
     </select>
-    <label>har file</label>
-    <input type="file" name="file" accept=".har,application/json" required>
+    <label for="capture-file">har file</label>
+    <input id="capture-file" type="file" name="file" accept=".har,application/json" required>
     <label style="display:flex;align-items:center;gap:8px;margin-top:16px;font-weight:400">
       <input type="checkbox" name="network" value="1"> also test links against the live network
     </label>

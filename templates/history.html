@@ -2,11 +2,16 @@
 {% block title %}history · plan B{% endblock %}
 {% block content %}
 <h1>history</h1>
-<p class="sub">every check ever run, newest first. verdicts are reproducible: the same capture re-checked gives the same answer.</p>
+<p class="sub">every check, newest first. each verdict preserves the campaign capture, sheet snapshot and rule versions used at the time.</p>
+<div class="card"><form method="get" action="/history"><div class="grid-two">
+<div><label for="history-search">find a campaign</label><input id="history-search" name="q" value="{{ q }}" maxlength="200" placeholder="campaign name"></div>
+<div class="grid-two compact"><div><label for="history-channel">channel</label><select id="history-channel" name="channel"><option value="">all channels</option>{% for c in ['push','sms','email','whatsapp','inapp'] %}<option value="{{ c }}" {% if channel == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></div>
+<div><label for="history-verdict">verdict</label><select id="history-verdict" name="verdict"><option value="">all verdicts</option>{% for v in ['blocked_findings','advisory_only','clean','incomplete'] %}<option value="{{ v }}" {% if verdict_filter == v %}selected{% endif %}>{{ v.replace('_',' ') }}</option>{% endfor %}</select></div></div>
+</div><button>filter history</button> <a class="text-link" href="/history">clear</a></form></div>
 
 <div class="card">
   {% if runs %}
-  <table>
+  <div class="table-wrap"><table>
     <tr><th>when</th><th>campaign</th><th>vendor</th><th>channel</th><th>verdict</th><th>checks</th><th></th></tr>
     {% for r in runs %}
     <tr>
@@ -19,9 +24,10 @@
       <td><a href="/runs/{{ r.id }}">open</a></td>
     </tr>
     {% endfor %}
-  </table>
+  </table></div>
   {% else %}
-  <p class="muted">nothing checked yet. <a href="/">run the first one</a>.</p>
+  <p class="muted">no checks match this view. <a href="/history">clear the filters</a> or <a href="/">run a check</a>.</p>
   {% endif %}
 </div>
+<div class="section-heading"><span class="muted">page {{ page }} · up to 50 checks per page</span><span>{% if previous %}<a class="text-link" href="{{ previous }}">← newer</a>{% endif %}{% if next_page %}<a class="text-link" href="{{ next_page }}">older →</a>{% endif %}</span></div>
 {% endblock %}

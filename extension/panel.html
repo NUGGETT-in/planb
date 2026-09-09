@@ -1,6 +1,8 @@
 <!doctype html>
 <html>
 <head>
+<title>planB · campaign checks</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <meta charset="utf-8">
 <style>
   :root {
@@ -8,10 +10,10 @@
     --ink: light-dark(#1f2e33, #e6eaea);
     --gray: light-dark(#5e7175, #94a5a8);
     --line: light-dark(#e3e9ea, #2b3538);
-    --bg: light-dark(#fafbfb, #161d1f);
+    --bg: light-dark(#f6f7f2, #161d1f);
     --card: light-dark(#ffffff, #1e2729);
-    --teal: light-dark(#028090, #35b5c4);
-    --teal-soft: light-dark(#eaf4f5, #0d2e33);
+    --teal: light-dark(#35644e, #a2d4b9);
+    --teal-soft: light-dark(#edf3ee, #193428);
     --red: light-dark(#b32424, #f09595);
     --red-soft: light-dark(#fbebeb, #3a1616);
     --amber: light-dark(#8a5a00, #fac775);
@@ -19,10 +21,11 @@
     --green: light-dark(#0f6e56, #9fe1cb);
     --green-soft: light-dark(#e7f6f0, #123328);
   }
+  [hidden] { display: none !important; }
   * { box-sizing: border-box; margin: 0; }
   body { font: 13.5px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
          background: var(--bg); color: var(--ink); padding: 16px 14px 20px; }
-  .wordmark { font-size: 17px; font-weight: 650; letter-spacing: .2px; }
+  .wordmark { font-size: 25px; font-weight: 650; letter-spacing: .2px; }
   .wordmark .dot { color: var(--teal); }
   .tagline { color: var(--gray); font-size: 12px; margin: 1px 0 14px; }
 
@@ -32,7 +35,7 @@
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   button { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 9px;
            cursor: pointer; border: 1px solid transparent;
-           background: var(--teal); color: #fff; transition: filter .12s; }
+           background: var(--teal); color: light-dark(#fff, #14251c); transition: filter .12s; }
   button:hover { filter: brightness(1.08); }
   button.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
   button.ghost:hover { border-color: var(--gray); filter: none; }
@@ -137,60 +140,62 @@
   #openweb { display: block; text-align: center; font-size: 12px; color: var(--teal);
              text-decoration: none; margin: 2px 2px 14px; }
   #openweb:hover { text-decoration: underline; }
+  .eyebrow { color: var(--teal); text-transform: uppercase; letter-spacing: 1.3px; font-size: 10px; font-weight: 750; margin-bottom: 7px; }
+  .cardtitle { font-size: 15px; font-weight: 650; }
+  #run { flex: 1; padding: 11px 12px; }
+  #coverage { border-left: 3px solid var(--teal); padding: 8px 10px; margin-bottom: 12px; color: var(--gray); font-size: 12px; }
+  .who { flex-wrap: wrap; }
+  #workspace-name { font-size: 12px; color: var(--gray); margin-top: 4px; }
+  #reconnect { margin-top: 10px; width: auto; }
+  #start { font-size: 11px; padding: 4px 9px; margin-left: auto; }
+  .sectionhead { display: flex; align-items: center; gap: 8px; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
 </style>
 </head>
 <body>
-  <div class="wordmark">plan <span class="dot">B</span></div>
-  <p class="tagline">pre-send check · read-only · nothing sends</p>
+  <div class="wordmark">plan<span style="color:var(--teal)">B</span></div>
+  <p class="tagline">your second pair of eyes, before send.</p>
 
   <div class="card" id="authcard">
-    <div id="loginview">
-      <p class="fieldlabel">email</p>
-      <input id="login-email" type="email" autocomplete="email">
-      <p class="fieldlabel">password</p>
-      <input id="login-password" type="password" autocomplete="current-password" minlength="8">
-      <div class="row" style="margin-top:12px">
-        <button id="login-submit">sign in</button>
-      </div>
-      <p class="err" id="login-error"></p>
-      <div class="toggle" id="auth-toggle">new here? <a href="#" id="toggle-mode">create an account</a></div>
+    <div id="loginview" role="status" aria-live="polite">
+      <p class="eyebrow">one account, everywhere</p>
+      <p class="cardtitle">connect through the website</p>
+      <p class="hint" id="login-error">checking your planB website session...</p>
+      <button class="ghost" id="reconnect">reconnect</button>
     </div>
-    <div class="who" id="sessionview" hidden>
-      <span id="who-email"></span>
-      <select id="org-select" hidden></select>
-      <a href="#" id="signout">sign out</a>
+    <div id="sessionview" hidden>
+      <p class="eyebrow">connected through planB</p>
+      <div class="who">
+        <span id="who-email"></span>
+        <select id="org-select" aria-label="workspace" hidden></select>
+      </div>
+      <p id="workspace-name"></p>
     </div>
   </div>
-  <a href="#" id="openweb">open plan B on the web →</a>
+  <a href="#" id="openweb">open workspace, sheets &amp; history →</a>
 
-  <div id="mainui" hidden>
+  <div id="mainui">
   <div class="card">
-    <div class="row">
-      <button id="start">start capture</button>
+    <div class="sectionhead">
+      <p class="cardtitle">campaign capture</p>
+      <button id="start" class="ghost">pause capture</button>
     </div>
-    <div class="status"><span class="dot" id="dot"></span><span id="capcount">capture is off.</span></div>
+    <div class="status" role="status" aria-live="polite"><span class="dot" id="dot"></span><span id="capcount">connecting to this tab...</span></div>
     <label class="auto">
       <input type="checkbox" id="autocapture">
-      <span>capture campaign screens automatically</span>
+      <span>capture automatically on MoEngage</span>
     </label>
-    <label class="auto">
-      <input type="checkbox" id="autoreload">
-      <span>refresh the campaign before checking it</span>
-    </label>
-    <div class="step" id="step" hidden></div>
-    <p class="hint" id="hint">start once, then reload the campaign page - the observer loads
-    with the page and stays on across reloads until you stop it or close the browser.
-    turn on automatic capture and there is nothing to click first: opening a campaign
-    screen captures it, until you turn it back off. running the checks is always a click.</p>
-    <p class="hint">the second switch saves the reload. the checks read the draft the
-    dashboard fetched when the campaign screen opened, so a campaign filled in over several
-    steps is otherwise checked as it was before you typed anything. with this on, running
-    the checks reloads the campaign first and waits for the dashboard to load its draft
-    again, so what is checked is what is on screen now. if the reload does not land, the
-    check still runs and says so rather than grading the older capture quietly.</p>
-    <p class="hint">it reloads your own page, so it is off until you turn it on, and it
-    only ever happens on the click you already make. save the campaign first if you have
-    just typed something you have not saved.</p>
+    <p class="hint" id="hint">open a saved campaign as usual. planB captures the draft that MoEngage loads. it stays in this browser until you run a check.</p>
+    <details>
+      <summary>checking your latest edits</summary>
+      <p class="hint">save your changes in MoEngage first. reload the campaign to capture its updated draft, or enable the option below.</p>
+      <label class="auto">
+        <input type="checkbox" id="autoreload">
+        <span>reload the saved campaign when i run checks</span>
+      </label>
+      <p class="hint">if a fresh draft does not arrive, the check stops and tells you why.</p>
+    </details>
+    <div class="step" id="step" role="status" aria-live="polite" hidden></div>
   </div>
 
   <div class="card">
@@ -198,12 +203,13 @@
       <button id="run" disabled>run the checks</button>
       <button id="clear" class="ghost" disabled>clear</button>
     </div>
-    <p class="err" id="error"></p>
+    <p class="err" id="error" role="alert"></p>
   </div>
 
   <div class="verdict" id="verdict"></div>
   <div class="which" id="which" hidden></div>
-  <a id="viewrun" target="_blank" rel="noopener" hidden>view the full report on plan B →</a>
+  <div id="coverage" hidden></div>
+  <a id="viewrun" target="_blank" rel="noopener" hidden>saved to history · view full report →</a>
   <div id="outstanding" hidden></div>
   <div id="findings"></div>
   <div id="notverified"></div>
@@ -211,9 +217,9 @@
   </div>
 
   <details>
-    <summary>settings</summary>
+    <summary>connection &amp; link checks</summary>
     <p class="hint">plan B server url</p>
-    <input id="server" value="http://localhost:8321">
+    <input id="server" value="http://127.0.0.1:8321" aria-label="planB website address">
     <label style="display:flex;align-items:center;gap:7px;margin-top:10px;font-size:12.5px;color:var(--gray);cursor:pointer">
       <input type="checkbox" id="livelinks" style="accent-color:var(--teal)">
       also open the campaign's links and check where they land

@@ -73,10 +73,10 @@ def test_badge_is_told_live_when_arm_state_changes():
     tell it, on every open moengage tab, which colour to be."""
     assert "planb_badge_armed" in BADGE_CODE
     assert "planb_badge_disarmed" in BADGE_CODE
-    assert "broadcastArmState" in PANEL
-    # both arm paths (the button and the automatic toggle) must broadcast both ways
-    assert PANEL.count("broadcastArmState(true)") >= 2
-    assert PANEL.count("broadcastArmState(false)") >= 2
+    assert "setCaptureState" in PANEL
+    assert 'type: enabled ? "planb_badge_armed" : "planb_badge_disarmed"' in WORKER
+    assert '"planb_capture_control", enabled' in WORKER
+
 
 
 def test_badge_click_never_arms_capture():
@@ -130,11 +130,10 @@ def test_badge_detection_rides_the_existing_capture_signal():
     already sends from inside the handler that processes a real capture."""
     assert "planb_badge_capture" in WORKER
     assert "planb_badge_capture" in BADGE
-    handler = WORKER[WORKER.index('msg.type === "planb_captured"'):]
-    assert "planb_badge_capture" in handler[:1000], (
-        "the badge notification must be sent from inside the real capture "
-        "handler, not a separate trigger"
-    )
+    assert 'msg.type === "planb_captured") queue(() => bufferCapture(tabId, msg))' in WORKER
+    handler = WORKER.split("async function bufferCapture")[1].split("chrome.runtime.onMessage")[0]
+    assert "planb_badge_capture" in handler
+
 
 
 def test_badge_open_panel_goes_through_the_worker_not_a_direct_call():
@@ -172,7 +171,7 @@ def test_the_badge_asset_is_bundled_and_scoped_to_moengage():
 
 def test_the_manifest_still_asks_for_no_new_permissions():
     manifest = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
-    assert sorted(manifest["permissions"]) == ["scripting", "sidePanel", "storage"]
+    assert sorted(manifest["permissions"]) == ["cookies", "scripting", "sidePanel", "storage"]
     assert sorted(manifest["host_permissions"]) == [
         "*://*.moengage.com/*", "http://127.0.0.1/*", "http://localhost/*",
     ]

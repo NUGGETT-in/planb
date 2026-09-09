@@ -105,9 +105,11 @@ def web_user(request: Request, response: Response) -> CurrentUser | None:
     refreshed = _refresh(refresh_token)
     if refreshed is None:
         clear_session_cookies(response)
+        request.state.clear_session = True
         return None
 
     set_session_cookies(response, refreshed["access_token"], refreshed["refresh_token"])
+    request.state.refreshed_session = refreshed
     return _verify(refreshed["access_token"])
 
 

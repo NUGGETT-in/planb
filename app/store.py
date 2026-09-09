@@ -217,11 +217,11 @@ def save_check_run(conn: Connection, org_id: str, capture_id: str, verdict: dict
     row = conn.execute(
         """INSERT INTO check_run
                (org_id, capture_id, verdict, rulepack_version, duration_ms, checks_run,
-                findings, not_verified)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
+                findings, not_verified, context)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
         (org_id, capture_id, verdict["verdict"], verdict["rulepack_version"],
          verdict["duration_ms"], verdict["checks_run"], Jsonb(verdict["findings"]),
-         Jsonb(verdict["not_verified"])),
+         Jsonb(verdict["not_verified"]), Jsonb(verdict.get("context", {}))),
     ).fetchone()
     return str(row["id"])
 
@@ -244,16 +244,22 @@ def get_run(conn: Connection, org_id: str, run_id: str) -> dict | None:
         "created_at": row["created_at"].timestamp(),
         "filename": row["filename"], "vendor": row["vendor"],
         "matched": bool(row["matched"]), "fields": row["fields"],
+        "context": row.get("context", {}),
     }
 
 
-def list_runs(conn: Connection, org_id: str, limit: int = 100) -> list[dict]:
+def list_runs(conn: Connection, org_id: str, limit: int = 100, *, query: str = "",
+              channel: str = "", verdict: str = "", offset: int = 0) -> list[dict]:
     rows = conn.execute(
         """SELECT r.id, r.verdict, r.checks_run, r.created_at,
                   c.filename, c.vendor, c.fields
            FROM check_run r JOIN capture c ON c.id = r.capture_id
            WHERE r.org_id = %s
-           ORDER BY r.created_at DESC LIMIT %s""", (org_id, limit),
+             AND (%s = '' OR COALESCE(c.fields->>'campaign_name', c.filename) ILIKE %s)
+             AND (%s = '' OR c.fields->>'channel' = %s)
+             AND (%s = '' OR r.verdict = %s)
+           ORDER BY r.created_at DESC, r.id DESC LIMIT %s OFFSET %s""",
+        (org_id, query, '%' + query + '%', channel, channel, verdict, verdict, min(limit, 501), max(0, offset)),
     ).fetchall()
     out = []
     for row in rows:

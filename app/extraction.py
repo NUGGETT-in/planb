@@ -76,31 +76,40 @@ def extract_campaign(capture: HarCapture, vendor: str) -> dict:
     host_filter = ruleset.get("host_contains", "")
     result: dict = {"vendor": vendor, "matched": False, "fields": {}, "sources": []}
 
-    for response in capture.json_responses(host_contains=host_filter):
-        for matcher in ruleset.get("matchers", []):
-            pattern = matcher.get("url_pattern", "")
-            if not pattern or not fnmatch.fnmatch(response.url, pattern):
-                continue
-            root_path = matcher.get("root", "")
-            root = dotted_get(response.body_json, root_path) if root_path else response.body_json
-            if root is None:
-                continue
-            for out_name, in_path in (matcher.get("fields") or {}).items():
-                # a list means fallback paths: the same logical field lives under
-                # different keys per channel (push body in IOS.body, sms in message)
-                candidates = in_path if isinstance(in_path, list) else [in_path]
-                for candidate in candidates:
-                    value = dotted_get(root, candidate)
-                    if value is not None and out_name not in result["fields"]:
+    # Read primary campaign fields before linked metadata, regardless of HAR order.
+    for linked in (False, True):
+        for response in capture.json_responses(host_contains=host_filter):
+            for matcher in ruleset.get("matchers", []):
+                requirement = matcher.get("requires")
+                if bool(requirement) != linked:
+                    continue
+                pattern = matcher.get("url_pattern", "")
+                if not pattern or not fnmatch.fnmatch(response.url, pattern):
+                    continue
+                root_path = matcher.get("root", "")
+                root = dotted_get(response.body_json, root_path) if root_path else response.body_json
+                if root is None:
+                    continue
+                if requirement:
+                    selected = result["fields"].get(requirement["field"])
+                    if selected in (None, "") or selected != dotted_get(root, requirement["equals_path"]):
+                        continue
+                for out_name, in_path in (matcher.get("fields") or {}).items():
+                    # a list means fallback paths: the same logical field lives under
+                    # different keys per channel (push body in IOS.body, sms in message)
+                    candidates = in_path if isinstance(in_path, list) else [in_path]
+                    for candidate in candidates:
+                        value = dotted_get(root, candidate)
+                        if value is not None and out_name not in result["fields"]:
+                            result["fields"][out_name] = value
+                            break
+                # matcher constants: facts the url itself proves (an inapp draft url
+                # is an inapp campaign) that the body carries nowhere. data, not code.
+                for out_name, value in (matcher.get("set") or {}).items():
+                    if out_name not in result["fields"]:
                         result["fields"][out_name] = value
-                        break
-            # matcher constants: facts the url itself proves (an inapp draft url
-            # is an inapp campaign) that the body carries nowhere. data, not code.
-            for out_name, value in (matcher.get("set") or {}).items():
-                if out_name not in result["fields"]:
-                    result["fields"][out_name] = value
-            result["matched"] = True
-            result["sources"].append(response.url)
+                result["matched"] = True
+                result["sources"].append(response.url)
 
     # derived fields, driven by ruleset data (e.g. channel from the campaign type
     # label). interpreted, never evaluated.

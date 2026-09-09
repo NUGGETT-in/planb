@@ -35,14 +35,19 @@
   .or { display: flex; align-items: center; gap: 12px; color: var(--gray);
         font-size: 12px; margin: 18px 0 14px; }
   .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+  body { background:#f1f4eb; padding:25px; color:#20352f; }
+  .card { max-width:430px; padding:38px; border-color:#dae2d4; border-radius:18px; box-shadow:0 12px 60px #20352f0a; }
+  .wordmark { font-size:32px; letter-spacing:-1.3px; margin-bottom:8px; }
+  .wordmark .dot { color:#21634c; }
+  button:not(.google) { background:#21634c; }
 </style>
 </head>
 <body>
 <div class="card">
-  <div class="wordmark">plan <span class="dot">B</span></div>
+  <div class="wordmark">plan<span class="dot">B</span></div>
   <div class="sub" id="mode-sub">sign in to your organisation's account</div>
 
-  <button type="button" class="google" id="google-btn">
+  <button type="button" class="google" id="google-btn" {% if not google_enabled %}disabled{% endif %}>
     <svg viewBox="0 0 24 24" aria-hidden="true">
       <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.08-1.92 3.27-4.74 3.27-8.09z"/>
       <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/>
@@ -51,12 +56,13 @@
     </svg>
     continue with google
   </button>
+  {% if not google_enabled %}<p class="sub" style="margin:10px 0 0;font-size:12px">Google setup is pending. use email and password to get started.</p>{% endif %}
   <div class="or">or</div>
 
   <form id="auth-form">
-    <label>email</label>
+    <label for="email">email</label>
     <input type="email" id="email" required autocomplete="email">
-    <label>password</label>
+    <label for="password">password</label>
     <input type="password" id="password" required autocomplete="current-password" minlength="8">
     <button type="submit" id="submit-btn">sign in</button>
   </form>
@@ -108,7 +114,8 @@ form.addEventListener("submit", async (event) => {
 
   try {
     const path = mode === "signin" ? "token?grant_type=password" : "signup";
-    const authResponse = await fetch(`${SUPABASE_URL}/auth/v1/${path}`, {
+    const endpoint = `${SUPABASE_URL}/auth/v1/${path}` + (mode === "signup" ? `?redirect_to=${encodeURIComponent(window.location.origin + '/auth/callback')}` : '');
+    const authResponse = await fetch(endpoint, {
       method: "POST",
       headers: { "apikey": SUPABASE_ANON_KEY, "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),

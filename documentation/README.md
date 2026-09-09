@@ -19,6 +19,7 @@ sent, without ever writing to a customer's system.
 | [06-operations.md](06-operations.md) | Running, testing, configuring, and deploying it, plus the known gaps and doc drift |
 | [07-acknowledgements.md](07-acknowledgements.md) | The findings checklist: marking a finding intentional without letting it disappear |
 | [08-briefs.md](08-briefs.md) | Checking a campaign against the sheet that said what it was asked to be, and never guessing which row is which |
+| [09-v1.md](09-v1.md) | Private Google Sheets, custom checks, immutable provenance, browser session fixes and the five-channel demo |
 
 ## Quickstart
 

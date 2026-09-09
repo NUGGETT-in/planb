@@ -64,7 +64,8 @@ def absorb(buffer, entry, limit=None):
         buffered = next((c for c in (campaign_of(e["url"]) for e in out) if c), None)
         if buffered and buffered != incoming:
             out = []
-    existing = [i for i, e in enumerate(out) if e["url"] == entry["url"]]
+    existing = [i for i, e in enumerate(out) if e["url"] == entry["url"] or
+                (incoming and campaign_of(e["url"]) == incoming)]
     if existing:
         out.pop(existing[0])
     out.append(entry)
@@ -235,10 +236,8 @@ def test_the_in_app_editor_counts_as_a_draft_too():
     inapp = [{"url": DASHBOARD + "/v3/campaigns/inapp/draft/aaa111/partial",
               "body": "{}", "at": 4000}]
     assert newest_draft(inapp) == 4000
-    assert campaign_of(inapp[0]["url"]) is None, (
-        "guard on the reason this test exists: the campaign-id regex genuinely "
-        "does not match the in-app url, so freshness cannot be built on it"
-    )
+    assert campaign_of(inapp[0]["url"]) == "aaa111"
+
 
 
 def test_an_empty_buffer_is_not_fresh():
@@ -300,19 +299,17 @@ def test_the_tap_never_navigates():
 
 # ------------------------------------------------------------- the hard lines
 
-def test_automatic_capture_is_off_until_a_human_turns_it_on():
-    assert "const PLANB_AUTOCAPTURE_DEFAULT = false;" in SHARED, (
-        "automatic capture must default to off: it is the consent rule"
-    )
+def test_v1_capture_defaults_on_and_can_be_paused():
+    assert "const PLANB_AUTOCAPTURE_DEFAULT = true;" in SHARED
+    panel = (EXT / "panel.js").read_text(encoding="utf-8")
+    assert 'setCaptureState(el("autocapture").checked)' in panel
 
 
-def test_the_worker_only_ever_arms_what_the_user_asked_for():
+def test_the_worker_reconciles_the_saved_capture_preference():
     worker = (EXT / "background.js").read_text(encoding="utf-8")
-    assert "autocaptureOn()" in worker, "the worker must consult the stored opt-in"
-    assert "unregisterContentScripts" not in worker, (
-        "the service worker may re-arm on the stored opt-in, but must never "
-        "disarm behind the panel's back"
-    )
+    assert "autocaptureOn()" in worker
+    assert "unregisterContentScripts" in worker
+    assert '"planb_capture_control"' in worker
 
 
 @pytest.mark.parametrize("source", sorted(p.name for p in EXT.glob("*.js")))
@@ -357,7 +354,7 @@ def test_the_tap_is_only_ever_injected_into_moengage_tabs():
 
 def test_the_manifest_asks_for_nothing_new():
     manifest = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
-    assert sorted(manifest["permissions"]) == ["scripting", "sidePanel", "storage"]
+    assert sorted(manifest["permissions"]) == ["cookies", "scripting", "sidePanel", "storage"]
     assert sorted(manifest["host_permissions"]) == [
         "*://*.moengage.com/*", "http://127.0.0.1/*", "http://localhost/*",
     ]
@@ -432,25 +429,25 @@ WORKER_HARNESS = """
 const fs = require("fs"), vm = require("vm");
 const session = {}, local = {}, badges = [], listeners = {};
 const chrome = {
-  sidePanel: { setPanelBehavior() {} },
-  runtime: { onStartup: { addListener() {} }, onInstalled: { addListener() {} },
+  sidePanel: { setPanelBehavior: async () => {}, setOptions: async () => {} },
+  runtime: { getURL: (p) => "chrome-extension://test/" + p, onStartup: { addListener() {} }, onInstalled: { addListener() {} },
              onMessage: { addListener: (fn) => (listeners.msg = fn) } },
-  scripting: { getRegisteredContentScripts: async () => [],
+  scripting: { getRegisteredContentScripts: async () => [{id: "planb-tap"}],
                registerContentScripts: async () => {} },
-  action: { setBadgeBackgroundColor() {}, setBadgeText: (o) => badges.push(o.text) },
-  tabs: { reload: (id) => { throw new Error("the worker reloaded tab " + id); } },
+  action: { setBadgeBackgroundColor: async () => {}, setBadgeText: async (o) => badges.push(o.text), onClicked: { addListener() {} } },
+  tabs: { onUpdated: { addListener() {} }, onRemoved: { addListener() {} }, sendMessage: async () => {}, reload: (id) => { throw new Error("the worker reloaded tab " + id); } },
   storage: {
     // real storage serialises, so a reader gets a copy and two writers can lose
     // each other's work. sharing one object here would hide exactly the race the
     // worker's queue exists to prevent, so the stub copies too.
-    session: { get: async (k) => (k in session ? JSON.parse(JSON.stringify({ [k]: session[k] })) : {}),
+    session: { get: async (k) => (k === null ? JSON.parse(JSON.stringify(session)) : k in session ? JSON.parse(JSON.stringify({ [k]: session[k] })) : {}),
                set: async (o) => Object.assign(session, JSON.parse(JSON.stringify(o))),
                onChanged: { addListener() {} } },
     local: { get: async (k) => (k in local ? { [k]: local[k] } : {}) },
   },
 };
 const dir = process.argv[2];
-const ctx = { self: {}, chrome, console,
+const ctx = { self: {}, chrome, console, URL, AbortSignal,
   importScripts: (f) => vm.runInContext(fs.readFileSync(dir + "/" + f, "utf8"), ctx) };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(dir + "/background.js", "utf8"), ctx);
@@ -461,7 +458,7 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
   const out = [];
   for (const step of script) {
     for (const msg of step.send || []) {
-      listeners.msg(msg, { tab: { id: 7, url: step.from } });
+      listeners.msg(msg, { tab: { id: 7, url: step.from }, frameId: 0 });
     }
     await settle();
     const meta = session.meta_7 || {};

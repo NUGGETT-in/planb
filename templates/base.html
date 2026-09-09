@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}plan B{% endblock %}</title>
+<title>{% block title %}planB{% endblock %}</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23028090'/%3E%3Ctext x='16' y='23' font-family='system-ui,sans-serif' font-size='20' font-weight='700' fill='white' text-anchor='middle'%3EB%3C/text%3E%3C/svg%3E">
 <style>
   :root {
@@ -83,20 +83,75 @@
                        color: var(--ink); }
   .rolechip { font-size: 10.5px; font-weight: 700; padding: 2px 9px; border-radius: 20px;
              background: var(--teal-soft); color: var(--teal); text-transform: uppercase; }
+  /* V1 workspace: generous spacing, clear steps, responsive controls. */
+  :root { --ink:#20352f; --gray:#67766e; --line:#e0e6df; --bg:#f6f7f2; --teal:#21634c; --teal-soft:#edf3e8; }
+  .shell { max-width:1240px; padding:0 32px; }
+  header .shell { height:auto; min-height:82px; gap:22px; flex-wrap:wrap; padding-top:17px; padding-bottom:17px; }
+  .wordmark { font-size:26px; font-weight:800; letter-spacing:-1.2px; color:var(--ink); text-decoration:none; }
+  nav { flex-wrap:wrap; gap:16px; }
+  nav a { font-size:13px; white-space:nowrap; }
+  nav a.active { color:var(--teal); font-weight:700; text-decoration:underline; text-underline-offset:8px; }
+  main { padding:46px 0 80px; }
+  h1 { font-size:36px; line-height:1.2; letter-spacing:-1.25px; margin:8px 0 12px; font-weight:650; }
+  h2 { font-size:19px; font-weight:650; letter-spacing:-.35px; margin-bottom:8px; }
+  h3 { font-size:16px; font-weight:650; }
+  p + p { margin-top:9px; }
+  .sub { font-size:15px; max-width:840px; margin-bottom:30px; }
+  .card { padding:26px; border-radius:16px; box-shadow:0 2px 3px #20352f03; overflow-wrap:anywhere; }
+  .grid-two { display:grid; grid-template-columns:1fr 1fr; gap:22px; align-items:start; }
+  .compact { gap:14px; }
+  .eyebrow { font-size:10px; font-weight:750; letter-spacing:2px; color:var(--teal); margin-bottom:8px; }
+  input:not([type=checkbox]):not([type=hidden]):not([type=file]), select, textarea { width:100%; font:inherit; padding:11px 12px; border:1px solid #d4ddd4; border-radius:8px; background:white; color:var(--ink); }
+  input[type=file] { max-width:100%; font-size:14px; padding:12px 0; }
+  input:focus, select:focus { outline:2px solid #88ac96; outline-offset:2px; }
+  button, .btn { font-size:13px; border:1px solid transparent; border-radius:8px; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .secondary { background:white; border-color:var(--line); color:var(--ink); }
+  .small { padding:7px 12px; margin:0; }
+  .text-link { display:inline-block; font-size:13px; font-weight:650; text-decoration:none; margin:16px 12px 0 0; }
+  .section-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 16px; }
+  .section-heading h2 { margin:0; }
+  .choices { display:flex; gap:14px; flex-wrap:wrap; }
+  .choices label, .inline-label { display:flex; align-items:center; gap:7px; font-weight:400; }
+  input[type=checkbox] { accent-color:var(--teal); width:16px; height:16px; }
+  .step-number { width:34px; height:34px; display:inline-flex; align-items:center; justify-content:center; border-radius:9px; background:var(--teal-soft); color:var(--teal); font-weight:700; font-size:12px; margin-bottom:15px; }
+  .notice { padding:18px 24px; border:1px solid #e5d5ad; background:#fcf7e8; border-radius:12px; margin-bottom:20px; }
+  .instructions { padding-left:20px; margin-top:14px; font-size:13px; }
+  .instructions li { margin:8px 0; }
+  .hero-small { display:flex; justify-content:space-between; align-items:center; gap:26px; background:#ecf2e4; }
+  .hero-small > div { max-width:730px; }
+  .channel-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:14px; margin-top:22px; }
+  .channel-card { padding:19px; }
+  .channel-card button { width:100%; font-size:12px; padding:10px 8px; }
+  .channel-icon { display:flex; width:38px; height:38px; align-items:center; justify-content:center; background:var(--teal-soft); border:1px solid var(--line); border-radius:10px; color:var(--teal); font-size:21px; margin-bottom:18px; }
+  .sample-copy { font-size:13px; min-height:95px; margin-top:18px; padding-top:14px; border-top:1px solid var(--line); }
+  .sample-copy strong { color:var(--red); }
+  .empty-state { padding:35px; text-align:center; }
+  .workflow { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin:26px 0; }
+  .workflow .card { padding:20px; margin:0; }
+  .workflow p { font-size:13px; color:var(--gray); margin-top:8px; }
+  .hero { position:relative; padding:36px; border-radius:18px; background:#eaf0df; border:1px solid #dbe4ce; margin-bottom:28px; }
+  .hero h1 { max-width:720px; font-size:44px; }
+  .hero .sub { margin-bottom:10px; max-width:670px; }
+  .orgbadge { margin-left:auto; }
+  .orgbadge .muted { max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .table-wrap { overflow-x:auto; }
+  @media(max-width:1000px) { .channel-grid { grid-template-columns:repeat(3,1fr); } .workflow { grid-template-columns:repeat(2,1fr); } header .shell { gap:15px; } nav { order:3; flex-basis:100%; } }
+  @media(max-width:640px) { .shell { padding:0 18px; } main { padding-top:24px; } .grid-two,.channel-grid,.workflow { grid-template-columns:1fr; } h1,.hero h1 { font-size:29px; } .hero { padding:25px; } .hero-small { align-items:start; flex-direction:column; } .card { padding:20px; } .sample-copy { min-height:0; } .orgbadge { margin-left:0; } header nav { overflow-x:auto; flex-wrap:nowrap; padding-bottom:8px; } }
 </style>
 </head>
 <body>
 <header><div class="shell">
-  <span class="wordmark">plan <span class="dot">B</span></span>
+  <a href="/" class="wordmark">plan<span class="dot">B</span><span style="font-size:10px;letter-spacing:1px;vertical-align:super;margin-left:5px">V1</span></a>
   <nav>
     <a href="/" {% if active == 'check' %}class="active"{% endif %}>run a check</a>
     <a href="/briefs" {% if active == 'briefs' %}class="active"{% endif %}>briefs</a>
+    <a href="/connections" {% if active == 'connections' %}class="active"{% endif %}>connections</a>
+    <a href="/checks" {% if active == 'checks' %}class="active"{% endif %}>custom checks</a>
     <a href="/history" {% if active == 'history' %}class="active"{% endif %}>history</a>
-    <a href="/report-import" {% if active == 'audit' %}class="active"{% endif %}>import report</a>
-    <a href="/audit-report" {% if active == 'auditreport' %}class="active"{% endif %}>audit report</a>
+    <a href="/demo" {% if active == 'demo' %}class="active"{% endif %}>demo studio</a>
     {% if orgs %}<a href="/team" {% if active == 'team' %}class="active"{% endif %}>team</a>{% endif %}
   </nav>
-  <span class="muted">read-only · nothing sends</span>
   {% if orgs %}
   <span class="orgbadge">
     {% if orgs|length > 1 %}
@@ -118,6 +173,7 @@
 </div></header>
 <main><div class="shell">
 {% block content %}{% endblock %}
+<footer class="muted" style="margin-top:36px;padding-top:18px;border-top:1px solid var(--line)">planB · campaign quality, before the send <span style="float:right"><a href="/report-import">import report</a> · <a href="/audit-report">audit report</a></span></footer>
 </div></main>
 </body>
 </html>

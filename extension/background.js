@@ -1,28 +1,10 @@
-// plan B service worker: opens the side panel on toolbar click, and buffers
-// captured responses plus tap health per tab in session storage (gone when the
-// browser closes). also answers the on-page badge's "am I armed" query and
-// tells it live when that changes, relays its "campaign detected" pill (off
-// the same capture signal, never a new read), and relays its open-panel
-// click, since a content script cannot reach chrome.sidePanel on its own.
-//
-// it injects nothing on its own initiative except backfillBadge(), which
-// draws the badge into tabs that were already open when the extension
-// (re)started - a static content script only reaches future navigations, and
-// the badge is meant to be visible whether or not anything is armed (CLAUDE.md,
-// 27 aug 2026). the one thing it does unasked that touches the observer itself
-// is re-registering it at browser start, and only when the user has already
-// turned automatic capture on - see reconcile() below.
-
+// MoEngage-only panel and passive capture lifecycle. No dashboard requests,
+// navigation, reloads, automatic uploads or persistent campaign data.
 importScripts("shared.js");
+importScripts("session.js");
 
-// the toolbar icon opens the panel through this alone - no action.onClicked
-// listener is needed, or wanted, alongside it. logged rather than left as an
-// unhandled rejection: this runs every time the service worker (re)starts,
-// so a failure here would make the toolbar icon do nothing on every tab,
-// silently, which is worse than the same failure anywhere else in this file.
-Promise.resolve(chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }))
-  .catch((error) => console.warn("plan B: could not set the toolbar icon's panel behaviour -",
-                                 error && error.message));
+chrome.sidePanel.setOptions({ enabled: false }).catch(console.warn);
+chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(console.warn);
 
 async function autocaptureOn() {
   const got = await chrome.storage.local.get("autocapture");
@@ -30,119 +12,194 @@ async function autocaptureOn() {
 }
 
 async function isArmed() {
-  const scripts = await chrome.scripting.getRegisteredContentScripts();
-  return scripts.some((s) => s.id === "planb-tap");
+  return (await chrome.scripting.getRegisteredContentScripts()).some((s) => s.id === "planb-tap");
 }
 
-// additive only: it can arm what the user asked to have armed, and never
-// disarms anything. a session the user armed by hand is left alone.
+async function configureTab(tab) {
+  if (tab.id == null) return;
+  const enabled = MOENGAGE_TAB.test(tab.url || "");
+  await chrome.sidePanel.setOptions({ tabId: tab.id, enabled,
+    ...(enabled ? { path: "panel.html?tab=" + tab.id } : {}) });
+  if (enabled) await chrome.action.enable(tab.id);
+  else await chrome.action.disable(tab.id);
+}
+
+async function injectTab(tab, enabled) {
+  if (tab.id == null || !MOENGAGE_TAB.test(tab.url || "")) return;
+  const target = { tabId: tab.id };
+  await chrome.scripting.executeScript({ target, files: ["badge.js"] }).catch(() => {});
+  if (enabled) {
+    await chrome.scripting.executeScript({ target, files: ["bridge.js"] }).catch(() => {});
+    await chrome.scripting.executeScript({ target, files: ["tap.js"], world: "MAIN" }).catch(() => {});
+  }
+  await chrome.tabs.sendMessage(tab.id, { type: "planb_capture_control", enabled }).catch(() => {});
+  await chrome.tabs.sendMessage(tab.id, {
+    type: enabled ? "planb_badge_armed" : "planb_badge_disarmed",
+  }).catch(() => {});
+}
+
+let controls = Promise.resolve();
+function setCapture(enabled) {
+  controls = controls.catch(() => {}).then(async () => {
+    await chrome.storage.local.set({ autocapture: enabled });
+    const registered = await chrome.scripting.getRegisteredContentScripts();
+    const ids = registered.filter((s) => PLANB_SCRIPT_IDS.includes(s.id)).map((s) => s.id);
+    if (ids.length) await chrome.scripting.unregisterContentScripts({ ids });
+    if (enabled) await chrome.scripting.registerContentScripts(
+      PLANB_SCRIPTS.map((s) => ({ ...s, persistAcrossSessions: true })));
+    for (const tab of await chrome.tabs.query({ url: "*://*.moengage.com/*" })) {
+      await injectTab(tab, enabled);
+    }
+    return { enabled };
+  });
+  return controls;
+}
+
 async function reconcile() {
-  try {
-    if (!(await autocaptureOn()) || (await isArmed())) return;
-    await chrome.scripting.registerContentScripts(
-      PLANB_SCRIPTS.map((s) => Object.assign({}, s, { persistAcrossSessions: true })));
-  } catch (e) { /* arming is best effort; the panel reports the real state */ }
-}
-
-// the badge is a static content script, so chrome only injects it into a
-// moengage tab on that tab's *next* navigation. a tab already open when the
-// extension loads or reloads would otherwise sit without one until refreshed.
-async function backfillBadge() {
-  let tabs = [];
-  try {
-    tabs = await chrome.tabs.query({ url: "*://*.moengage.com/*" });
-  } catch (e) { return; }
-  for (const tab of tabs) {
-    if (tab.id == null || !MOENGAGE_TAB.test(tab.url || "")) continue;
-    chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["badge.js"] })
-      .catch(() => {});
+  if (await autocaptureOn()) {
+    const registered = await chrome.scripting.getRegisteredContentScripts();
+    const missing = PLANB_SCRIPTS.filter((s) => !registered.some((r) => r.id === s.id));
+    if (missing.length) await chrome.scripting.registerContentScripts(
+      missing.map((s) => ({ ...s, persistAcrossSessions: true })));
+  } else {
+    const ids = (await chrome.scripting.getRegisteredContentScripts())
+      .filter((s) => PLANB_SCRIPT_IDS.includes(s.id)).map((s) => s.id);
+    if (ids.length) await chrome.scripting.unregisterContentScripts({ ids });
+  }
+  const enabled = await isArmed();
+  for (const tab of await chrome.tabs.query({})) {
+    await configureTab(tab);
+    await injectTab(tab, enabled);
   }
 }
 
-chrome.runtime.onStartup.addListener(() => { reconcile(); backfillBadge(); });
-chrome.runtime.onInstalled.addListener(() => { reconcile(); backfillBadge(); });
+chrome.runtime.onStartup.addListener(() => reconcile().catch(console.warn));
+chrome.runtime.onInstalled.addListener(async (details) => {
+  // Remove the old independent extension login on upgrade. The website owns auth.
+  await chrome.storage.local.remove(["sb_access_token", "sb_refresh_token", "sb_email", "sb_org_id"]);
+  const old = await chrome.storage.local.get("server");
+  if (details.previousVersion === "0.1.0" && old.server === "http://localhost:8321") {
+    await chrome.storage.local.remove("server");
+  }
+  await reconcile().catch(console.warn);
+});
+
+let writes = Promise.resolve();
+function queue(work) {
+  writes = writes.then(work).catch((error) => console.warn("planB capture:", error.message));
+  return writes;
+}
 
 async function bump(tabId, patch) {
   const key = "meta_" + tabId;
-  const got = await chrome.storage.session.get(key);
-  const meta = got[key] || { ready: false, seen: 0 };
-  Object.assign(meta, patch(meta));
-  await chrome.storage.session.set({ [key]: meta });
+  const meta = (await chrome.storage.session.get(key))[key] || { ready: false, seen: 0 };
+  await chrome.storage.session.set({ [key]: { ...meta, ...patch(meta) } });
 }
 
-// every write here is a read, a change and a write back, and the messages that
-// do it arrive independently: a seen ping and a capture can land while the other
-// is mid-flight, and the later one would write back a stale copy. one queue, so
-// they take turns. this is not polling: it holds no timer and does nothing at
-// all until a message arrives.
-let writes = Promise.resolve();
-
-function queue(work) {
-  writes = writes.then(work).catch(() => {});
+async function clearTab(tabId) {
+  await chrome.storage.session.remove(["cap_" + tabId, "meta_" + tabId]);
+  await chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
+  await chrome.tabs.sendMessage(tabId, { type: "planb_badge_reset" }).catch(() => {});
 }
 
-chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-  if (!msg || !sender.tab || sender.tab.id == null) return;
-  // the observer is registered for moengage only, so this is belt and braces -
-  // and belt and braces is the right amount for something that reloads a page.
-  if (!MOENGAGE_TAB.test(sender.tab.url || "")) return;
-  const tabId = sender.tab.id;
-
-  // the badge asks this on load so a fresh page does not sit dim for a tab
-  // that was already armed before it loaded - a real read of arm state, not
-  // an assumption. async, so the listener must stay open for the answer.
-  // it also enables the side panel for this tab right here, once, well
-  // before anyone clicks the badge - opening it later needs a user gesture
-  // at the moment it is asked for, so that enable call must not still be
-  // in flight when the click arrives.
-  if (msg.type === "planb_badge_state") {
-    chrome.sidePanel.setOptions({ tabId, enabled: true, path: "panel.html" }).catch(() => {});
-    isArmed().then((armed) => sendResponse({ armed })).catch(() => sendResponse({ armed: false }));
-    return true;
-  }
-
-  if (msg.type === "planb_ready") queue(() => bump(tabId, () => ({ ready: true })));
-  if (msg.type === "planb_seen") {
-    queue(() => bump(tabId, (m) => ({ seen: (m.seen || 0) + 1 })));
-  }
-
-  if (msg.type === "planb_captured") {
-    const key = "cap_" + tabId;
+chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
+  configureTab(tab).catch(console.warn);
+  if (info.status === "loading" || info.url) {
+    const navigatedAt = Date.now();
     queue(async () => {
-      const got = await chrome.storage.session.get(key);
-      const before = got[key] || [];
-      const entry = { url: msg.url, body: msg.body, at: Date.now() };
-      // absorb holds the one-campaign-at-a-time rule, shared with the panel
-      const list = planbAbsorb(before, entry, PLANB_BUFFER_LIMIT);
-      await chrome.storage.session.set({ [key]: list });
-      // badge = captured count, so the state is visible without opening the panel
-      chrome.action.setBadgeBackgroundColor({ color: "#028090" });
-      chrome.action.setBadgeText({ tabId, text: String(list.length) });
-      // the on-page badge's "campaign detected" pill rides this exact signal -
-      // never a read of its own - so it stays true to the same trust story.
-      chrome.tabs.sendMessage(tabId, { type: "planb_badge_capture" }).catch(() => {});
-    });
-  }
-
-  // the on-page badge cannot call chrome.sidePanel itself; content scripts
-  // don't have it. routed through here, gated by the same moengage-tab check
-  // as everything else this listener accepts, on the click a human just made.
-  // logged rather than swallowed: a side panel that silently fails to open
-  // looks identical to a click that did nothing, and there would be no way
-  // to tell the two apart without this.
-  if (msg.type === "planb_open_panel") {
-    chrome.sidePanel.open({ tabId }).catch((error) => {
-      console.warn("plan B: could not open the side panel -", error && error.message);
+      await clearTab(tabId);
+      if (MOENGAGE_TAB.test(tab.url || "")) await bump(tabId, () => ({ navigatedAt }));
     });
   }
 });
+chrome.tabs.onRemoved.addListener((tabId) => queue(() => clearTab(tabId)));
 
-// keep the badge honest when the panel clears a tab's captures
+chrome.action.onClicked.addListener((tab) => {
+  // A synchronous guard keeps this open call within Chrome's user gesture.
+  if (tab.id != null && MOENGAGE_TAB.test(tab.url || "")) {
+    chrome.sidePanel.open({ tabId: tab.id }).catch(console.warn);
+  }
+});
+
+function validCapture(msg) {
+  if (typeof msg.url !== "string" || typeof msg.body !== "string" ||
+      !msg.body.length || msg.body.length >= 2000000) return false;
+  if (!MOENGAGE_TAB.test(msg.url) ||
+      !/\/(?:draft\/campaigns\/get|campaigns\/inapp\/draft|template_meta)\//.test(msg.url)) return false;
+  try { const body = JSON.parse(msg.body); return !!body && typeof body === "object"; }
+  catch (_) { return false; }
+}
+
+async function bufferCapture(tabId, msg) {
+  if (!(await isArmed()) || !validCapture(msg)) return;
+  const key = "cap_" + tabId;
+  const all = await chrome.storage.session.get(null);
+  const startedAt = Number.isFinite(msg.startedAt) && msg.startedAt > 0 && msg.startedAt <= Date.now()
+    ? msg.startedAt : Date.now();
+  if (startedAt < (all["meta_" + tabId]?.navigatedAt || 0)) return;
+  const at = Math.max(Date.now(), planbNewestCapture(all[key]) + 1);
+  const list = planbAbsorb(all[key] || [], { url: msg.url, body: msg.body, at, startedAt }, PLANB_BUFFER_LIMIT);
+  // Chrome session storage has a quota. Evict older tabs with an explicit
+  // reason instead of silently losing all subsequent captures after it fills.
+  let size = JSON.stringify(list).length * 2;
+  if (size > 6000000) {
+    await bump(tabId, () => ({ error: "capture is too large; clear it and reopen this campaign" }));
+    return;
+  }
+  const others = Object.keys(all).filter((k) => k.startsWith("cap_") && k !== key)
+    .sort((a, b) => planbNewestDraft(all[a]) - planbNewestDraft(all[b]));
+  size += others.reduce((sum, k) => sum + JSON.stringify(all[k]).length * 2, 0);
+  while (size > 6000000 && others.length) {
+    const oldest = others.shift();
+    size -= JSON.stringify(all[oldest]).length * 2;
+    const evictedTab = Number(oldest.slice(4));
+    await clearTab(evictedTab);
+    await bump(evictedTab, () => ({ error: "older capture cleared to make room; reopen this campaign to capture it again" }));
+  }
+  await chrome.storage.session.set({ [key]: list });
+  await bump(tabId, () => ({ error: "" }));
+  await chrome.action.setBadgeBackgroundColor({ color: "#35644e" });
+  await chrome.action.setBadgeText({ tabId, text: String(list.length) });
+  if (planbCampaignOf(msg.url)) chrome.tabs.sendMessage(tabId, { type: "planb_badge_capture" }).catch(() => {});
+}
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg) return;
+  // Only our own panel can obtain a website token or change capture settings.
+  // A MoEngage content script/page cannot use these privileged commands.
+  const panelUrl = chrome.runtime.getURL("panel.html");
+  const fromPanel = !sender.tab && (sender.url === panelUrl || sender.url?.startsWith(panelUrl + "?"));
+  if (fromPanel) {
+    let task;
+    if (msg.type === "planb_session") task = planbWebsiteSession(msg.forceRefresh === true, msg.previousAccess);
+    if (msg.type === "planb_select_org") task = planbSelectOrg(msg.orgId);
+    if (msg.type === "planb_capture_setting") task = setCapture(msg.enabled === true);
+    if (!task) return;
+    task.then((session) => sendResponse({ session }), (error) => sendResponse({ error: error.message }));
+    return true;
+  }
+  if (!sender.tab || sender.tab.id == null || sender.frameId !== 0 ||
+      !MOENGAGE_TAB.test(sender.tab.url || "") ||
+      (sender.documentLifecycle && sender.documentLifecycle !== "active")) return;
+  const tabId = sender.tab.id;
+  if (msg.type === "planb_badge_state") {
+    isArmed().then((armed) => sendResponse({ armed })).catch(() => sendResponse({ armed: false }));
+    return true;
+  }
+  if (msg.type === "planb_open_panel") chrome.sidePanel.open({ tabId }).catch(console.warn);
+  if (msg.type === "planb_ready") queue(async () => {
+    if (await isArmed()) await bump(tabId, () => ({ ready: true }));
+  });
+  if (msg.type === "planb_seen") queue(async () => {
+    if (await isArmed()) await bump(tabId, (m) => ({ seen: (m.seen || 0) + 1 }));
+  });
+  if (msg.type === "planb_captured") queue(() => bufferCapture(tabId, msg));
+});
+
 chrome.storage.session.onChanged.addListener((changes) => {
   for (const key of Object.keys(changes)) {
     if (key.startsWith("cap_") && !changes[key].newValue) {
-      const tabId = Number(key.slice(4));
-      if (Number.isFinite(tabId)) chrome.action.setBadgeText({ tabId, text: "" });
+      chrome.action.setBadgeText({ tabId: Number(key.slice(4)), text: "" }).catch(() => {});
     }
   }
 });
