@@ -1,6 +1,6 @@
 # 5. The browser extension
 
-The maintained extension is **v0.2.1**. The V1 product direction updated on
+The maintained extension is **v0.2.2**. The V1 product direction updated on
 9 September 2026 is automatic capture, website sign-in reuse and a panel limited
 to MoEngage. This supersedes the older opt-in-by-default capture and independent
 extension login descriptions in the August planning snapshots.
@@ -87,4 +87,4 @@ fakes. Live unpacked Chrome/MoEngage acceptance is still a separate check.
 Official API references: [tab-specific side panels](https://developer.chrome.com/docs/extensions/reference/api/sidePanel)
 and [Chrome cookies](https://developer.chrome.com/docs/extensions/reference/api/cookies).
 
-In v0.2.1, template metadata updates invalidate the current verdict even when the draft itself is unchanged. The server's MoEngage ruleset v9 selects metadata by the saved draft's template ID, independent of capture order.
+In v0.2.2, template metadata updates invalidate the current verdict even when the draft itself is unchanged. The server's MoEngage ruleset v9 selects metadata by the saved draft's template ID, independent of capture order.

@@ -19,7 +19,8 @@ def cipher():
     if not key:
         if os.environ.get("ENV") == "production":
             raise ValueError("set PLANB_TOKEN_KEY on the server before connecting google")
-        path = Path(__file__).resolve().parent.parent / "data" / "google-token.key"
+        from app.deployment import storage_path
+        path = storage_path("data") / "google-token.key"
         path.parent.mkdir(exist_ok=True)
         try:
             with path.open("xb") as f:

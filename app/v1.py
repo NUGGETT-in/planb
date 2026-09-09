@@ -36,6 +36,19 @@ def google_enabled():
 def register(app):
     from app import server as s
 
+    @app.get("/readyz")
+    def readyz():
+        from app.deployment import readiness
+        ready = readiness()
+        return JSONResponse({"status": "ready" if ready else "unavailable"}, status_code=200 if ready else 503)
+
+    @app.get("/auth/recovery")
+    def recovery_page(request: Request):
+        from app.auth import SUPABASE_URL, SUPABASE_ANON_KEY
+        return s.templates.TemplateResponse(request, "recovery.html", {
+            "supabase_url": SUPABASE_URL, "supabase_anon_key": SUPABASE_ANON_KEY,
+        })
+
     def error(request, message, status=422):
         return s.templates.TemplateResponse(request, "error.html", {"message": "that action could not finish.", "detail": message}, status_code=status)
 
@@ -68,17 +81,11 @@ def register(app):
     @app.get("/extension/download")
     def extension_download():
         """Package only the extension's runtime and bundled icons."""
-        folder = Path(__file__).resolve().parent.parent / "extension"
-        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
-        output = io.BytesIO()
-        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
-            files = [folder / "manifest.json", folder / "panel.html", *sorted(folder.glob("*.js")),
-                     *sorted((folder / "icons").glob("*.png"))]
-            for file in files:
-                archive.write(file, str(file.relative_to(folder)).replace("\\", "/"))
-        filename = f"planB-extension-v{manifest['version']}.zip"
-        return Response(output.getvalue(), media_type="application/zip",
-                        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+        from app.deployment import extension_package
+        version, data = extension_package(s.os.environ.get("PLANB_BASE_URL", ""),
+                                          s.os.environ.get("SUPABASE_URL", ""))
+        return Response(data, media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="planB-extension-v{version}.zip"'})
 
     @app.get("/connections")
     def connections(request: Request, page_token: str = "", user: CurrentUser | None = Depends(web_user)):

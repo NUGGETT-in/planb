@@ -1,3 +1,5 @@
+> Launch preparation: [invited pilot runbook](documentation/10-launch.md). Password recovery, hosted extension packaging, durable storage and a database-enforced pilot gate are now implemented; hosted acceptance is still required.
+
 # planB V1 checklist
 
 The current application is **audit-machine/**. **planb-demo/** is an older SQLite
@@ -71,7 +73,7 @@ not another person's Google credentials.
 - Business presentations and proposal files are background material; implementation
   status is established by the running application and tests.
 
-## Extension v0.2.1 update
+## Extension v0.2.2 update
 
 - No extension login form: uses the website session in the same Chrome profile,
   for either email/password or Google sign-in once the provider is configured.
@@ -92,7 +94,7 @@ not another person's Google credentials.
 
 MoEngage ruleset v9 joins template metadata only to the template ID selected in
 the saved draft. Tests cover both approval states, different response orders and
-missing selected metadata. Extension v0.2.1 clears a displayed verdict when its
+missing selected metadata. Extension v0.2.2 clears a displayed verdict when its
 template metadata changes, even if the draft response is unchanged. A real local
 server check with isolated synthetic data verified selected/unselected template
 handling and immutable history. The final full run passed all 353 pytest cases;

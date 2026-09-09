@@ -111,7 +111,7 @@ function toHar(list) {
   return {
     log: {
       version: "1.2",
-      creator: { name: "plan B extension", version: "0.2.1" },
+      creator: { name: "plan B extension", version: "0.2.2" },
       entries: list.map((e) => ({
         request: { method: "GET", url: e.url, headers: [] },
         response: {
@@ -484,7 +484,7 @@ function setSignedIn(me) {
 }
 
 function currentServer() {
-  return el("server").value.trim().replace(/\/+$/, "");
+  return planbConfiguredServer(el("server").value.trim().replace(/\/+$/, ""));
 }
 
 async function bootAuth() {
@@ -520,9 +520,11 @@ el("org-select").addEventListener("change", async () => {
   } catch (error) { el("error").textContent = error.message; }
 });
 el("server").addEventListener("change", async () => {
-  await chrome.storage.local.set({ server: currentServer() });
-  setSignedOut();
-  await bootAuth();
+  try {
+    await chrome.storage.local.set({ server: currentServer() });
+    setSignedOut();
+    await bootAuth();
+  } catch (error) { setSignedOut(error.message); }
 });
 el("livelinks").addEventListener("change", () =>
   chrome.storage.local.set({ livelinks: el("livelinks").checked }));
@@ -530,7 +532,7 @@ el("livelinks").addEventListener("change", () =>
 let cookieTimer;
 chrome.cookies.onChanged.addListener(({ cookie, cause }) => {
   if (!["sb-access-token", "sb-refresh-token", "sb-active-org"].includes(cookie.name) || cause === "overwrite") return;
-  if (!["localhost", "127.0.0.1"].includes(cookie.domain.replace(/^\./, ""))) return;
+  if (!PLANB_CONFIG.origins.some((origin) => new URL(origin).hostname === cookie.domain.replace(/^\./, ""))) return;
   clearTimeout(cookieTimer);
   cookieTimer = setTimeout(bootAuth, 200);
 });
@@ -550,7 +552,9 @@ chrome.tabs.onActivated.addListener((info) => {
 
 (async () => {
   const got = await chrome.storage.local.get(["server", "livelinks", "autocapture"]);
-  if (got.server) el("server").value = got.server;
+  try { el("server").value = planbConfiguredServer(got.server || PLANB_CONFIG.defaultServer); }
+  catch (_) { el("server").value = PLANB_CONFIG.defaultServer; }
+  el("server").readOnly = PLANB_CONFIG.origins.length === 1;
   el("livelinks").checked = !!got.livelinks;
   autocapture = got.autocapture === undefined ? PLANB_AUTOCAPTURE_DEFAULT : !!got.autocapture;
   el("autocapture").checked = autocapture;

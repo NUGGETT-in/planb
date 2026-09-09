@@ -47,7 +47,9 @@ from app.store import (clear_brief_pin, get_acknowledgements, get_brief_pin, get
                        save_capture, save_check_run, set_acknowledgement,
                        set_brief_pin)
 
-RAW_DIR = Path(__file__).resolve().parent.parent / "raw_uploads"
+from app.deployment import storage_path
+
+RAW_DIR = storage_path("raw_uploads")
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "templates"))
 
 
@@ -60,6 +62,8 @@ async def _lifespan(_app: FastAPI):
     log where nobody reads it. saying it at startup puts it above everything
     else in the terminal, where whoever launched the server will see it.
     """
+    from app.deployment import validate_production
+    validate_production()
     from app.residency import describe
     print(f"plan B database: {describe(os.environ.get('DATABASE_URL', ''))}")
     yield
@@ -251,13 +255,19 @@ def auth_logout():
     return response
 
 
+def _can_create_workspace(user_id):
+    with scoped_connection(user_id) as conn:
+        return conn.execute("SELECT workspace_creation_allowed() AS allowed").fetchone()["allowed"]
+
+
 @app.get("/onboarding")
 def onboarding_page(request: Request, user: CurrentUser | None = Depends(web_user)):
     if user is None:
         return RedirectResponse(url="/login")
     if web_org(request, user) is not None:
         return RedirectResponse(url="/")
-    return templates.TemplateResponse(request, "onboarding.html", {"email": user.email})
+    allowed = _can_create_workspace(user.id)
+    return templates.TemplateResponse(request, "onboarding.html", {"email": user.email, "creation_allowed": allowed})
 
 
 @app.post("/onboarding")
@@ -266,6 +276,8 @@ def onboarding_submit(user: CurrentUser | None = Depends(web_user), org_name: st
         return RedirectResponse(url="/login", status_code=303)
     name = org_name.strip() or "my organisation"
     with scoped_connection(user.id) as conn:
+        if not conn.execute("SELECT workspace_creation_allowed() AS allowed").fetchone()["allowed"]:
+            raise HTTPException(403, "ask your pilot workspace admin for an invitation")
         conn.execute("SELECT create_organization(%s)", (name,))
     return RedirectResponse(url="/", status_code=303)
 

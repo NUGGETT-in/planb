@@ -1,5 +1,7 @@
 # plan B
 
+**Next milestone: invited pilot before 15 September.** See [deployment and launch gates](documentation/10-launch.md).
+
 **Current V1:** accounts, brief imports, private Google Sheets integration,
 custom client checks, verdict history and a five-channel demo studio.
 See [the V1 demo guide](docs/v1-demo-guide.md) for the walkthrough and the remaining

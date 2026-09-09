@@ -54,3 +54,5 @@ setup, environment variables, and troubleshooting.
 - The onboarding pack one folder up (`../../09-prd.md`,
   `../../10-build-plan.md`) is the source of truth and wins over everything
   here, including this folder.
+
+- [10-launch.md](10-launch.md): invited pilot deployment, Google setup, acceptance and September launch gates.

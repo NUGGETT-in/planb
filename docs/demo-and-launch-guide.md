@@ -1,3 +1,5 @@
+> Launch update: see [the invited pilot runbook](../documentation/10-launch.md) for password recovery, hosted extension support and deployment. Earlier readiness observations below are the September 9 demo baseline.
+
 # planB: tonight's demo and V1 launch guide
 Updated 9 September 2026. Status reflects the maintained application in this repository.
 
@@ -41,7 +43,7 @@ planB does not create or send MoEngage campaigns. A blocking planB verdict does 
 | Custom checks | Admin create/edit/disable, channel scope, severity and block/advisory treatment | Seven supported operators; no arbitrary code or regex. |
 | Results | Evidence, failures, passes and unavailable checks | A clean result only covers checks that could run. |
 | History | Saved runs, search/filter, re-check saved capture, intentional-finding acknowledgement | Re-checking saved bytes does not fetch a changed MoEngage draft. |
-| Extension v0.2.1 | Automatic local capture, website-session reuse, MoEngage-only panel, pause/resume | Actual Chrome/MoEngage acceptance remains outstanding. Clicking Run checks still submits/evaluates the capture. |
+| Extension v0.2.2 | Automatic local capture, website-session reuse, MoEngage-only panel, pause/resume | Actual Chrome/MoEngage acceptance remains outstanding. Clicking Run checks still submits/evaluates the capture. |
 
 The base rulepack contains 26 rule definitions; not all apply to every channel or run. Custom check fields include campaign name, subject/title, body, links, audience, send time, SMS sender, email sender and WhatsApp template name. Operators: required, contains, not contains, equals, minimum length, maximum length and matches brief. Text comparisons normalise case/whitespace.
 
@@ -135,7 +137,7 @@ Close with the pilot conditions, not a claim of public launch readiness.
 
 ## 5. Extension setup and acceptance
 
-Use planB-extension-v0.2.1.zip from the Connections download button, or load the repository extension/ folder directly.
+Use planB-extension-v0.2.2.zip from the Connections download button, or load the repository extension/ folder directly.
 1. Extract it to a stable folder; manifest.json must be at that folder's root.
 2. Open Chrome's extensions manager, enable Developer mode and choose Load unpacked.
 3. For an existing install, update files in the SAME loaded folder and click Reload. Avoid loading a second copy.
@@ -205,7 +207,7 @@ Record for each test: date, tester, app/extension version, Chrome version, chann
 | E7 | Change workspace and check a draft | Result goes only to intended current workspace | [ ] |
 | E8 | Open a page with no captured saved draft | Submission disabled or explicit missing-draft error | [ ] |
 | E9 | Edit without saving, then save and reload | Fresh saved data is captured; old verdict is not presented as fresh | [ ] |
-| E10 | Use optional refresh with success and timeout/failure | Success checks fresh capture; failure stops submission | [ ] |
+| E10 | Run checks with unsaved changes | The extension does not reload or navigate; save and reload manually for fresh evidence | [ ] |
 | E11 | Change selected WhatsApp template/metadata | Selected template drives results; stale verdict clears | [ ] |
 | Q1 | Wrong 50% sample vs 20% brief | Offer discrepancy reported with evidence | [ ] |
 | Q2 | Corrected 20% sample | That discrepancy resolves; remaining findings remain honest | [ ] |
@@ -254,7 +256,7 @@ These operational items are launch checks still to establish, not claims that ev
 | Website unavailable | Start start-planb.bat, use port 8321 and confirm internet access. |
 | Google unavailable | Provider is currently disabled. Use the sample/upload path and state that live Google setup is pending. |
 | Extension asks you to connect | Sign into the local website in the same Chrome profile, with the local app running. |
-| Extension has no campaign | Check v0.2.1, saved MoEngage draft, capture not paused, and reload after installation/update. |
+| Extension has no campaign | Check v0.2.2, saved MoEngage draft, capture not paused, and reload after installation/update. |
 | Wrong/no brief matched | Check workspace, vendor and campaign row; resolve ambiguity and create a new run. |
 | Corrected sample still blocks | Read the actual finding. Restore the intentionally failing SPECIAL rule to Terms apply. |
 | Could not verify | Required evidence was not captured. Explain the gap rather than presenting a pass. |

@@ -38,7 +38,7 @@ function storage() {
     },
   };
 }
-function harness() {
+function harness(config) {
   const tabs = [{ id: 7, active: true, url: MOE + '/v4/campaigns/push/create/a' },
     { id: 8, url: SERVER + '/history' }, { id: 9, url: 'https://example.org' }];
   const scripts = new Map(), panelOptions = new Map(), injections = [], opens = [], messages = [], badge = new Map();
@@ -77,7 +77,7 @@ function harness() {
   const ctx = vm.createContext({ chrome, URL, URLSearchParams, Headers, AbortSignal, Blob, FormData,
     console, self: {}, setTimeout, clearTimeout,
     fetch: async (url, options) => { requests.push({ url, options }); throw Error('unexpected network request'); } });
-  ctx.importScripts = (file) => vm.runInContext(source(file), ctx, { filename: file });
+  ctx.importScripts = (file) => vm.runInContext(config && file === 'config.js' ? source(file).replace(/const PLANB_CONFIG = [\s\S]*?;/, 'const PLANB_CONFIG = ' + JSON.stringify(config) + ';') : source(file), ctx, { filename: file });
   const load = (...files) => files.forEach((file) => ctx.importScripts(file));
   const run = (code) => vm.runInContext(code, ctx);
   const drain = () => run('typeof writes === "undefined" ? Promise.resolve() : writes');
@@ -250,7 +250,7 @@ test('localhost website login is discovered without accepting arbitrary destinat
   h.ctx.fetch = async (url) => { assert(url.startsWith('http://localhost:8321/')); return reply(me); };
   assert.equal((await h.run('planbWebsiteSession()')).server, 'http://localhost:8321');
   for (const url of ['http://localhost.attacker.org', 'https://moengage.com', 'http://user@localhost:8321', SERVER + '/evil']) {
-    h.ctx.input = url; assert.throws(() => h.run('planbServer(input)'), /local planB/);
+    h.ctx.input = url; assert.throws(() => h.run('planbServer(input)'), /planB website address/);
   }
 });
 
@@ -348,7 +348,7 @@ async function panelHarness() {
     console: { groupCollapsed() {}, groupEnd() {}, log() {}, table() {} },
     document: { getElementById: get, createElement: () => new Element() },
     fetch: async (url, options) => { submitted.push({ url, options }); return reply(result); } });
-  for (const file of ['shared.js', 'auth.js', 'panel.js']) vm.runInContext(source(file), pctx);
+  for (const file of ['config.js', 'shared.js', 'auth.js', 'panel.js']) vm.runInContext(source(file), pctx);
   const settle = () => new Promise((r) => setTimeout(r, 30));
   await settle();
   return { ...h, pctx, get, submitted, result, settle, click: (id) => get(id).handlers.click({ preventDefault() {} }) };
@@ -416,4 +416,31 @@ test('running the checks never reloads the tab', async () => {
   const h = await panelHarness();
   await h.click('run');
   assert.equal(h.submitted.length, 1);
+});
+
+
+test('hosted package discovers only its configured website and refreshes secure cookies', async () => {
+  const server = 'https://pilot.example.test';
+  const h = harness({origins:[server],defaultServer:server,providerOrigin:'https://auth.example.test'});
+  h.load('session.js');
+  h.cookie('sb-access-token','old','pilot.example.test');
+  h.cookie('sb-refresh-token','refresh','pilot.example.test');
+  h.ctx.fetch = async (url, options) => {
+    if (url.endsWith('/api/auth-config')) return reply({supabase_url:'https://auth.example.test',supabase_anon_key:'public'});
+    if (url.includes('/auth/v1/token')) return reply({access_token:'new',refresh_token:'renewed'});
+    return options.headers.Authorization === 'Bearer old' ? reply({},401) : reply(me);
+  };
+  assert.equal((await h.run('planbWebsiteSession()')).server,server);
+  assert(h.cookieWrites.every(c => c.secure));
+  assert.throws(() => h.run('planbServer("http://127.0.0.1:8321")'));
+  assert.throws(() => h.run('planbServer("https://pilot.example.test.attacker.org")'));
+});
+
+test('hosted refresh refuses a substituted authentication provider', async () => {
+  const server='https://pilot.example.test';
+  const h=harness({origins:[server],defaultServer:server,providerOrigin:'https://auth.example.test'});
+  h.load('session.js'); h.cookie('sb-refresh-token','refresh','pilot.example.test');
+  h.ctx.fetch=async()=>reply({supabase_url:'https://attacker.example',supabase_anon_key:'public'});
+  await assert.rejects(h.run('planbWebsiteSession()'),/provider configuration/);
+  assert.equal(h.cookieWrites.length,0);
 });

@@ -1,16 +1,12 @@
 // Service-worker only. Read the website's HttpOnly session, never MoEngage's
 // cookies. No password form, second account or token copy in extension storage.
+importScripts("config.js");
 const PLANB_COOKIE_NAMES = ["sb-access-token", "sb-refresh-token", "sb-active-org"];
-const PLANB_DEFAULT_SERVER = "http://127.0.0.1:8321";
+const PLANB_DEFAULT_SERVER = PLANB_CONFIG.defaultServer;
 const sessionJobs = new Map();
 
 function planbServer(value) {
-  const url = new URL(value);
-  if (url.protocol !== "http:" || !["127.0.0.1", "localhost"].includes(url.hostname) ||
-      url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-    throw new Error("use your local planB website address, for example http://127.0.0.1:8321");
-  }
-  return url.origin;
+  return planbConfiguredServer(value);
 }
 
 async function websiteCookies(server) {
@@ -24,7 +20,7 @@ async function sessionRequest(url, options = {}) {
 
 async function replaceWebsiteCookie(server, old, name, value) {
   const options = { url: server + "/", name, value, path: old?.path || "/",
-    httpOnly: name !== "sb-active-org", secure: !!old?.secure,
+    httpOnly: name !== "sb-active-org", secure: server.startsWith("https:") || !!old?.secure,
     sameSite: old?.sameSite || "lax", expirationDate: Date.now() / 1000 + 30 * 86400 };
   if (old?.storeId) options.storeId = old.storeId;
   if (old && !old.hostOnly) options.domain = old.domain;
@@ -43,7 +39,7 @@ async function resolveWebsiteSession(server, forceRefresh, previousAccess) {
     if (!configResponse.ok) throw new Error("planB could not load its sign-in configuration");
     const config = await configResponse.json();
     const provider = new URL(config.supabase_url);
-    if (provider.protocol !== "https:") throw new Error("invalid sign-in provider configuration");
+    if ((provider.protocol !== "https:" && !(provider.protocol === "http:" && ["127.0.0.1", "localhost"].includes(provider.hostname))) || (PLANB_CONFIG.providerOrigin && provider.origin !== PLANB_CONFIG.providerOrigin)) throw new Error("invalid sign-in provider configuration");
     const renewed = await sessionRequest(provider.origin + "/auth/v1/token?grant_type=refresh_token", {
       method: "POST", headers: { apikey: config.supabase_anon_key, "Content-Type": "application/json" },
       body: JSON.stringify({ refresh_token: refresh.value }),
@@ -79,8 +75,11 @@ async function resolveWebsiteSession(server, forceRefresh, previousAccess) {
 
 async function planbWebsiteSession(forceRefresh = false, previousAccess = "") {
   const settings = await chrome.storage.local.get("server");
-  const candidates = settings.server ? [planbServer(settings.server)] :
-    [PLANB_DEFAULT_SERVER, "http://localhost:8321"];
+  let candidates = PLANB_CONFIG.origins;
+  if (settings.server) {
+    try { candidates = [planbServer(settings.server)]; }
+    catch (_) { await chrome.storage.local.remove("server"); }
+  }
   for (const server of candidates) {
     if (!(await websiteCookies(server))[1]) continue;
     // All open panels share one refresh operation.

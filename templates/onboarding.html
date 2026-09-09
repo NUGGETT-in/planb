@@ -23,12 +23,17 @@
 <body>
 <div class="card">
   <div class="wordmark">plan <span class="dot">B</span></div>
+  {% if creation_allowed %}
   <div class="sub">signed in as {{ email }}. no organisation yet - name yours to get started. teammates join by being invited to it once it exists.</div>
   <form method="post" action="/onboarding">
     <label>organisation name</label>
     <input type="text" name="org_name" required autofocus placeholder="acme marketing">
     <button type="submit">create organisation</button>
   </form>
+  {% else %}
+  <div class="sub">signed in as {{ email }}. planB is open to invited pilot teams. ask your workspace admin for an invitation to this email, then sign in again to join.</div>
+  <a href="/login">back to sign in</a>
+  {% endif %}
 </div>
 </body>
 </html>
