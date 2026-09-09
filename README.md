@@ -1,13 +1,18 @@
 # plan B
 
+**Current V1:** accounts, brief imports, private Google Sheets integration,
+custom client checks, verdict history and a five-channel demo studio.
+See [the V1 demo guide](docs/v1-demo-guide.md) for the walkthrough and the remaining
+Google provider setup, and [the checklist](V1_CHECKLIST.md) for acceptance status.
+For team review, use [the demo script, manual tests and launch gates](docs/demo-and-launch-guide.md).
+
 **A read-only QA layer for lifecycle messaging.** Marketing teams send millions of
 push, SMS, WhatsApp, email and in-app messages, and a surprising number of them
 fail silently: an empty body, a paused template, a dead link, a 40% offer that
 went out as 50%. plan B catches those before the send, and prices what already
 went wrong after it.
 
-*plan B is a working name until we pick a real one. Renaming is a template and
-parameter change, and a test enforces that it stays that way.*
+**The product name is planB.** Earlier documents use the spelling “plan B”.
 
 ---
 
@@ -39,7 +44,7 @@ list and wins over anything here).
 | Line | What it means in practice |
 |---|---|
 | **Read-only, permanently** | Nothing in this codebase writes to a customer's platform. There is no code path that could. |
-| **Human-authorised capture** | Nothing is captured until a person turns it on, and it stays revocable. No scraping, no automated navigation, no background polling. |
+| **Human-authorised capture** | Automatic local capture starts on fresh installs and can be paused. Upload/check remains a per-run click. No scraping, automated navigation or dashboard polling. |
 | **Deterministic** | The same capture checked twice returns an identical verdict. No LLM sits in the verdict path. |
 | **Never silently pass** | A check that cannot run says `could_not_verify` with a reason. A finding a marketer marks intentional greys out and sinks — it never disappears. |
 | **Raw before parse** | Every input is archived byte-for-byte before anything reads it, so a parser bug is always recoverable. |
@@ -61,7 +66,7 @@ list and wins over anything here).
 The two middle stages are driven by **data files, not code**:
 
 - `rulesets/moengage.json` says *what to read* from a vendor (currently the
-  MoEngage ruleset is at version 8, covering five channels and two push editor
+  MoEngage ruleset is at version 9, covering five channels and two push editor
   generations). Adding a field is a JSON edit.
 - `rulepacks/pack_v1.yaml` says *what to check*.
   It is at rulepack version 7, 26 rules; adding a check built from an existing
@@ -72,11 +77,12 @@ handled push, WhatsApp, SMS, email and in-app as each real capture arrived.
 
 ## Run it
 
-Needs Docker, for the local Supabase stack (Postgres, auth, storage - the same
-one a hosted Supabase project runs in production).
+Use a configured hosted Supabase project in Mumbai, or a local Supabase stack.
+Docker is needed only for the local stack. The V1 launcher uses the connection
+already configured in `.env`.
 
 ```powershell
-npx supabase start                     # first run pulls images, be patient
+npx supabase start                     # local stack only; omit for hosted Supabase
 # copy .env.example to .env, fill in the four values supabase start printed
 
 python -m venv .venv-win
@@ -93,10 +99,11 @@ The extension loads unpacked: `chrome://extensions` → Developer mode → **Loa
 unpacked** → pick the `extension/` folder. Full walkthrough in
 [docs/extension-howto.md](docs/extension-howto.md).
 
-Tests: `.venv-win\Scripts\python.exe -m pytest -q` (222, all local — the suite
-never touches MoEngage or the internet, but it does need `supabase start`
-running, since isolation now comes from real row level security rather than a
-fresh sqlite file per test).
+Tests: `.venv-win\Scripts\python.exe -m pytest -q` (353 collected cases, including
+24 V1 acceptance tests). Database tests use the configured Supabase project;
+MoEngage and Google Drive calls use fixtures/mocks. With no database configured,
+database-dependent cases skip explicitly. Isolation is checked against real row
+level security.
 
 ## Working on it
 
@@ -140,3 +147,5 @@ change:
 
 The onboarding pack one folder up (`../09-prd.md`, `../10-build-plan.md`) is the
 source of truth for the product and wins over everything in this repo.
+
+Extension v0.2.1 reuses website sign-in, captures automatically and opens only on MoEngage tabs. Download it from **connections**; see [extension setup](docs/extension-howto.md).

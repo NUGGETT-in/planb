@@ -1,0 +1,309 @@
+"""V1 workflow pages: personal connections, organisation checks and demo rehearsals."""
+import hmac
+import io
+import json
+import secrets
+import time
+import uuid
+import zipfile
+from pathlib import Path
+from urllib.parse import urlencode, urlsplit
+
+import httpx
+from fastapi import Depends, Form, HTTPException, Request
+from fastapi.responses import JSONResponse, RedirectResponse, Response
+
+from app import custom_checks, demo, google_sheets
+from app.auth import CurrentUser, require_org, require_user, web_user
+from app.db import scoped_connection
+
+_provider_cache = (0, False)
+
+
+def google_enabled():
+    global _provider_cache
+    if time.monotonic() - _provider_cache[0] > 30:
+        from app.auth import SUPABASE_URL, SUPABASE_ANON_KEY
+        try:
+            r = httpx.get(SUPABASE_URL + "/auth/v1/settings", headers={"apikey": SUPABASE_ANON_KEY}, timeout=5)
+            enabled = r.status_code == 200 and bool(r.json().get("external", {}).get("google"))
+        except (httpx.HTTPError, ValueError):
+            enabled = False
+        _provider_cache = (time.monotonic(), enabled)
+    return _provider_cache[1]
+
+
+def register(app):
+    from app import server as s
+
+    def error(request, message, status=422):
+        return s.templates.TemplateResponse(request, "error.html", {"message": "that action could not finish.", "detail": message}, status_code=status)
+
+    def admin(user, org_id):
+        if not any(o["id"] == org_id and o["role"] == "admin" for o in s.list_memberships(user.id)):
+            raise HTTPException(403, "only an organisation admin can change checks")
+
+    @app.middleware("http")
+    async def browser_sessions(request, call_next):
+        # Cover browser form/JSON writes; bearer-authenticated extension calls do
+        # not rely on browser cookies. Origin is sent by modern browser POSTs.
+        if request.method in ("POST", "PUT", "DELETE", "PATCH"):
+            origin = request.headers.get("origin")
+            own = str(request.base_url).rstrip("/")
+            trusted = s.os.environ.get("PLANB_BASE_URL", own).rstrip("/")
+            bearer = request.headers.get("authorization", "").lower().startswith("bearer ")
+            if not bearer and ((origin and origin not in (own, trusted)) or request.headers.get("sec-fetch-site") == "cross-site"):
+                return JSONResponse({"detail": "open planB directly to continue"}, status_code=403)
+        response = await call_next(request)
+        refreshed = getattr(request.state, "refreshed_session", None)
+        if refreshed and request.url.path != "/auth/logout":
+            s.set_session_cookies(response, refreshed["access_token"], refreshed["refresh_token"])
+        elif getattr(request.state, "clear_session", False):
+            s.clear_session_cookies(response)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.get("/extension/download")
+    def extension_download():
+        """Package only the extension's runtime and bundled icons."""
+        folder = Path(__file__).resolve().parent.parent / "extension"
+        manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+            files = [folder / "manifest.json", folder / "panel.html", *sorted(folder.glob("*.js")),
+                     *sorted((folder / "icons").glob("*.png"))]
+            for file in files:
+                archive.write(file, str(file.relative_to(folder)).replace("\\", "/"))
+        filename = f"planB-extension-v{manifest['version']}.zip"
+        return Response(output.getvalue(), media_type="application/zip",
+                        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+    @app.get("/connections")
+    def connections(request: Request, page_token: str = "", user: CurrentUser | None = Depends(web_user)):
+        routed = s._require_web(request, user)
+        if isinstance(routed, RedirectResponse):
+            return routed
+        user, org_id = routed
+        files, message, next_page = [], "", ""
+        with scoped_connection(user.id) as conn:
+            connection = google_sheets.status(conn, user.id)
+            if connection["connected"]:
+                try:
+                    result = google_sheets.list_sheets(google_sheets.access_token(conn, user.id), page_token)
+                    files, next_page = result.get("files", []), result.get("nextPageToken", "")
+                except ValueError as exc:
+                    message = str(exc)
+        return s.templates.TemplateResponse(request, "connections.html", {
+            **s._nav(user, org_id), "active": "connections", "connection": connection,
+            "files": files, "problem": message, "google_enabled": google_enabled(),
+            "next_page": urlencode({"page_token": next_page}) if next_page else "",
+        })
+
+    @app.post("/connections/google/start")
+    def google_start(request: Request, user: CurrentUser | None = Depends(web_user)):
+        routed = s._require_web(request, user)
+        if isinstance(routed, RedirectResponse):
+            return routed
+        if not google_enabled():
+            return error(request, "google is not enabled yet. follow the setup steps on the connections page", 503)
+        from app.auth import SUPABASE_URL
+        nonce = secrets.token_urlsafe(32)
+        base = s.os.environ.get("PLANB_BASE_URL", str(request.base_url).rstrip("/"))
+        back = base + "/auth/callback?" + urlencode({"flow": "sheets", "nonce": nonce})
+        target = SUPABASE_URL + "/auth/v1/authorize?" + urlencode({"provider": "google", "redirect_to": back,
+                    "scopes": "openid email profile " + google_sheets.SCOPE, "prompt": "consent"})
+        response = RedirectResponse(target, status_code=303)
+        response.set_cookie("planb-google-state", google_sheets.seal_state(user.id, nonce), httponly=True,
+                            samesite="lax", secure=s.os.environ.get("ENV") == "production", max_age=600, path="/")
+        return response
+
+    @app.post("/connections/google/complete")
+    def google_complete(request: Request, payload: dict, user: CurrentUser | None = Depends(web_user)):
+        if user is None:
+            raise HTTPException(401, "sign in to planB again before connecting google")
+        try:
+            state = google_sheets.read_state(request.cookies.get("planb-google-state", ""))
+            if state["user_id"] != user.id or not hmac.compare_digest(state["nonce"], str(payload.get("nonce", ""))):
+                raise ValueError("this google response does not belong to your connection request")
+            from app.auth import _verify
+            returned = _verify(str(payload.get("access_token", "")))
+            if returned is None or returned.id != user.id:
+                raise ValueError("choose the same email as your planB account when connecting google")
+            token = payload.get("provider_token")
+            if not isinstance(token, str) or not token or len(token) > 10000:
+                raise ValueError("google returned no Drive access token. reconnect and approve read access")
+            with scoped_connection(user.id) as conn:
+                google_sheets.connect(conn, user, token)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        response = JSONResponse({"ok": True})
+        response.delete_cookie("planb-google-state", path="/")
+        return response
+
+    @app.post("/connections/google/disconnect")
+    def google_disconnect(request: Request, user: CurrentUser | None = Depends(web_user)):
+        if user is None:
+            return RedirectResponse("/login", status_code=303)
+        with scoped_connection(user.id) as conn:
+            conn.execute("DELETE FROM google_connection WHERE user_id=%s", (user.id,))
+        return RedirectResponse("/connections", status_code=303)
+
+    @app.post("/connections/google/import")
+    async def google_import(request: Request, sheet_id: str = Form(...), user: CurrentUser | None = Depends(web_user)):
+        routed = s._require_web(request, user)
+        if isinstance(routed, RedirectResponse):
+            return routed
+        user, org_id = routed
+        try:
+            from app.brief_drive import extract_sheet_id
+            selected = extract_sheet_id(sheet_id)
+            if not selected:
+                raise ValueError("paste a valid google sheets link or choose a sheet")
+            with scoped_connection(user.id) as conn:
+                token = google_sheets.access_token(conn, user.id)
+            # External network work does not hold a database transaction open.
+            filename, payload = google_sheets.export_sheet(token, selected)
+            with scoped_connection(user.id) as conn:
+                await s._ingest_brief(conn, org_id, user.id, payload, filename, "moengage", source="google_oauth",
+                                      source_url=f"https://docs.google.com/spreadsheets/d/{selected}/edit")
+        except ValueError as exc:
+            return error(request, str(exc))
+        return RedirectResponse("/briefs", status_code=303)
+
+    @app.get("/checks")
+    def checks_page(request: Request, edit: str = "", user: CurrentUser | None = Depends(web_user)):
+        routed = s._require_web(request, user)
+        if isinstance(routed, RedirectResponse):
+            return routed
+        user, org_id = routed
+        with scoped_connection(user.id) as conn:
+            checks = custom_checks.list_checks(conn, org_id)
+        selected = next((c for c in checks if c["id"] == edit), {})
+        return s.templates.TemplateResponse(request, "checks.html", {**s._nav(user, org_id), "active": "checks",
+                "checks": checks, "editing": selected, "fields": custom_checks.FIELDS,
+                "operators": custom_checks.OPERATORS, "channels": custom_checks.CHANNELS})
+
+    @app.post("/checks/save")
+    async def checks_save(request: Request, user: CurrentUser | None = Depends(web_user)):
+        routed = s._require_web(request, user)
+        if isinstance(routed, RedirectResponse):
+            return routed
+        user, org_id = routed
+        admin(user, org_id)
+        form = await request.form()
+        try:
+            check_id = str(uuid.UUID(form["id"])) if form.get("id") else None
+            data = {k: form.get(k, "") for k in ("name", "field", "operator", "value", "severity", "effect")}
+            data.update(channels=form.getlist("channels"), enabled=form.get("enabled") == "on")
+            with scoped_connection(user.id) as conn:
+                custom_checks.save_check(conn, org_id, user.id, data, check_id)
+        except ValueError as exc:
+            return error(request, str(exc))
+        return RedirectResponse("/checks", status_code=303)
+
+    @app.get("/api/custom-checks")
+    def checks_api(user: CurrentUser = Depends(require_user), org_id: str = Depends(require_org)):
+        with scoped_connection(user.id) as conn:
+            return {"checks": custom_checks.list_checks(conn, org_id)}
+
+    @app.post("/api/custom-checks")
+    def save_checks_api(payload: dict, user: CurrentUser = Depends(require_user), org_id: str = Depends(require_org)):
+        admin(user, org_id)
+        data = dict(payload)
+        try:
+            check_id = str(uuid.UUID(data.pop("id"))) if data.get("id") else None
+            with scoped_connection(user.id) as conn:
+                saved = custom_checks.save_check(conn, org_id, user.id, data, check_id)
+            return {"ok": True, "id": saved}
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    @app.get("/demo")
+    def demo_page(request: Request, user: CurrentUser | None = Depends(web_user)):
+        routed = s._require_web(request, user)
+        if isinstance(routed, RedirectResponse):
+            return routed
+        user, org_id = routed
+        with scoped_connection(user.id) as conn:
+            snapshot = s.latest_brief(conn, org_id, "demo")
+        return s.templates.TemplateResponse(request, "demo.html", {**s._nav(user, org_id), "active": "demo",
+                "loaded": bool(snapshot), "channels": demo.CHANNELS})
+
+    @app.get("/demo/brief.csv")
+    def demo_download(user: CurrentUser | None = Depends(web_user)):
+        if user is None:
+            raise HTTPException(401, "sign in required")
+        return Response(demo.brief_bytes(), media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="planb-demo-brief.csv"'})
+
+    @app.post("/demo/brief")
+    async def demo_brief(request: Request, user: CurrentUser | None = Depends(web_user)):
+        routed = s._require_web(request, user)
+        if isinstance(routed, RedirectResponse):
+            return routed
+        user, org_id = routed
+        with scoped_connection(user.id) as conn:
+            await s._ingest_brief(conn, org_id, user.id, demo.brief_bytes(), "planb-demo-brief.csv", "demo")
+        return RedirectResponse("/demo", status_code=303)
+
+    @app.post("/demo/check")
+    def demo_check(request: Request, channel: str = Form(...), corrected: str = Form(""), user: CurrentUser | None = Depends(web_user)):
+        routed = s._require_web(request, user)
+        if isinstance(routed, RedirectResponse):
+            return routed
+        user, org_id = routed
+        try:
+            with scoped_connection(user.id) as conn:
+                if not s.latest_brief(conn, org_id, "demo"):
+                    raise ValueError("load the sample brief from the demo page first")
+                run_id = s._process(conn, org_id, user.id, demo.capture_bytes(channel, corrected == "yes"),
+                                    f"demo-{channel}-{'corrected' if corrected == 'yes' else 'wrong-offer'}.har", "demo", False)
+        except ValueError as exc:
+            return error(request, str(exc))
+        return RedirectResponse(f"/runs/{run_id}", status_code=303)
+
+    @app.get("/api/runs/{run_id}")
+    def run_api(run_id: str, user: CurrentUser = Depends(require_user), org_id: str = Depends(require_org)):
+        with scoped_connection(user.id) as conn:
+            run = s.get_run(conn, org_id, run_id)
+        if run is None:
+            raise HTTPException(404, "check run not found")
+        return run
+
+    @app.post("/runs/{run_id}/acknowledge")
+    def web_acknowledge(request: Request, run_id: str, rule_id: str = Form(...), acknowledged: str = Form("1"), user: CurrentUser | None = Depends(web_user)):
+        routed = s._require_web(request, user)
+        if isinstance(routed, RedirectResponse):
+            raise HTTPException(401, "sign in required")
+        user, org_id = routed
+        return s.acknowledge(user=user, org_id=org_id, run_id=run_id, rule_id=rule_id, acknowledged=acknowledged)
+
+    @app.post("/runs/{run_id}/brief-pin")
+    def web_brief_pin(request: Request, run_id: str, brief_row_key: str = Form(""), user: CurrentUser | None = Depends(web_user)):
+        routed = s._require_web(request, user)
+        if isinstance(routed, RedirectResponse):
+            return routed
+        user, org_id = routed
+        s.brief_pin(user=user, org_id=org_id, run_id=run_id, brief_row_key=brief_row_key)
+        return RedirectResponse(f"/runs/{run_id}", status_code=303)
+
+    @app.post("/runs/{run_id}/recheck")
+    def recheck(request: Request, run_id: str, user: CurrentUser | None = Depends(web_user)):
+        routed = s._require_web(request, user)
+        if isinstance(routed, RedirectResponse):
+            return routed
+        user, org_id = routed
+        try:
+            with scoped_connection(user.id) as conn:
+                run = s.get_run(conn, org_id, run_id)
+                if run is None:
+                    raise HTTPException(404, "check run not found")
+                row = conn.execute("SELECT raw_ref FROM capture WHERE org_id=%s AND id=%s", (org_id, run["capture_id"])).fetchone()
+                path = (s.RAW_DIR / row["raw_ref"]).resolve()
+                if not path.is_relative_to((s.RAW_DIR / org_id).resolve()) or not path.is_file():
+                    raise ValueError("the original capture is not available on this server. upload a new capture")
+                new_id = s._process(conn, org_id, user.id, path.read_bytes(), run["filename"], run["vendor"], False)
+        except ValueError as exc:
+            return error(request, str(exc))
+        return RedirectResponse(f"/runs/{new_id}", status_code=303)

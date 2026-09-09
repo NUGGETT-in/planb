@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "plan B - pre-send check",
-  "version": "0.1.0",
-  "description": "check a campaign draft before it sends. read-only: observes only what your own dashboard session already loaded, and only after you start a capture or switch on automatic capture yourself.",
-  "permissions": ["scripting", "storage", "sidePanel"],
+  "name": "planB - campaign checks",
+  "version": "0.2.1",
+  "description": "Automatically capture MoEngage drafts, check them against your brief, and save a verdict. Uses your planB website sign-in.",
+  "permissions": ["cookies", "scripting", "storage", "sidePanel"],
   "host_permissions": [
     "*://*.moengage.com/*",
     "http://localhost/*",
@@ -12,10 +12,9 @@
   "minimum_chrome_version": "123",
   "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "action": {
-    "default_title": "plan B",
+    "default_title": "planB · available on MoEngage",
     "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
   },
-  "side_panel": { "default_path": "panel.html" },
   "background": { "service_worker": "background.js" },
   "content_scripts": [
     { "matches": ["*://*.moengage.com/*"], "js": ["badge.js"], "run_at": "document_idle" }

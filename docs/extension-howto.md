@@ -1,124 +1,95 @@
-# the plan B extension (phase 2 capture)
+# planB extension v0.2.1
 
-The extension replaces the manual HAR export for pre-send checks. Same pipeline,
-new front door: it observes the campaign draft your own dashboard session loads,
-packages it as a synthetic HAR, and posts it to the plan B server's `/api/check`.
+## Install or update for the demo
 
-The hard lines hold by construction:
+1. Start planB using `START_PLANB.bat` in the parent folder.
+2. Open the website in **Chrome**, and sign in there with your planB account.
+   Google sign-in and email/password both produce the same website session.
+3. On **connections**, click **download extension v0.2.1** and extract the zip.
+   Alternatively use this repository's `audit-machine/extension` folder directly.
+4. Open `chrome://extensions`, enable **developer mode**, choose **load unpacked**
+   and select that extracted folder (the one containing `manifest.json`).
+5. Pin **planB - campaign checks**. To update an existing unpacked install,
+   replace the files inside the **same folder Chrome already loaded**, then click
+   its reload button in `chrome://extensions` and reload MoEngage once. If Chrome
+   loaded this repository's `audit-machine/extension` directly, its files are
+   already updated; only reload is needed. Loading a second extracted folder
+   creates a second extension, so use the existing folder for updates.
 
-- **read-only** — it never makes a request of its own, never modifies one, and
-  never reads the page. It only watches responses the dashboard already fetched.
-  The one on-page presence it has, a small floating icon bottom-right of every
-  moengage tab, never looks at anything either: it is dim until capture is
-  armed, and only turns "campaign detected" on the same signal that already
-  drives the toolbar badge. Being visible is not being armed - a click on it
-  only opens the panel, never starts a capture by itself (see
-  `documentation/05-extension.md`).
-- **human-initiated** — nothing is captured until you ask for it, either by
-  clicking *start capture* or by switching on *capture campaign screens
-  automatically*, which is off until you turn it on. No background polling, no
-  automated navigation. Running the checks is always a click: nothing leaves the
-  browser on its own. Captured data dies with the browser session.
-- **same determinism** — the server cannot tell an extension capture from a
-  manual HAR upload; `tests/test_extension_contract.py` pins that shape.
+The website and extension must use the **same Chrome profile**. Signing in inside
+Codex's in-app browser, Edge or a different profile does not sign Chrome in.
+There is no extension login form and no extension password to set.
 
-## install (unpacked, for now)
+## Everyday flow
 
-1. Start the plan B server (`planb` launch config, port 8321).
-2. Chrome → `chrome://extensions` → enable **Developer mode** → **Load
-   unpacked** → pick the `audit-machine/extension` folder.
-3. Pin "plan B" to the toolbar.
+1. Sign in to the planB website once, import your sheet and set custom checks.
+2. Open a saved MoEngage campaign normally. Automatic capture is enabled on a
+   fresh install, and the badge announces a captured draft.
+3. Click the planB badge or toolbar icon. The panel opens **only on MoEngage**.
+4. Click **run the checks**. The panel submits the captured draft to the same
+   pipeline as HAR uploads, including sheet comparisons and custom checks.
+5. Review the verdict, findings, coverage and matched sheet. Open the full
+   report to select a brief row, review custom results or revisit history.
+6. Save edits in MoEngage, reload the campaign and run again. Each run is saved.
 
-## the flow you demo
+Capture watches only responses the dashboard already requested. It never sends
+campaigns, navigates dashboard steps or polls MoEngage. Captures remain local
+until **run the checks**. They are discarded when the browser session ends.
 
-1. Open a campaign draft in the MoEngage dashboard.
-2. Click the plan B icon — the side panel opens.
-3. Click **start capture**, then reload the page with `ctrl+r` (or just click
-   through the campaign's steps). The panel counts captured responses, and the
-   badge bottom-right - already on screen, dim, since before you clicked -
-   lights up full colour and expands to "campaign detected" the moment
-   something is captured.
-4. Click **run the checks** (in the panel, or from the badge). The verdict
-   renders in the panel: findings with
-   severity, and a *fix in: …* line telling the marketer which dashboard step
-   to open — content, audience, delivery controls, or the template picker.
-   The line under the verdict names the campaign that was checked. Untick
-   anything deliberate; it sinks to the bottom rather than disappearing.
-5. Fix, reload, re-run. Same capture, same verdict, every time.
+## Automatic capture and fresh edits
 
-## the flow a customer actually lives with
+**Pause capture** immediately stops forwarding data from already-open pages and
+prevents capture on future pages. Resume from the same control. The automatic
+capture checkbox and pause button share the same saved setting; an existing
+pause is respected after a restart or update.
 
-Tick **capture campaign screens automatically** in the panel, once. After that:
+A page observer cannot see unsaved edits or responses loaded before installation.
+Save in MoEngage and reload the campaign. The optional **reload the saved campaign
+when i run checks** setting does that reload on your check click. It defaults off.
+If a fresh draft fails to arrive within 12 seconds, no check is submitted.
 
-1. Create a campaign, or open a draft to edit. It captures itself, no clicks.
-2. Open the panel and click **run the checks**.
-3. Move on to the next campaign. Nothing to clear and nothing to re-arm: when a
-   different campaign's draft loads, the buffer drops the previous one, so the
-   verdict is always about the campaign on screen. The line under the verdict
-   names it, so this is checkable rather than merely promised.
+Campaign switches clear old drafts, including the in-app editor. Duplicate URLs
+and query variants replace earlier captures. Slow responses from an older
+campaign are ignored. Navigation clears the old capture and verdict; a result
+that finishes after a draft changed remains in history but is not shown as the
+current campaign's result.
 
-The toggle survives closing the browser, which the one-off *start capture* does
-not. Untick it to stop observing entirely. Demo the manual flow when the point
-is the hard lines, and this one when the point is what the job feels like.
+## Website session
 
-## the refresh, and why it is a separate switch
+The worker reads only the named planB session cookies on the configured local
+website. It never reads MoEngage cookies. The extension needs Chrome's `cookies`
+permission for this. It does not store passwords or a second copy of access or
+refresh tokens in extension storage. Expired sessions refresh through Supabase
+and update the website's HttpOnly cookies. Logout and workspace changes on the
+website are reflected in an open panel.
 
-The checks read the draft the dashboard fetched when the campaign screen opened.
-A campaign filled in over several steps is therefore checked as it was *before*
-any of it was typed, unless someone reloads the page first. Doing that by hand
-only ever worked for people who knew to.
+The local V1 build discovers sign-in at `http://127.0.0.1:8321` or
+`http://localhost:8321`, then keeps the selected address. For a different local
+port, edit the address under **connection & link checks**. A hosted deployment
+needs its exact HTTPS host added to the extension's permissions and session
+origin validation; this local demo build does not request access to every site.
 
-Tick **refresh the campaign before checking it** and the button becomes *refresh
-and run the checks*: it reloads the campaign, waits for the dashboard to load its
-draft again, and then checks that. No extra click — it happens on the one you
-were already making.
+## If something needs attention
 
-If the reload does not produce a fresh draft, the check still runs and the panel
-says so in amber above the verdict, naming the reason. It never grades an older
-capture and presents it as the campaign now.
+- **Connect through the website:** sign in to planB in this Chrome profile, then
+  return to MoEngage. Use **reconnect** if the local server was just restarted.
+- **Watching this tab:** open a saved campaign, or reload after installation.
+  Template metadata alone is insufficient; a draft is required before checking.
+- **Older capture cleared:** session storage made room for another tab. Reopen
+  this campaign to capture it again.
+- **No matching brief:** open the full report to choose a sheet row, or import
+  the correct brief from the website.
+- **Could not verify:** the captured API response lacks required evidence.
+  The panel keeps that limitation visible. In-app body extraction is still
+  limited by the current verified ruleset.
 
-It is a separate switch from automatic capture, off until you turn it on, because
-it reloads your own page. Save the campaign first if you have just typed
-something you have not saved: whether MoEngage keeps unsaved step input across a
-reload has not been verified.
+## Verification boundary
 
-### the trigger that did not work
+Automated tests execute the real JavaScript with Chrome API fakes: site scoping,
+startup, pause/resume, capture ordering, navigation cleanup, session refresh,
+workspace changes, logout, HAR submission and stale verdict handling. The backend
+contract tests cover extraction and saved results. These are separate from
+loading the unpacked extension in real Chrome against a signed-in MoEngage
+account, which remains the live demo acceptance step.
 
-The first version of this counted the pages of the wizard and reloaded on the
-third. MoEngage does not change its url between steps, so the counter sat on page
-1 however far you clicked and it never fired. That machinery is gone rather than
-left in — the check click is a signal that needs no guesses about a vendor's urls.
-
-Every finding is a checkbox, ticked, meaning still to fix. If one of them is
-deliberate — the sms really is meant to be that long — untick it. The finding
-drops to the bottom of the list and greys out, and the line above the list says
-what is still outstanding. It is never removed, and the verdict chip keeps saying
-what the rules found. Tick it back on and it returns to its place.
-
-That judgement is remembered against the campaign, not the run, so re-checking
-after a fix does not ask again. It does not carry to a different campaign.
-
-If a campaign has no findings at all, the line above the list says so rather
-than leaving a blank — *nothing to tick: no rule found a problem*, or *not enough
-was captured to judge this campaign* when the capture was too thin to check.
-
-Anything not verifiable is listed under *could not verify* with the reason —
-the panel never silently passes, same as everywhere else in plan B. The brief
-checks are the one grouping: with no sheet attached all six say the same thing,
-so the panel shows the count on one line and the console shows each. Right-click
-the panel and pick *inspect* to read the full answer of any check: verdict,
-findings, and every could-not-verify row with its reason.
-
-Under *settings*, **also open the campaign's links and check where they land**
-turns on link checking. With it on, plan B follows every web link in the copy and
-reports the ones that are dead, the ones still carrying an unresolved token, and
-the ones that answer but land on the site homepage instead of the page they point
-at, which is what a deeplink to a deleted product usually does. App deeplinks
-(`myapp://…`) cannot be followed by a link check, and pages drawn by javascript
-cannot be read by one: both are listed under *could not verify* rather than
-counted as fine. It is off by default because it makes real requests to the
-destination site.
-
-The server url lives under *settings* in the panel (default
-`http://localhost:8321`), so the same build points at a hosted plan B later
-without a code change.
+In v0.2.1, template metadata updates invalidate the current verdict even when the draft itself is unchanged. The server's MoEngage ruleset v9 selects metadata by the saved draft's template ID, independent of capture order.

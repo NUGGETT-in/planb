@@ -42,12 +42,18 @@
 
   const fail = (message) => {
     status.textContent = "that did not work.";
-    errorBox.innerHTML = message + ' <a href="/login">back to sign in</a>';
+    errorBox.textContent = message + ' ';
+    const back = document.createElement('a');
+    back.href = '/login'; back.textContent = 'back to sign in';
+    errorBox.appendChild(back);
     errorBox.style.display = "block";
   };
 
   const fragment = new URLSearchParams(window.location.hash.slice(1));
   const query = new URLSearchParams(window.location.search);
+  const flow = query.get("flow");
+  const nonce = query.get("nonce");
+  history.replaceState(null, "", window.location.pathname);
 
   // google or supabase refusing is reported as it was given to us, not
   // flattened into "something went wrong".
@@ -66,13 +72,14 @@
   history.replaceState(null, "", window.location.pathname);
 
   try {
-    const response = await fetch("/auth/session", {
+    const isSheets = flow === "sheets";
+    const response = await fetch(isSheets ? "/connections/google/complete" : "/auth/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ access_token, refresh_token }),
+      body: JSON.stringify({ access_token, refresh_token, ...(isSheets ? {nonce, provider_token: fragment.get("provider_token")} : {}) }),
     });
-    if (!response.ok) throw new Error("could not start a session.");
-    window.location.href = "/";
+    if (!response.ok) { const body = await response.json(); throw new Error(body.detail || "could not start a session."); }
+    window.location.href = isSheets ? "/connections" : "/";
   } catch (error) {
     fail(error.message);
   }

@@ -1,6 +1,6 @@
 {
   "vendor": "demo",
-  "version": 1,
+  "version": 2,
   "host_contains": "demo-platform.example",
   "matchers": [
     {
@@ -13,8 +13,13 @@
         "body": "content.body",
         "links": "content.links",
         "segment_description": "audience.description",
+        "target_audience": "audience.description",
         "audience_count": "audience.count",
-        "scheduled_at": "schedule.send_at"
+        "scheduled_at": "schedule.send_at",
+        "send_time": "schedule.send_at",
+        "wa_template_id": "template.id",
+        "template_status": "template.status",
+        "email_preview_text": "content.preview"
       }
     }
   ],

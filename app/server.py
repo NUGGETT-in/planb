@@ -123,6 +123,22 @@ def _process(conn: Connection, org_id: str, user_id: str, data: bytes, filename:
     # reporting a zero that reads as "free". see app/pricing.py.
     verdict = run_checks(extracted, network=network, brief=brief,
                          history=list_history(conn, org_id))
+    from app.custom_checks import evaluate, list_checks
+    from app.check_engine import roll_up
+    custom = evaluate(list_checks(conn, org_id), extracted.get("fields", {}), brief)
+    passed = verdict["checks_run"] - len(verdict["findings"]) + custom["passed"]
+    verdict["findings"].extend(custom["findings"])
+    verdict["not_verified"].extend(custom["not_verified"])
+    verdict["checks_run"] += custom["passed"] + len(custom["findings"])
+    verdict["verdict"] = roll_up(verdict["findings"], passed)
+    verdict["context"] = {
+        "custom_checks": custom["results"], "custom_fingerprint": custom["fingerprint"],
+        "brief_id": (snapshot or {}).get("brief_id", ""),
+        "brief_hash": (snapshot or {}).get("content_hash", ""),
+        "brief_filename": (snapshot or {}).get("filename", ""),
+        "brief_matched": match["matched"], "brief_match_reason": match["reason"],
+        "network_enabled": network,
+    }
 
     capture_id = save_capture(conn, org_id, user_id, filename, vendor, f"{org_id}/{raw_name}", extracted)
     return save_check_run(conn, org_id, capture_id, verdict)
@@ -136,7 +152,8 @@ def _brief_context(conn: Connection, org_id: str, run: dict) -> dict:
     is reported as exactly that, and an unmatched campaign can offer the human a
     list of rows to pin rather than a dead end.
     """
-    used_hash, used_id = "", ""
+    saved = run.get("context", {})
+    used_hash, used_id = saved.get("brief_hash", ""), saved.get("brief_id", "")
     for finding in run.get("findings", []):
         evidence = finding.get("evidence")
         if isinstance(evidence, dict) and evidence.get("brief_hash"):
@@ -152,7 +169,7 @@ def _brief_context(conn: Connection, org_id: str, run: dict) -> dict:
     return {
         "campaign_key": key,
         "have_sheet": bool(snapshot),
-        "filename": (snapshot or {}).get("filename", ""),
+        "filename": saved.get("brief_filename") or (snapshot or {}).get("filename", ""),
         "on_file_hash": (snapshot or {}).get("content_hash", ""),
         "used_hash": used_hash,
         "used_id": used_id,
@@ -183,8 +200,10 @@ def healthz() -> dict:
 @app.get("/login")
 def login_page(request: Request):
     from app.auth import SUPABASE_ANON_KEY, SUPABASE_URL
+    from app.v1 import google_enabled
     return templates.TemplateResponse(request, "login.html", {
         "supabase_url": SUPABASE_URL, "supabase_anon_key": SUPABASE_ANON_KEY,
+        "google_enabled": google_enabled(),
     })
 
 
@@ -217,9 +236,10 @@ def auth_session(payload: dict):
 
     from app.auth import _verify
     user = _verify(access_token)
-    if user is not None:
-        with scoped_connection(user.id) as conn:
-            conn.execute("SELECT accept_pending_invites()")
+    if user is None:
+        raise HTTPException(status_code=401, detail="session expired or invalid, sign in again")
+    with scoped_connection(user.id) as conn:
+        conn.execute("SELECT accept_pending_invites()")
     return response
 
 
@@ -252,10 +272,10 @@ def onboarding_submit(user: CurrentUser | None = Depends(web_user), org_name: st
 
 def _require_web(request: Request, user: CurrentUser | None) -> tuple[CurrentUser, str] | RedirectResponse:
     if user is None:
-        return RedirectResponse(url="/login")
+        return RedirectResponse(url="/login", status_code=303)
     org_id = web_org(request, user)
     if org_id is None:
-        return RedirectResponse(url="/onboarding")
+        return RedirectResponse(url="/onboarding", status_code=303)
     return user, org_id
 
 
@@ -283,6 +303,7 @@ def switch_org(user: CurrentUser | None = Depends(web_user), org_id: str = Form(
         return RedirectResponse(url="/login", status_code=303)
     if org_id not in {o["id"] for o in list_memberships(user.id)}:
         raise HTTPException(status_code=403, detail="not a member of that organisation")
+    next = next if next.startswith("/") and not next.startswith("//") and "\\" not in next else "/"
     response = RedirectResponse(url=next or "/", status_code=303)
     response.set_cookie("sb-active-org", org_id, max_age=60 * 60 * 24 * 365,
                         path="/", samesite="lax")
@@ -455,8 +476,12 @@ def index(request: Request, user: CurrentUser | None = Depends(web_user)):
     user, org_id = routed
     with scoped_connection(user.id) as conn:
         recent = list_runs(conn, org_id, limit=5)
+        snapshot = latest_brief(conn, org_id, "moengage")
+        from app.custom_checks import list_checks
+        custom_count = sum(c["enabled"] for c in list_checks(conn, org_id))
     return templates.TemplateResponse(request, "index.html", {
-        "active": "check", "recent": recent, **_nav(user, org_id),
+        "active": "check", "recent": recent, "snapshot": snapshot, "custom_count": custom_count,
+        **_nav(user, org_id),
     })
 
 
@@ -518,17 +543,24 @@ def run_page(request: Request, run_id: str, user: CurrentUser | None = Depends(w
 
 
 @app.get("/history")
-def history(request: Request, user: CurrentUser | None = Depends(web_user)):
+def history(request: Request, user: CurrentUser | None = Depends(web_user),
+            q: str = "", channel: str = "", verdict: str = "", page: int = 1):
     routed = _require_web(request, user)
     if isinstance(routed, RedirectResponse):
         return routed
     user, org_id = routed
+    page = max(1, min(page, 100000))
     with scoped_connection(user.id) as conn:
-        runs = list_runs(conn, org_id)
+        runs = list_runs(conn, org_id, limit=51, query=q[:200], channel=channel, verdict=verdict, offset=(page-1)*50)
+    more = len(runs) > 50
+    runs = runs[:50]
     for r in runs:
         r["when"] = _when(r["created_at"])
     return templates.TemplateResponse(request, "history.html", {
         "active": "history", "runs": runs, **_nav(user, org_id),
+        "q": q, "channel": channel, "verdict_filter": verdict, "page": page,
+        "previous": str(request.url.include_query_params(page=page-1)) if page > 1 else "",
+        "next_page": str(request.url.include_query_params(page=page+1)) if more else "",
     })
 
 
@@ -1087,6 +1119,7 @@ async def check_api(
         "findings": view["findings"], "not_verified": run["not_verified"],
         "outstanding": view["outstanding"],
         "brief": brief,
+        "context": run.get("context", {}),
     }
 
 
@@ -1129,3 +1162,7 @@ def me(user: CurrentUser = Depends(require_user)) -> dict:
     require_org itself demands X-Org-Id once a header alone is ambiguous."""
     orgs = list_memberships(user.id)
     return {"email": user.email, "orgs": orgs, "org_id": orgs[0]["id"] if orgs else None}
+
+
+from app.v1 import register as register_v1
+register_v1(app)

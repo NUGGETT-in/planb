@@ -237,7 +237,9 @@ def test_the_run_page_renders_a_checklist(client):
     page = client.get("/runs/" + payload["run_id"]).text
     assert 'type="checkbox"' in page
     assert 'data-rule="sms_length"' in page
-    assert "/api/acknowledge" in page
+    # The browser uses its cookie-authenticated route; /api/acknowledge is
+    # retained for the bearer-authenticated extension.
+    assert 'fetch("/runs/" + list.dataset.run + "/acknowledge"' in page
 
 
 def test_the_page_marks_an_acknowledged_card_rather_than_removing_it(client):

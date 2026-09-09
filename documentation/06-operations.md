@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-301 tests across nineteen files, all local. Every MoEngage HTTP client is still
+328 tests across 21 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never touches MoEngage or the internet - but it
 does need the local Supabase stack running (`npx supabase start`), since
 isolation now comes from row level security rather than a fresh sqlite file
@@ -82,7 +82,7 @@ per test.
 
 | File | Tests | Covers |
 |---|---|---|
-| [`test_pipeline.py`](../tests/test_pipeline.py) | 25 | HAR parsing, both rulesets, the engine contract, the site end to end, the SMS and email rules |
+| [`test_pipeline.py`](../tests/test_pipeline.py) | 27 | HAR parsing, both rulesets, the engine contract, the site end to end, the SMS and email rules |
 | [`test_collector.py`](../tests/test_collector.py) | 13 | Pagination, nesting normalisation, enrichment, waste arithmetic, audit assembly |
 | [`test_report.py`](../tests/test_report.py) | 10 | Totals, cost ranking, required sections, escaping, the naming rule, the screen-only back toolbar, no pdf link |
 | [`test_report_ingest.py`](../tests/test_report_ingest.py) | 7 | Signature auth, zip and gzip unpacking, tolerant CSV headers, the directory bridge |
@@ -101,6 +101,8 @@ per test.
 | [`test_pricing.py`](../tests/test_pricing.py) | 14 | What a catch was worth: sized on the account's own history, the median so one giant campaign cannot distort it, no figure at all without a basis, compliance rules left uncosted, and an acknowledged finding stops counting |
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
+| [`test_extension_v1.py`](../tests/test_extension_v1.py) | 1 | extension runtime lifecycle and website session |
+| [`test_v1.py`](../tests/test_v1.py) | 24 | Five-channel acceptance, custom rules, immutability, Google protocol errors, tenant isolation and browser session security |
 
 The database tests need the local supabase stack (`npx supabase start` -
 Docker) and the four `SUPABASE_*`/`DATABASE_URL` env vars from `.env.example`
@@ -129,7 +131,7 @@ rather than code behaviour, and they are the ones to keep green above all others
   actually captured
 - `test_the_verdict_describes_the_campaign_on_screen_not_the_previous_one`, an
   unattended capture never checks a campaign the marketer already left
-- `test_automatic_capture_is_off_until_a_human_turns_it_on`, consent
+- `test_v1_capture_defaults_on_and_can_be_paused`, automatic V1 capture with a saved pause
 - `test_no_polling_anywhere_in_the_extension`, no background polling, ever
 - `test_an_app_only_campaign_is_not_reported_clean`, a deeplink nobody could
   follow is never a pass
@@ -191,11 +193,10 @@ hold a session. The page reads them client-side and posts them to
 one place tokens become a cookie session and this backend still never sees a
 credential.
 
-Password sign-in stays enabled alongside it, deliberately: **the extension
-signs in with `grant_type=password`, so a Google-only account cannot use the
-panel at all.** Closing that needs `chrome.identity.launchWebAuthFlow` in the
-extension, which is its own piece of work and needs the extension id registered
-in the Google console.
+Password sign-in stays enabled alongside Google. Extension v0.2 reuses either
+website session through the named planB cookies; there is no separate extension
+login. The website and extension must be in the same Chrome profile. See
+[extension architecture](05-extension.md) for the refresh and origin boundaries.
 
 Sensible whichever way: Google-verified emails make `accept_pending_invites`
 stronger, since it matches on a verified address.
@@ -225,7 +226,7 @@ See [03-check-pipeline.md](03-check-pipeline.md) for the formats.
 | File | Controls |
 |---|---|
 | [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run (currently version 7, 26 rules) |
-| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 8) |
+| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 9) |
 | [`../rulesets/demo.json`](../rulesets/demo.json) | The synthetic test vendor |
 | [`../rates.yaml`](../rates.yaml) | Per-channel rupee rates for the waste arithmetic |
 
@@ -376,7 +377,7 @@ content files are the fastest-moving part of the codebase and updating a YAML
 version number does not remind anyone to update prose. The docs had gone stale
 on: ruleset v4 (actually v5, with the merlin-era rich-push paths undocumented),
 pack v2 with 16 rules (actually v3 with 18, the two email rules undocumented),
-58 tests across six files (actually 67 across seven), and
+328 tests across 21 files (actually 67 across seven), and
 [`summary.py`](../app/summary.py) plus the entire campaign review list, which
 was documented nowhere at all.
 

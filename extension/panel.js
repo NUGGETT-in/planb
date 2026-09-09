@@ -1,23 +1,4 @@
-// the panel: arm capture as content scripts on moengage tabs so the observer
-// survives reloads - the draft json loads while the page boots, so
-// document_start registration is the only timing that works. captures are
-// packaged as a synthetic HAR and sent to the plan B server's existing
-// /api/check - the same pipeline the manual upload uses, byte for byte.
-//
-// arming happens two ways, both starting with a human. "start capture" arms
-// this browser session only. the automatic-capture toggle arms until it is
-// turned off, so opening a campaign screen is enough and there is nothing to
-// click first. running the checks is still a click either way: nothing leaves
-// the browser on its own.
-//
-// the on-page badge (badge.js) is visible on every moengage tab regardless of
-// arming - see CLAUDE.md's 27 aug 2026 entries for the exception that permits
-// it - so arming here does not inject or remove it. what changes on arm/disarm
-// is only its colour: broadcastArmState() below tells every open moengage tab
-// live, and background.js answers the same question for a tab that loads
-// later. it turns "campaign detected" when a capture lands and opens this
-// panel on a click, but it never arms capture itself.
-
+// MoEngage panel. Capture is automatic and local; checking is a user click.
 const el = (id) => document.getElementById(id);
 
 // finding field -> where to fix it in the dashboard. heuristic, additive.
@@ -39,6 +20,11 @@ const WHERE = [
 const BRIEF_RULE = /^brief_/;
 
 let tabId = null;
+let signedIn = false;
+let accountIdentity = "";
+let authVersion = 0;
+let lastCaptureStamp = 0;
+let resultStamp = 0;
 let autocapture = PLANB_AUTOCAPTURE_DEFAULT;
 let autoreload = PLANB_AUTORELOAD_DEFAULT;
 // a check in flight. the refresh waits on a storage write, and that same write
@@ -59,55 +45,11 @@ async function armed() {
   return scripts.some((s) => s.id === "planb-tap");
 }
 
-async function disarm() {
-  await chrome.scripting.unregisterContentScripts({ ids: PLANB_SCRIPT_IDS }).catch(() => {});
-}
-
-// persist = survive a browser restart, which is what automatic capture means.
-// a hand-armed session stays session-only, exactly as it always did.
-async function arm(persist) {
-  if (await armed()) await disarm();
-  await chrome.scripting.registerContentScripts(
-    PLANB_SCRIPTS.map((s) => Object.assign({}, s, { persistAcrossSessions: persist })));
-}
-
-// the observer loads with a page, so pages already open when capture is armed
-// would otherwise need a reload. inject into them once, now.
-//
-// the url filter in the query below is a convenience, not the guard: chrome
-// documents it as ignored when the permissions do not back it, which would hand
-// us every tab. we also hold localhost host permission, so an unchecked loop
-// could tap the plan B site itself. MOENGAGE_TAB, from shared.js, is the test
-// that actually keeps us on moengage - the worker applies the same one.
-async function injectOpenTabs() {
-  let tabs = [];
-  try {
-    tabs = await chrome.tabs.query({ url: "*://*.moengage.com/*" });
-  } catch (e) { return; }
-  for (const tab of tabs) {
-    if (tab.id == null || !MOENGAGE_TAB.test(tab.url || "")) continue;
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["bridge.js"] })
-      .catch(() => {});
-    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["tap.js"],
-                                           world: "MAIN" }).catch(() => {});
-  }
-}
-
-// the badge is on every moengage tab regardless of arming (CLAUDE.md, 27 aug
-// 2026), so arm()/disarm() cannot turn it on or off - only tell it what
-// colour to be. every open moengage tab hears this live; a tab that loads
-// later asks background.js itself (planb_badge_state) and gets the true
-// answer without needing this broadcast at all.
-async function broadcastArmState(isArmed) {
-  let tabs = [];
-  try {
-    tabs = await chrome.tabs.query({ url: "*://*.moengage.com/*" });
-  } catch (e) { return; }
-  const type = isArmed ? "planb_badge_armed" : "planb_badge_disarmed";
-  for (const tab of tabs) {
-    if (tab.id == null || !MOENGAGE_TAB.test(tab.url || "")) continue;
-    chrome.tabs.sendMessage(tab.id, { type }).catch(() => {});
-  }
+async function setCaptureState(enabled) {
+  const reply = await chrome.runtime.sendMessage({ type: "planb_capture_setting", enabled });
+  if (reply?.error) throw new Error(reply.error);
+  autocapture = enabled;
+  el("autocapture").checked = enabled;
 }
 
 async function captures() {
@@ -122,7 +64,7 @@ async function refresh() {
     (await chrome.storage.session.get("meta_" + tabId))["meta_" + tabId] || {};
   const on = await armed();
 
-  el("start").textContent = on ? "stop capturing" : "start capture";
+  el("start").textContent = on ? "pause capture" : "resume capture";
   // capturing is capturing regardless of which control armed it, so this
   // button always reflects and can end it - it never sits disabled while
   // active. stopping it also turns the checkbox off (see the click handler),
@@ -132,7 +74,7 @@ async function refresh() {
 
   let status, dotState;
   if (!on) {
-    status = "capture is off. click start, then reload the campaign page (ctrl+r).";
+    status = "capture paused. resume whenever you are ready.";
     dotState = "";
   } else if (!meta.ready) {
     status = autocapture
@@ -140,13 +82,12 @@ async function refresh() {
       : "armed. reload the campaign page (ctrl+r) so the observer loads with it.";
     dotState = "armed";
   } else {
-    status = `observer active · saw ${meta.seen || 0} dashboard call(s) · captured ${list.length}.`;
-    if (meta.seen > 0 && !list.length) {
-      status += " none matched the draft filter yet - open the campaign's edit screen.";
-    }
+    const at = planbNewestDraft(list);
+    status = at ? "draft captured at " + new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      : "watching this tab. open a saved campaign to capture its draft.";
     dotState = "active";
   }
-  el("capcount").textContent = status;
+  el("capcount").textContent = meta.error || status;
   el("dot").className = "dot" + (dotState ? " " + dotState : "");
   el("run").textContent = autoreload ? "refresh and run the checks" : "run the checks";
   // with autoreload on, clicking run is how a fresh capture gets made at all -
@@ -155,7 +96,13 @@ async function refresh() {
   // on list.length here locked that case out: nothing to check, no way to make
   // there be something to check, and the button stayed off the whole time.
   const canReloadIntoOne = on && autoreload;
-  el("run").disabled = checking || (!list.length && !canReloadIntoOne);
+  const stamp = planbNewestCapture(list);
+  if (resultStamp && stamp !== resultStamp && stamp !== lastCaptureStamp) {
+    clearResult();
+    sayFreshness(stamp ? "a newer draft or template was captured. run the checks for an updated verdict." : "waiting for this campaign's draft.");
+  }
+  lastCaptureStamp = stamp;
+  el("run").disabled = !signedIn || checking || (!planbNewestDraft(list) && !canReloadIntoOne);
   el("clear").disabled = checking || !list.length;
 }
 
@@ -174,7 +121,7 @@ function sayFreshness(text) {
 // it did not observe.
 async function refreshCampaign() {
   const tab = await activeTab();
-  if (!tab || tab.id == null || !MOENGAGE_TAB.test(tab.url || "")) {
+  if (!tab || tab.id !== tabId || !MOENGAGE_TAB.test(tab.url || "")) {
     return { ok: false, why: "the tab in front is not a moengage campaign screen" };
   }
   if (!(await armed())) {
@@ -203,7 +150,7 @@ async function refreshCampaign() {
       () => finish({ ok: false, why: "the campaign screen did not load its draft again in time" }),
       PLANB_REFRESH_WAIT_MS);
     chrome.storage.session.onChanged.addListener(watch);
-    chrome.tabs.reload(tabId);
+    chrome.tabs.reload(tabId).catch((error) => finish({ ok: false, why: error.message }));
   });
 }
 
@@ -211,7 +158,7 @@ function toHar(list) {
   return {
     log: {
       version: "1.2",
-      creator: { name: "plan B extension", version: "0.1.0" },
+      creator: { name: "plan B extension", version: "0.2.1" },
       entries: list.map((e) => ({
         request: { method: "GET", url: e.url, headers: [] },
         response: {
@@ -251,7 +198,7 @@ function findingCard(f, runId, server) {
   const chip = div.querySelector(".chip");
   chip.classList.add(f.severity || "medium");
   chip.textContent = f.determinism === "advisory" ? f.severity + " · advisory" : f.severity;
-  div.querySelector(".rulename").textContent = (f.rule_id || "").replace(/_/g, " ");
+  div.querySelector(".rulename").textContent = f.display_name || (f.rule_id || "").replace(/_/g, " ");
   div.querySelector(".msg").textContent = f.message;
   if (where) div.querySelector(".where").textContent = where;
 
@@ -327,7 +274,7 @@ function render(result, server) {
   const labels = {
     blocked_findings: ["blocked", "do not send - findings below"],
     advisory_only: ["advisory", "sendable, but read the notes below"],
-    clean: ["clean", "no findings - clear to send"],
+    clean: ["clean", (result.not_verified || []).length ? "no findings in completed checks; review coverage below" : "all completed checks passed"],
     incomplete: ["incomplete", "not enough captured to judge - reload the campaign screen"],
   };
   lastVerdict = result.verdict;
@@ -347,7 +294,8 @@ function render(result, server) {
 
   el("findings").innerHTML = "";
   for (const f of result.findings || []) {
-    el("findings").appendChild(findingCard(f, result.run_id, server));
+    const custom = (result.context?.custom_checks || []).find((check) => check.rule_id === f.rule_id);
+    el("findings").appendChild(findingCard({ ...f, display_name: custom?.name }, result.run_id, server));
   }
   sinkAcknowledged();
   sayOutstanding(result.outstanding, (result.findings || []).length, result.verdict);
@@ -390,6 +338,12 @@ function render(result, server) {
   }
 
   renderNotVerified(result.not_verified || []);
+  const context = result.context || {};
+  const custom = context.custom_checks || [];
+  el("coverage").textContent = (context.brief_matched ? "matched sheet: " + (context.brief_filename || "campaign brief")
+    : "no matching brief yet; connect or select the sheet on the website")
+    + (custom.length ? " · " + custom.filter((c) => c.status === "passed").length + "/" + custom.length + " custom checks passed" : "");
+  el("coverage").hidden = false;
 }
 
 // the checks that could not run.
@@ -421,11 +375,15 @@ function renderNotVerified(list) {
 
   const briefs = list.filter((item) => BRIEF_RULE.test(item.rule_id || ""));
   for (const item of list) {
-    if (!BRIEF_RULE.test(item.rule_id || "")) say(`${item.rule_id}: ${item.reason}`);
+    if (!BRIEF_RULE.test(item.rule_id || "")) {
+      say((item.rule_id || "").startsWith("custom_") ? item.reason : `${item.rule_id}: ${item.reason}`);
+    }
   }
-  if (briefs.length) {
-    say(`${briefs.length} brief check${briefs.length === 1 ? "" : "s"}: `
-        + "no brief is attached to this campaign. the console lists them.");
+  const reasons = new Map();
+  for (const brief of briefs) reasons.set(brief.reason, (reasons.get(brief.reason) || 0) + 1);
+  for (const [reason, count] of reasons) {
+    const label = reason.startsWith("no brief is attached") ? "no matching brief is attached. open the full report to select one." : reason;
+    say(`${count} brief check${count === 1 ? "" : "s"}: ${label}`);
   }
 }
 
@@ -455,102 +413,86 @@ function logResult(result) {
   console.groupEnd();
 }
 
-el("start").addEventListener("click", async () => {
-  el("error").textContent = "";
-  const tab = await activeTab();
-  if (tab) tabId = tab.id;
-  try {
-    if (await armed()) {
-      await disarm();
-      await broadcastArmState(false);
-      // this button now ends capture no matter what armed it. leaving the
-      // checkbox checked after a disarm is the exact silent disagreement the
-      // old disabled-button rule existed to avoid - so turn it off too.
-      if (autocapture) {
-        autocapture = false;
-        el("autocapture").checked = false;
-        await chrome.storage.local.set({ autocapture: false });
-      }
-    } else {
-      await arm(false);
-      // arm the current page too, so clicking through steps captures without a reload
-      if (tabId != null) {
-        await chrome.scripting.executeScript({ target: { tabId }, files: ["bridge.js"] })
-          .catch(() => {});
-        await chrome.scripting.executeScript({ target: { tabId }, files: ["tap.js"], world: "MAIN" })
-          .catch(() => {});
-      }
-      await broadcastArmState(true);
-    }
-  } catch (e) {
-    el("error").textContent = "could not arm capture: " + e.message;
-  }
-  refresh();
-});
-
-el("clear").addEventListener("click", async () => {
-  if (tabId != null) {
-    await chrome.storage.session.remove(["cap_" + tabId, "meta_" + tabId]);
-  }
+function clearResult() {
+  resultStamp = 0;
   el("verdict").className = "verdict";
   el("which").hidden = true;
   el("which").textContent = "";
   el("viewrun").hidden = true;
+  delete el("viewrun").dataset.url;
   el("findings").innerHTML = "";
   el("outstanding").hidden = true;
   el("notverified").innerHTML = "";
   el("summary").innerHTML = "";
+  el("coverage").hidden = true;
+}
+
+el("start").addEventListener("click", async () => {
+  el("error").textContent = "";
+  el("start").disabled = true;
+  try { await setCaptureState(!(await armed())); }
+  catch (e) { el("error").textContent = "could not change capture: " + e.message; }
+  await refresh();
+});
+
+el("clear").addEventListener("click", async () => {
+  if (tabId != null) await chrome.storage.session.remove(["cap_" + tabId]);
+  clearResult();
   sayFreshness("");
-  refresh();
+  await refresh();
 });
 
 el("run").addEventListener("click", async () => {
-  el("error").textContent = "";
+  if (checking || !signedIn) return;
   checking = true;
   el("run").disabled = true;
-
-  // with the switch on, the campaign is reloaded first so the dashboard fetches
-  // its draft again and the checks read what is on screen now. if that does not
-  // land we still check, and say plainly that the capture is the older one: a
-  // check that quietly grades a stale draft is the failure this feature exists
-  // to prevent, and it would be invisible.
-  if (autoreload) {
-    sayFreshness("reloading the campaign so the checks read what is on screen now...");
-    const outcome = await refreshCampaign();
-    sayFreshness(outcome.ok
-      ? "refreshed: the dashboard reloaded its draft just now."
-      : "could not refresh - " + outcome.why + ". checked the capture already held, "
-        + "which may describe the campaign as it was earlier.");
-  } else {
-    sayFreshness("");
-  }
-
-  const list = await captures();
-  if (!list.length) {
-    el("error").textContent = "nothing captured for this tab yet.";
-    checking = false;
-    refresh();
-    return;
-  }
-  const server = el("server").value.trim().replace(/\/+$/, "");
-  const body = new FormData();
-  body.append("file", new Blob([JSON.stringify(toHar(list))], { type: "application/json" }),
-              "extension-capture.har");
-  body.append("vendor", "moengage");
-  if (el("livelinks").checked) body.append("network", "1");
+  el("error").textContent = "";
+  clearResult();
+  const checkingTab = tabId;
+  const identity = accountIdentity;
   try {
-    const resp = await planbAuthedFetch(server, "/api/check", { method: "POST", body });
-    if (!resp.ok) {
-      const detail = await resp.json().catch(() => ({}));
-      throw new Error(detail.detail || `server answered http ${resp.status}`);
+    const tab = await activeTab();
+    if (!tab || tab.id !== checkingTab || !MOENGAGE_TAB.test(tab.url || "")) {
+      throw new Error("open this panel on the MoEngage tab you want to check");
     }
-    render(await resp.json(), server);
+    if (autoreload) {
+      sayFreshness("reloading your saved campaign draft...");
+      const outcome = await refreshCampaign();
+      if (!outcome.ok) {
+        sayFreshness("could not refresh - " + outcome.why + ". no check was submitted.");
+        return;
+      }
+      sayFreshness("refreshed: the dashboard loaded its saved draft just now.");
+    } else {
+      sayFreshness("checking the captured draft. save changes in MoEngage and reload there before checking edits.");
+    }
+    const list = await captures();
+    const stamp = planbNewestCapture(list);
+    if (!planbNewestDraft(list)) throw new Error("no campaign draft captured yet. open a saved campaign first");
+    const server = currentServer();
+    const body = new FormData();
+    body.append("file", new Blob([JSON.stringify(toHar(list))], { type: "application/json" }), "extension-capture.har");
+    body.append("vendor", "moengage");
+    if (el("livelinks").checked) body.append("network", "1");
+    const response = await planbAuthedFetch(server, "/api/check", { method: "POST", body }, identity);
+    if (!response.ok) {
+      const detail = await response.json().catch(() => ({}));
+      throw new Error(typeof detail.detail === "string" ? detail.detail : "server answered http " + response.status);
+    }
+    const result = await response.json();
+    if (identity !== accountIdentity || !signedIn) return;
+    if (stamp !== planbNewestCapture(await captures())) {
+      sayFreshness("the draft changed while checking. that run is saved in history; check the latest capture now.");
+      return;
+    }
+    resultStamp = stamp;
+    render(result, server);
   } catch (e) {
-    el("error").textContent = "check failed: " + e.message +
-      " - is the plan B server running at " + server + "?";
+    el("error").textContent = "check failed: " + e.message;
+  } finally {
+    checking = false;
+    await refresh();
   }
-  checking = false;
-  el("run").disabled = false;
 });
 
 // side panels don't reliably honour target="_blank"; open through the tabs api
@@ -560,200 +502,132 @@ el("viewrun").addEventListener("click", (event) => {
   if (url) chrome.tabs.create({ url });
 });
 
-// the consent switch. on: arm persistently and cover pages already open, so
-// the next campaign screen captures itself. off: stop observing outright.
 el("autocapture").addEventListener("change", async () => {
   el("error").textContent = "";
-  autocapture = el("autocapture").checked;
-  await chrome.storage.local.set({ autocapture });
-  try {
-    if (autocapture) {
-      await arm(true);
-      await injectOpenTabs();
-      await broadcastArmState(true);
-    } else {
-      await disarm();
-      await broadcastArmState(false);
-    }
-  } catch (e) {
-    el("error").textContent = "could not change automatic capture: " + e.message;
-  }
-  refresh();
+  try { await setCaptureState(el("autocapture").checked); }
+  catch (e) { el("error").textContent = "could not change capture: " + e.message; }
+  await refresh();
 });
 
-// the second consent switch. capture watches; this one reloads the page the
-// marketer is looking at, so it is opt-in separately and is never implied by
-// turning capture on.
 el("autoreload").addEventListener("change", async () => {
   autoreload = el("autoreload").checked;
   await chrome.storage.local.set({ autoreload });
   sayFreshness("");
-  refresh();
+  await refresh();
 });
 
-// -------------------------------------------------------------------- auth
-//
-// the main UI (capture, run, findings) stays hidden until a session resolves
-// to a real organisation. capture and arming touch no server at all, so they
-// would work signed out too, but hiding the whole thing keeps the panel
-// honest about what "run the checks" is about to need.
-
 function setSignedOut(message) {
+  signedIn = false;
+  accountIdentity = "";
+  clearResult();
   el("loginview").hidden = false;
   el("sessionview").hidden = true;
-  el("mainui").hidden = true;
-  el("login-error").textContent = message || "";
+  el("login-error").textContent = message || "sign in on the planB website in this Chrome profile. this panel will connect automatically.";
+  el("run").disabled = true;
 }
 
 function setSignedIn(me) {
+  const identity = me.email + ":" + me.org_id;
+  if (identity !== accountIdentity) clearResult();
+  accountIdentity = identity;
+  signedIn = true;
   el("loginview").hidden = true;
   el("sessionview").hidden = false;
-  el("mainui").hidden = false;
   el("who-email").textContent = me.email;
+  el("workspace-name").textContent = (me.orgs || []).find((org) => org.id === me.org_id)?.name || "";
   const select = el("org-select");
   select.innerHTML = "";
-  if (me.orgs && me.orgs.length > 1) {
-    for (const org of me.orgs) {
-      const opt = document.createElement("option");
-      opt.value = org.id;
-      opt.textContent = org.name;
-      if (org.id === me.org_id) opt.selected = true;
-      select.appendChild(opt);
-    }
-    select.hidden = false;
-  } else {
-    select.hidden = true;
+  for (const org of me.orgs || []) {
+    const option = document.createElement("option");
+    option.value = org.id;
+    option.textContent = org.name;
+    option.selected = org.id === me.org_id;
+    select.appendChild(option);
   }
+  select.hidden = (me.orgs || []).length < 2;
 }
 
 function currentServer() {
   return el("server").value.trim().replace(/\/+$/, "");
 }
 
-// resolves a session down to one org and shows the right screen. called on
-// every panel open and right after sign-in, so a stale org list - someone
-// removed from an org since the last time this panel was open - is never
-// trusted past a reload.
 async function bootAuth() {
-  const session = await planbGetSession();
-  if (!session) {
-    setSignedOut();
-    return;
-  }
-  const server = currentServer();
+  const version = ++authVersion;
   try {
-    const me = await planbLoadMe(server);
-    if (!me.orgs || !me.orgs.length) {
-      setSignedOut("your account has no organisation yet - finish setup at "
-        + server + "/onboarding, then sign in here again.");
+    const session = await planbGetSession();
+    if (version !== authVersion) return;
+    if (!session) { setSignedOut(); return; }
+    el("server").value = session.server;
+    if (!session.me.org_id) {
+      setSignedOut("finish creating or joining a workspace on the planB website. then return here; no second login is needed.");
       return;
     }
-    const stillMember = me.orgs.some((o) => o.id === session.sb_org_id);
-    const orgId = stillMember ? session.sb_org_id : me.org_id;
-    if (orgId !== session.sb_org_id) {
-      await planbSaveSession({ access_token: session.sb_access_token,
-                               refresh_token: session.sb_refresh_token,
-                               email: me.email, org_id: orgId });
-    }
-    setSignedIn(Object.assign({}, me, { org_id: orgId }));
-  } catch (e) {
-    setSignedOut(e.message);
+    setSignedIn(session.me);
+  } catch (error) {
+    if (version === authVersion) setSignedOut("could not connect: " + error.message + ". check that the planB server is running.");
+  } finally {
+    if (version === authVersion) await refresh();
   }
 }
 
-// "sign in" and "create an account" are the same form, the same two doors
-// login.html offers - only the supabase endpoint and the button copy differ.
-let authMode = "signin";
-
-function setAuthMode(mode) {
-  authMode = mode;
-  el("login-submit").textContent = mode === "signin" ? "sign in" : "create account";
-  el("toggle-mode").textContent = mode === "signin" ? "create an account" : "sign in instead";
-  el("auth-toggle").firstChild.textContent = mode === "signin" ? "new here? " : "already have an account? ";
-  el("login-error").textContent = "";
-}
-
-el("toggle-mode").addEventListener("click", (event) => {
-  event.preventDefault();
-  setAuthMode(authMode === "signin" ? "signup" : "signin");
-});
-
-el("login-submit").addEventListener("click", async (event) => {
-  event.preventDefault();
-  el("login-error").textContent = "";
-  const email = el("login-email").value.trim();
-  const password = el("login-password").value;
-  if (!email || !password) {
-    el("login-error").textContent = "email and password are both required.";
-    return;
-  }
-  el("login-submit").disabled = true;
-  try {
-    const result = await planbAuthenticate(currentServer(), authMode, email, password);
-    el("login-password").value = "";
-    if (result.pending) {
-      // signup with email confirmation on: no session yet. finishing setup -
-      // naming or joining an organisation - needs the web anyway, so send
-      // them there once they have confirmed rather than promising a session
-      // this panel cannot create.
-      el("login-error").textContent = "check your email to confirm the account, "
-        + "then come back here (or sign in on the web) to finish setup.";
-      setAuthMode("signin");
-    } else {
-      await bootAuth();
-    }
-  } catch (e) {
-    el("login-error").textContent = e.message;
-  }
-  el("login-submit").disabled = false;
-});
-
-el("signout").addEventListener("click", async (event) => {
-  event.preventDefault();
-  await planbSignOut();
-  setSignedOut();
-});
-
-// always reachable, signed in or not: a fresh account needs the web to name
-// or join an organisation (there is no onboarding flow in the panel), and an
-// existing one may just want the full site - history, briefs, the audit
-// report - none of which the panel tries to reproduce.
+// Website links are opened only on a click; the extension panel stays on MoEngage.
 el("openweb").addEventListener("click", (event) => {
   event.preventDefault();
   chrome.tabs.create({ url: currentServer() + "/" });
 });
-
+el("reconnect").addEventListener("click", bootAuth);
 el("org-select").addEventListener("change", async () => {
-  const session = await planbGetSession();
-  if (!session) return;
-  await planbSaveSession({ access_token: session.sb_access_token,
-                           refresh_token: session.sb_refresh_token,
-                           email: session.sb_email, org_id: el("org-select").value });
+  try {
+    const reply = await chrome.runtime.sendMessage({ type: "planb_select_org", orgId: el("org-select").value });
+    if (reply?.error) throw new Error(reply.error);
+    await bootAuth();
+  } catch (error) { el("error").textContent = error.message; }
 });
-
-el("server").addEventListener("change", () => {
-  chrome.storage.local.set({ server: el("server").value.trim() });
-  bootAuth();
+el("server").addEventListener("change", async () => {
+  await chrome.storage.local.set({ server: currentServer() });
+  setSignedOut();
+  await bootAuth();
 });
 el("livelinks").addEventListener("change", () =>
   chrome.storage.local.set({ livelinks: el("livelinks").checked }));
 
-chrome.storage.session.onChanged.addListener(refresh);
-chrome.tabs.onActivated.addListener((info) => { tabId = info.tabId; refresh(); });
+let cookieTimer;
+chrome.cookies.onChanged.addListener(({ cookie, cause }) => {
+  if (!["sb-access-token", "sb-refresh-token", "sb-active-org"].includes(cookie.name) || cause === "overwrite") return;
+  if (!["localhost", "127.0.0.1"].includes(cookie.domain.replace(/^\./, ""))) return;
+  clearTimeout(cookieTimer);
+  cookieTimer = setTimeout(bootAuth, 200);
+});
+chrome.storage.session.onChanged.addListener((changes) => {
+  if (changes["cap_" + tabId] || changes["meta_" + tabId]) refresh();
+});
+chrome.storage.local.onChanged.addListener((changes) => {
+  if (changes.autocapture) {
+    autocapture = changes.autocapture.newValue;
+    el("autocapture").checked = autocapture;
+    refresh();
+  }
+});
+chrome.tabs.onActivated.addListener((info) => {
+  if (info.tabId === tabId) { refresh(); bootAuth(); }
+});
 
 (async () => {
-  const got = await chrome.storage.local.get(
-    ["server", "livelinks", "autocapture", "autoreload"]);
+  const got = await chrome.storage.local.get(["server", "livelinks", "autocapture", "autoreload"]);
   if (got.server) el("server").value = got.server;
   el("livelinks").checked = !!got.livelinks;
   autocapture = got.autocapture === undefined ? PLANB_AUTOCAPTURE_DEFAULT : !!got.autocapture;
   el("autocapture").checked = autocapture;
   autoreload = got.autoreload === undefined ? PLANB_AUTORELOAD_DEFAULT : !!got.autoreload;
   el("autoreload").checked = autoreload;
-  // the worker re-arms at browser start; if that failed, put it right on open
-  if (autocapture && !(await armed())) await arm(true).catch(() => {});
-  const tab = await activeTab();
-  if (tab) tabId = tab.id;
-  refresh();
+  const bound = new URLSearchParams(window.location.search).get("tab");
+  const tab = bound ? await chrome.tabs.get(Number(bound)) : await activeTab();
+  if (!tab || !MOENGAGE_TAB.test(tab.url || "")) {
+    el("mainui").hidden = true;
+    setSignedOut("planB is available on MoEngage tabs.");
+    return;
+  }
+  tabId = tab.id;
+  await refresh();
   await bootAuth();
-})();
+})().catch((error) => setSignedOut(error.message));

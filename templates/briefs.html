@@ -5,6 +5,7 @@
 <p class="sub">the sheet that says what campaigns were asked to be. with one loaded, plan B
 checks three things instead of one: is the campaign well formed, does it match the brief, and
 is what the brief asked for even sendable.</p>
+<div class="card hero-small"><div><h2>use your private Google Sheets</h2><p class="muted">connect your Google account and choose a sheet. every load saves an immutable snapshot, including all channel tabs.</p></div><a class="btn" href="/connections">connect google →</a></div>
 
 <div class="card">
   <form action="/briefs" method="post" enctype="multipart/form-data">
@@ -40,8 +41,7 @@ is what the brief asked for even sendable.</p>
     <button type="submit">load from the link</button>
   </form>
   <p class="muted" style="margin-top:14px">the sheet must be shared as <b>anyone with the
-  link - viewer</b> (share &gt; general access, in google sheets). plan B never signs in to
-  google or asks for account access - it fetches the sheet the same way anyone with that
+  link - viewer</b> (share &gt; general access, in google sheets). this public-link import fetches the sheet the same way anyone with that
   link could, once, when you click load. sharing it back to just yourself again is the same
   as revoking access.</p>
   <p class="muted">this is a snapshot too: the same click-to-load, never-read-live rule as an
@@ -113,7 +113,7 @@ for something unsendable — and that is a fix upstream, before anyone builds it
     <tr>
       <td>{{ b.when }}</td>
       <td>{{ b.filename }}</td>
-      <td class="muted">{{ "pasted link" if b.source == "drive_link" else "upload" }}</td>
+      <td class="muted">{{ "google account" if b.source == "google_oauth" else "pasted link" if b.source == "drive_link" else "upload" }}</td>
       <td>{{ b.campaigns }}</td>
       <td><code>{{ b.content_hash }}</code></td>
     </tr>

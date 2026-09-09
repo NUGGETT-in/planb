@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}demo studio · planB{% endblock %}
+{% block content %}
+<div class="eyebrow">V1 DEMO STUDIO · SYNTHETIC DATA</div>
+<h1>catch the wrong offer. prove the fix.</h1>
+<p class="sub">five channels, one approved brief. this rehearsal uses generated captures and the real checking pipeline. every result is saved in your history.</p>
+<div class="card hero-small"><div><span class="step-number">01</span><h2>load the campaign plan</h2><p>the brief approves a <b>20% weekend offer</b>, with signed-off copy for push, SMS, email, WhatsApp and in-app.</p>
+<a class="text-link" href="/demo/brief.csv">download the sample sheet ↓</a></div>
+<form action="/demo/brief" method="post"><button>{{ 'reload sample brief' if loaded else 'load sample brief' }} →</button>{% if loaded %}<p class="muted">sample snapshot is ready</p>{% endif %}</form></div>
+<div class="section-heading"><div><span class="eyebrow">02 · RUN A CAMPAIGN CHECK</span><h2>the brief says 20%. the campaign says 50%.</h2></div></div>
+<div class="channel-grid">
+{% for channel in channels %}
+<div class="card channel-card"><span class="channel-icon">{{ {'push':'↗','sms':'✉','email':'@','whatsapp':'◉','inapp':'▣'}[channel] }}</span><h2>{{ 'in-app' if channel == 'inapp' else channel }}</h2><p class="muted">weekend offer</p><p class="sample-copy">Save <strong>50%</strong> this weekend.<br>Use WEEKEND. Terms apply.</p>
+<form action="/demo/check" method="post"><input type="hidden" name="channel" value="{{ channel }}"><button {% if not loaded %}disabled{% endif %}>check wrong offer</button></form>
+<form action="/demo/check" method="post"><input type="hidden" name="channel" value="{{ channel }}"><input type="hidden" name="corrected" value="yes"><button class="secondary" {% if not loaded %}disabled{% endif %}>check corrected 20%</button></form>
+</div>{% endfor %}
+</div>
+<div class="grid-two">
+<div class="card"><span class="step-number">03</span><h2>make it your own</h2><p>add a custom rule: message body must contain <b>Terms apply</b>. run a sample again and inspect the saved custom check results.</p><a class="text-link" href="/checks">configure custom checks →</a></div>
+<div class="card"><span class="step-number">04</span><h2>show the decision trail</h2><p>open the original and corrected runs in history. each keeps its own verdict, sheet snapshot and custom rule versions.</p><a class="text-link" href="/history">open history →</a></div>
+</div>
+<p class="muted">the samples do not send messages or contact MoEngage. template, delivery and live-link evidence absent from these captures is listed as could not verify. sample briefs use the demo platform, separate from your MoEngage brief.</p>
+{% endblock %}

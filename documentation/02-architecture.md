@@ -63,7 +63,7 @@ capture arrived, without the engine changing.
 | Module | Lines | Responsibility |
 |---|---|---|
 | [`har_parser.py`](../app/har_parser.py) | 89 | HAR bytes to a list of captured responses. Format-generic, vendor-blind. |
-| [`extraction.py`](../app/extraction.py) | 147 | Captured responses to one flat field dict, driven by a vendor ruleset. |
+| [`extraction.py`](../app/extraction.py) | 156 | Captured responses to one flat field dict, driven by a vendor ruleset. |
 | [`check_engine.py`](../app/check_engine.py) | 457 | Field dict plus rulepack to a verdict. Ten logic types, all fixed functions. Prices each finding via `pricing.py`. |
 | [`brief.py`](../app/brief.py) | 452 | A sheet saying what a campaign was asked to be: workbook parsing, snapshotting, normalised comparison. |
 | [`brief_match.py`](../app/brief_match.py) | 133 | Which sheet row is the campaign on screen. Pin, then channel and name, then candidates for a human. |
@@ -89,15 +89,25 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 1131 | FastAPI app, 33 routes, Jinja templates, CORS for the extension. |
-| [`store.py`](../app/store.py) | 268 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
+| [`server.py`](../app/server.py) | 1168 | FastAPI app, 51 routes, Jinja templates, CORS for the extension. |
+| [`store.py`](../app/store.py) | 274 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
 | [`db.py`](../app/db.py) | 81 | The connection pool. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |
-| [`auth.py`](../app/auth.py) | 166 | Verifies a supabase session (bearer token for the api/extension, cookies with silent refresh for the browser pages) and resolves which organisation(s) a request acts within. |
+| [`auth.py`](../app/auth.py) | 168 | Verifies a supabase session (bearer token for the api/extension, cookies with silent refresh for the browser pages) and resolves which organisation(s) a request acts within. |
 | [`acknowledge.py`](../app/acknowledge.py) | 94 | A marketer marking a finding intentional, applied when a run is read and never written into it. Also totals a run's saving, counting only findings still outstanding. |
 | [`pricing.py`](../app/pricing.py) | 153 | What catching a finding was worth, in rupees, sized on the account's own collected history - or an explicit reason it cannot be sized. |
 | [`mailer.py`](../app/mailer.py) | 113 | The one email this product sends: an invite. Returns why it did or did not send, so a silent failure cannot look like a delivery. |
 | [`identity.py`](../app/identity.py) | 39 | The key a campaign keeps across re-checks. Depends on nothing, so anything may use it. |
+
+
+### V1 workflow modules
+
+| Module | Lines | Responsibility |
+|---|---|---|
+| [`custom_checks.py`](../app/custom_checks.py) | 138 | Validated, versioned client rules, organisation storage and deterministic evaluation. |
+| [`google_sheets.py`](../app/google_sheets.py) | 123 | Encrypted personal Google grants; official read-only spreadsheet listing and export. |
+| [`demo.py`](../app/demo.py) | 38 | Synthetic approved brief and wrong/corrected captures for five channels. |
+| [`v1.py`](../app/v1.py) | 309 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |
 
 ## Request flow: a HAR upload
 
@@ -154,8 +164,27 @@ have to scrape HTML.
 | POST | `/api/report-import` | Ingest a dashboard report export and backfill names and channels. |
 | POST | `/api/org/invite` | An admin invites a teammate by email; it is matched to their account on first sign-in. |
 | GET | `/audit-report` | Render the audit live from everything stored. |
-| GET | `/api/auth-config` | The two public supabase values a client needs to sign in directly - the extension's own login screen asks for these instead of hardcoding a project. |
-| GET | `/api/me` | Who a bearer token belongs to and which organisations it can act within - the extension calls this once, right after sign-in. |
+| GET | `/api/auth-config` | Public Supabase configuration used by website sign-in and the extension worker when refreshing the shared website session. |
+| GET | `/api/me` | Who a bearer token belongs to and which organisations it can act within - the extension verifies the shared website session through this endpoint. |
+
+| GET | `/extension/download` | public | packaged extension runtime and icons |
+| GET | `/connections` | Personal Google connection, spreadsheet picker and MoEngage setup. |
+| POST | `/connections/google/start` | Start explicit Google read-only consent, with a ten-minute connection nonce. |
+| POST | `/connections/google/complete` | Validate identities and nonce, encrypt the Google grant. |
+| POST | `/connections/google/disconnect` | Remove this person's saved Google grant. |
+| POST | `/connections/google/import` | Export a private sheet and save a checked immutable brief. |
+| GET | `/checks` | View rules or edit an organisation-owned custom check. |
+| POST | `/checks/save` | Admin create or edit a versioned custom rule. |
+| GET | `/api/custom-checks` | Read custom rules; admins may create or edit a rule. |
+| POST | `/api/custom-checks` | Read custom rules; admins may create or edit a rule. |
+| GET | `/demo` | Five-channel synthetic rehearsal with wrong and corrected offers. |
+| GET | `/demo/brief.csv` | Download the generated five-channel sample brief. |
+| POST | `/demo/brief` | Load the synthetic brief under the demo vendor. |
+| POST | `/demo/check` | Run a selected synthetic capture through the real pipeline. |
+| GET | `/api/runs/{run_id}` | Read a saved verdict and its immutable provenance. |
+| POST | `/runs/{run_id}/acknowledge` | Cookie-authenticated browser finding acknowledgement. |
+| POST | `/runs/{run_id}/brief-pin` | Cookie-authenticated browser sheet row confirmation. |
+| POST | `/runs/{run_id}/recheck` | Re-evaluate archived campaign bytes with current rules and brief, creating a new run. |
 
 `/api/collect` and the report-import routes take credentials from the form or,
 preferably, from the environment, so keys need not transit the browser.
@@ -439,6 +468,6 @@ mistake the gap for an unfinished feature.
 **The seam got used.** The store's docstring used to name Postgres as the
 production plan and itself as where that swap would happen; it now says
 Postgres, via `app/db.py`'s `scoped_connection`, and every query is still
-plain SQL - nine tables now, three of them the tenancy layer, still no ORM.
+plain SQL - eleven tables now, three of them the tenancy layer, still no ORM.
 
 Next: [03-check-pipeline.md](03-check-pipeline.md).

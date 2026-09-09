@@ -93,6 +93,42 @@ def test_whatsapp_verdict_catches_paused_template_and_bypassed_opt_in():
     assert verdict["verdict"] == "blocked_findings"
 
 
+@pytest.mark.parametrize("order", [(0, 1, 2), (1, 2, 0), (2, 0, 1)])
+@pytest.mark.parametrize("selected_status", ["ACTIVE", "PAUSED"])
+def test_whatsapp_uses_only_the_saved_drafts_selected_template(order, selected_status):
+    har = json.loads(MOENGAGE_WA_FIXTURE)
+    draft, selected = har["log"]["entries"][1:]
+    body = json.loads(selected["response"]["content"]["text"])
+    body["data"]["status"] = selected_status
+    selected["response"]["content"]["text"] = json.dumps(body)
+    other = json.loads(json.dumps(selected))
+    body["data"].update(id="0" * 24, name="unselected template",
+                        status="PAUSED" if selected_status == "ACTIVE" else "ACTIVE")
+    other["request"]["url"] = other["request"]["url"].rsplit("/", 1)[0] + "/" + "0" * 24
+    other["response"]["content"]["text"] = json.dumps(body)
+    entries = [draft, other, selected]
+    har["log"]["entries"] = [entries[i] for i in order]
+    extracted = extract_campaign(parse_har(json.dumps(har).encode()), "moengage")
+    assert extracted["fields"]["template_name"] == "synthetic_template"
+    assert extracted["fields"]["template_status"] == selected_status
+    findings = {f["rule_id"] for f in run_checks(extracted)["findings"]}
+    assert ("wa_template_active" in findings) == (selected_status == "PAUSED")
+    assert other["request"]["url"] not in extracted["sources"]
+
+
+@pytest.mark.parametrize("selected_id", [None, "0" * 24])
+def test_missing_selected_whatsapp_metadata_is_unverified(selected_id):
+    har = json.loads(MOENGAGE_WA_FIXTURE)
+    draft = har["log"]["entries"][1]
+    body = json.loads(draft["response"]["content"]["text"])
+    body["data"]["campaign_draft"]["draft"]["whatsapp_data"]["template_id"] = selected_id
+    draft["response"]["content"]["text"] = json.dumps(body)
+    extracted = extract_campaign(parse_har(json.dumps(har).encode()), "moengage")
+    assert "template_status" not in extracted["fields"]
+    assert "template_body" not in extracted["fields"]
+    assert "wa_template_active" in {r["rule_id"] for r in run_checks(extracted)["not_verified"]}
+
+
 def test_moengage_draft_gets_a_real_verdict():
     extracted = extract_campaign(parse_har(MOENGAGE_FIXTURE), vendor="moengage")
     verdict = run_checks(extracted)

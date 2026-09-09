@@ -9,7 +9,7 @@
 //
 // being visible is not being armed. the badge cannot arm capture and cannot
 // itself observe anything - a click only ever opens the panel, where the
-// real start-capture and automatic-capture controls still default to off.
+// capture controls can pause or resume the automatic V1 observer.
 // what it may honestly do is say, in colour, whether that tab is being
 // watched right now, and, on a capture, that "campaign detected" is never a
 // new read: it rides the same signal that already drives the toolbar badge
@@ -20,7 +20,10 @@
   window.__planbBadge = true;
 
   const HOST_ID = "planb-badge-host";
-  if (document.getElementById(HOST_ID)) return;
+  // An extension update invalidates its old content script but leaves its own
+  // DOM host behind. Replace that inert badge when Chrome injects the new one.
+  const existing = document.getElementById(HOST_ID);
+  if (existing) existing.remove();
 
   const host = document.createElement("div");
   host.id = HOST_ID;
@@ -97,6 +100,7 @@
   chrome.runtime.onMessage.addListener((msg) => {
     if (!msg) return;
     if (msg.type === "planb_badge_capture") detect();
+    if (msg.type === "planb_badge_reset") wrap.classList.remove("detected");
     if (msg.type === "planb_badge_armed") setArmed(true);
     if (msg.type === "planb_badge_disarmed") {
       setArmed(false);

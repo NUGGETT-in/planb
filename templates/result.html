@@ -7,6 +7,7 @@
   rulepack v{{ run.rulepack_version }} · {{ run.checks_run }} checks in {{ run.duration_ms }} ms
   {% if run.filename.startswith("extension-capture") %} · captured via the extension{% endif %}
 </p>
+{% if run.vendor == 'demo' %}<p class="notice">synthetic demo campaign · <a href="/demo">return to demo studio</a> to check the corrected version or another channel.</p>{% endif %}
 
 <div class="card" style="display:flex;align-items:center;gap:14px">
   <span class="chip {{ run.verdict }}" style="font-size:14px;padding:6px 16px">{{ run.verdict.replace("_", " ") }}</span>
@@ -17,6 +18,9 @@
     {% else %}not enough could be verified to say anything useful; see below for why.{% endif %}
   </span>
 </div>
+
+<p class="muted" style="margin:0 0 20px">coverage: {{ run.checks_run }} checks evaluated · <a href="#unverified">{{ run.not_verified|length }} could not verify</a>. review the missing evidence before approving a send.</p>
+<form action="/runs/{{ run.id }}/recheck" method="post" style="margin-bottom:22px"><button class="secondary">re-check this saved capture</button><span class="muted"> uses the latest brief and custom rules; creates a new verdict.</span></form>
 
 {% if run.findings %}
 <div class="card" id="outstanding" style="display:flex;align-items:center;gap:14px"
@@ -38,6 +42,7 @@
 {% if brief %}
 <div class="card">
   <b style="font-size:14px">the brief</b>
+  {% if run.context and run.context.brief_hash and not run.context.brief_matched %}<p class="notice">no row was matched when this verdict was made: {{ run.context.brief_match_reason }}</p>{% endif %}
   {% if brief.changed_since %}
   <p class="muted" style="margin-top:8px;color:var(--amber)">this verdict was checked
   against brief <code>{{ brief.used_hash }}</code>. the sheet on file for this campaign
@@ -48,17 +53,26 @@
   {% if brief.filename %}<code>{{ brief.filename }}</code>, {% endif %}snapshot
   <code>{{ brief.used_hash }}</code>. a brief is fixed at check time, so this verdict
   always means the same thing.</p>
-  {% elif brief.on_file %}
+  {% elif brief.have_sheet %}
   <p class="muted" style="margin-top:8px">a brief exists for this campaign
   (<code>{{ brief.on_file_hash }}</code>) but this run predates it. re-run the check to
   compare against it.</p>
   {% else %}
   <p class="muted" style="margin-top:8px">no brief is attached to this campaign, so
   nothing said what it was supposed to be. the brief checks below report that rather
-  than passing. upload the sheet at <code>POST /api/brief-upload</code>.</p>
+  than passing. <a href="/briefs">load your brief sheet</a>.</p>
   {% endif %}
   <p class="muted" style="margin-top:6px">matched on <code>{{ brief.campaign_key }}</code></p>
+  {% if brief.candidates %}<form action="/runs/{{ run.id }}/brief-pin" method="post"><label for="brief-row">choose the intended sheet row</label><select id="brief-row" name="brief_row_key">{% for candidate in brief.candidates %}<option value="{{ candidate.key }}">{{ candidate.campaign_name }} · {{ candidate.channel }}</option>{% endfor %}</select><button>save row match</button><p class="muted">then re-check this saved capture to create a verdict against that row.</p></form>{% endif %}
+  {% if brief.pinned_to %}<form action="/runs/{{ run.id }}/brief-pin" method="post"><input type="hidden" name="brief_row_key" value=""><button class="secondary">clear saved row match</button></form>{% endif %}
 </div>
+{% endif %}
+
+{% if run.context and run.context.custom_checks %}
+<div class="card"><div class="section-heading"><h2>your custom checks</h2><span class="muted">saved rule versions</span></div>
+<div class="table-wrap"><table><tr><th>check</th><th>version</th><th>result</th><th>evidence</th></tr>
+{% for check in run.context.custom_checks %}<tr><td>{{ check.name }}</td><td>{{ check.version }}</td><td><span class="chip {{ 'clean' if check.status == 'passed' else 'blocked_findings' if check.status == 'failed' else 'incomplete' }}">{{ check.status.replace('_',' ') }}</span></td><td class="muted">{{ check.reason if check.reason else 'actual: ' ~ check.actual ~ ' · expected: ' ~ check.expected }}</td></tr>{% endfor %}
+</table></div></div>
 {% endif %}
 
 {% if summary %}
@@ -135,7 +149,7 @@ the verdict above is what the rules found either way.</p>
 {% endif %}
 
 {% if run.not_verified %}
-<h1 style="font-size:17px;margin:26px 0 10px">could not verify</h1>
+<h1 id="unverified" style="font-size:17px;margin:26px 0 10px">could not verify</h1>
 <div class="card">
   <p class="muted" style="margin-bottom:10px">these checks did not run. they never silently pass.</p>
   <table>
@@ -203,7 +217,7 @@ the verdict above is what the rules found either way.</p>
     body.append("rule_id", card.dataset.rule);
     body.append("acknowledged", acknowledged ? "1" : "0");
 
-    fetch("/api/acknowledge", { method: "POST", body: body })
+    fetch("/runs/" + list.dataset.run + "/acknowledge", { method: "POST", body: body })
       .then(function (response) {
         if (!response.ok) throw new Error("the server answered http " + response.status);
         return response.json();

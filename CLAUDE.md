@@ -2,6 +2,16 @@
 
 This is the phase-1 codebase of the pivoted company (read-only QA and observability for lifecycle messaging). The source of truth is the onboarding pack one folder up (`../`); `09-prd.md` and `10-build-plan.md` win over everything, including this file.
 
+## V1 extension update, 9 September 2026
+
+The current user explicitly requested automatic capture, no extension login after
+website sign-in, and a MoEngage-only panel. This supersedes the older capture-off
+default below: fresh installs capture automatically, an existing pause remains
+respected, and users can pause immediately. Website session reuse is implemented
+through the named planB cookies in the extension worker. Upload/check remains a
+per-run click; optional dashboard reload stays separately enabled and off by
+default. A failed refresh now stops submission. Other read-only limits remain.
+
 ## Hard lines, from the pack
 
 - **Read-only, permanently.** Nothing in this codebase creates, edits, pauses or sends anything in a customer system. If a change would write to a customer platform, it is out of scope.

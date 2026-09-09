@@ -57,10 +57,11 @@ const document = {
 };
 
 const chrome = {
+  cookies: { onChanged: { addListener() {} } },
   tabs: { query: async () => [], onActivated: { addListener() {} }, create() {}, reload() {} },
   scripting: { getRegisteredContentScripts: async () => [], registerContentScripts: async () => {},
                unregisterContentScripts: async () => {}, executeScript: async () => {} },
-  storage: { local: { get: async () => ({}), set: async () => {} },
+  storage: { local: { get: async () => ({}), set: async () => {}, onChanged: { addListener() {} } },
              session: { get: async () => ({}), remove: async () => {},
                         onChanged: { addListener() {}, removeListener() {} } } },
 };
@@ -72,7 +73,7 @@ const shim = { groupCollapsed: (...a) => logged.push(a.join(" ")), groupEnd() {}
 
 const fetchStub = async () => ({ ok: false, status: 0, json: async () => ({}) });
 const context = vm.createContext({ document, chrome, console: shim, self: {},
-                                   setTimeout, clearTimeout, JSON, Promise,
+                                   setTimeout, clearTimeout, JSON, Promise, URLSearchParams, window: { location: { search: "" } },
                                    fetch: fetchStub, Headers: class {} });
 // the real load order from panel.html: shared.js's definitions, then auth.js's
 // session helpers (panel.js's bottom IIFE calls bootAuth(), which calls them),
