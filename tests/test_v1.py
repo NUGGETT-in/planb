@@ -269,6 +269,7 @@ def test_refresh_cookies_reach_actual_template_response(monkeypatch):
     monkeypatch.setattr(auth, "_verify", lambda token: auth.CurrentUser("u", "demo@example.test") if token == "fresh" else None)
     monkeypatch.setattr(auth, "_refresh", lambda token: {"access_token": "fresh", "refresh_token": "fresh-refresh"})
     monkeypatch.setattr(auth, "_memberships", lambda uid: set())
+    monkeypatch.setattr(server, "_can_create_workspace", lambda uid: True)
     with TestClient(server.app) as c:
         c.cookies.set("sb-refresh-token", "old")
         response = c.get("/onboarding")
@@ -292,7 +293,7 @@ def test_downloaded_extension_is_installable_and_contains_only_runtime_files():
     assert response.headers["content-type"] == "application/zip"
     with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
         manifest = json.loads(archive.read("manifest.json"))
-        assert manifest["version"] == "0.2.1"
+        assert manifest["version"] == "0.2.2"
         assert "side_panel" not in manifest
         assert "cookies" in manifest["permissions"]
         assert b'type="password"' not in archive.read("panel.html")

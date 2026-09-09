@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "planB - campaign checks",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Automatically capture MoEngage drafts, check them against your brief, and save a verdict. Uses your planB website sign-in.",
   "permissions": ["cookies", "scripting", "storage", "sidePanel"],
   "host_permissions": [

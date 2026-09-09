@@ -15,6 +15,9 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: install dependencies
         run: pip install -r requirements.txt
       - uses: supabase/setup-cli@v1
@@ -35,3 +38,22 @@ jobs:
           } >> "$GITHUB_ENV"
       - name: run tests
         run: python -m pytest -q
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: build production image without secrets
+        run: docker build -t planb-ci .
+      - name: verify runtime imports and fail-closed production configuration
+        run: |
+          docker run --rm planb-ci python -c "from app.server import app; assert any(r.path == '/auth/recovery' for r in app.routes)"
+          if docker run --rm -e ENV=production planb-ci python -c "from app.deployment import validate_production; validate_production()"; then
+            echo "production must refuse missing configuration"
+            exit 1
+          fi
+      - name: validate compose and TLS proxy configuration
+        run: |
+          cp deploy/production.env.example .env.production
+          docker compose --env-file .env.production -f compose.production.yml config --quiet
+          docker run --rm -e PLANB_DOMAIN=pilot.example.test -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile

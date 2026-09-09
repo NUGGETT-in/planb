@@ -44,7 +44,9 @@ from pathlib import Path
 
 from app.identity import campaign_key
 
-RAW_DIR = Path(__file__).resolve().parent.parent / "raw_briefs"
+from app.deployment import storage_path
+
+RAW_DIR = storage_path("raw_briefs")
 
 # sheet headers to plan B field names. the same tolerant approach report_ingest
 # takes with dashboard exports: whoever built the sheet chose the columns, and a

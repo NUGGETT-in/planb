@@ -21,7 +21,9 @@ from pathlib import Path
 
 import httpx
 
-RAW_DIR = Path(__file__).resolve().parent.parent / "raw_collect"
+from app.deployment import storage_path
+
+RAW_DIR = storage_path("raw_collect")
 _TIMEOUT = httpx.Timeout(60.0, connect=10.0)
 
 # the metric keys we aggregate when found (documented response vocabulary).

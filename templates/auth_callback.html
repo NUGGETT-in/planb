@@ -66,6 +66,10 @@
   const problem = fragment.get("error_description") || fragment.get("error")
                || query.get("error_description") || query.get("error");
   if (problem) return fail(problem);
+  if (fragment.get("type") === "recovery") {
+    window.location.replace("/auth/recovery#" + fragment.toString());
+    return;
+  }
 
   const access_token = fragment.get("access_token");
   const refresh_token = fragment.get("refresh_token");

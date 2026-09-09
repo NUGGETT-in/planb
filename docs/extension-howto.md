@@ -1,11 +1,11 @@
-# planB extension v0.2.1
+# planB extension v0.2.2
 
 ## Install or update for the demo
 
 1. Start planB using `START_PLANB.bat` in the parent folder.
 2. Open the website in **Chrome**, and sign in there with your planB account.
    Google sign-in and email/password both produce the same website session.
-3. On **connections**, click **download extension v0.2.1** and extract the zip.
+3. On **connections**, click **download extension v0.2.2** and extract the zip.
    Alternatively use this repository's `audit-machine/extension` folder directly.
 4. Open `chrome://extensions`, enable **developer mode**, choose **load unpacked**
    and select that extracted folder (the one containing `manifest.json`).
@@ -93,4 +93,16 @@ contract tests cover extraction and saved results. These are separate from
 loading the unpacked extension in real Chrome against a signed-in MoEngage
 account, which remains the live demo acceptance step.
 
-In v0.2.1, template metadata updates invalidate the current verdict even when the draft itself is unchanged. The server's MoEngage ruleset v9 selects metadata by the saved draft's template ID, independent of capture order.
+In v0.2.2, template metadata updates invalidate the current verdict even when the draft itself is unchanged. The server's MoEngage ruleset v9 selects metadata by the saved draft's template ID, independent of capture order.
+
+
+## Hosted pilot (v0.2.2)
+
+Download the extension from the hosted planB Connections page. Its manifest and
+config.js include that deployment's exact website and authentication origins.
+Sign into that website in the same Chrome profile, then install the extracted
+folder. No separate extension login or manual hosted URL setup is needed.
+Hosted packages do not request access to local planB cookies. If the website
+address changes, download a new package, update the same loaded folder and reload
+the extension. The source extension/ folder defaults to local development.
+The panel still only opens on MoEngage; checking never reloads the campaign tab.

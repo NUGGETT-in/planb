@@ -65,7 +65,7 @@ capture arrived, without the engine changing.
 | [`har_parser.py`](../app/har_parser.py) | 89 | HAR bytes to a list of captured responses. Format-generic, vendor-blind. |
 | [`extraction.py`](../app/extraction.py) | 156 | Captured responses to one flat field dict, driven by a vendor ruleset. |
 | [`check_engine.py`](../app/check_engine.py) | 457 | Field dict plus rulepack to a verdict. Ten logic types, all fixed functions. Prices each finding via `pricing.py`. |
-| [`brief.py`](../app/brief.py) | 452 | A sheet saying what a campaign was asked to be: workbook parsing, snapshotting, normalised comparison. |
+| [`brief.py`](../app/brief.py) | 454 | A sheet saying what a campaign was asked to be: workbook parsing, snapshotting, normalised comparison. |
 | [`brief_match.py`](../app/brief_match.py) | 133 | Which sheet row is the campaign on screen. Pin, then channel and name, then candidates for a human. |
 | [`brief_drive.py`](../app/brief_drive.py) | 88 | A pasted Google Sheets link to xlsx bytes. No OAuth: the sheet's own "anyone with the link - viewer" setting is the access control. |
 | [`deeplinks.py`](../app/deeplinks.py) | 235 | Harvest urls out of campaign copy, classify them, and follow the web ones to whatever finally answers. |
@@ -77,7 +77,7 @@ Detail: [03-check-pipeline.md](03-check-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`collector.py`](../app/collector.py) | 189 | Pages MoEngage's campaign-stats API, normalises metrics across variable nesting. `records_from_stats_payload` is that normalisation on its own, so an archived response replays through the same arithmetic as a live one. |
+| [`collector.py`](../app/collector.py) | 191 | Pages MoEngage's campaign-stats API, normalises metrics across variable nesting. `records_from_stats_payload` is that normalisation on its own, so an archived response replays through the same arithmetic as a live one. |
 | [`enrich.py`](../app/enrich.py) | 114 | Fills missing campaign names and channels from the campaigns/search API. |
 | [`report_ingest.py`](../app/report_ingest.py) | 159 | Downloads and parses a dashboard CSV export, the only route to WhatsApp metadata. |
 | [`audit.py`](../app/audit.py) | 162 | Assembles stored history and check runs into the audit data contract. |
@@ -89,7 +89,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 1168 | FastAPI app, 51 routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 1180 | FastAPI app, 53 routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 274 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
 | [`db.py`](../app/db.py) | 81 | The connection pool. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |
@@ -105,9 +105,9 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 | Module | Lines | Responsibility |
 |---|---|---|
 | [`custom_checks.py`](../app/custom_checks.py) | 138 | Validated, versioned client rules, organisation storage and deterministic evaluation. |
-| [`google_sheets.py`](../app/google_sheets.py) | 123 | Encrypted personal Google grants; official read-only spreadsheet listing and export. |
+| [`google_sheets.py`](../app/google_sheets.py) | 124 | Encrypted personal Google grants; official read-only spreadsheet listing and export. |
 | [`demo.py`](../app/demo.py) | 38 | Synthetic approved brief and wrong/corrected captures for five channels. |
-| [`v1.py`](../app/v1.py) | 309 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |
+| [`v1.py`](../app/v1.py) | 316 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |
 
 ## Request flow: a HAR upload
 
@@ -468,6 +468,13 @@ mistake the gap for an unfinished feature.
 **The seam got used.** The store's docstring used to name Postgres as the
 production plan and itself as where that swap would happen; it now says
 Postgres, via `app/db.py`'s `scoped_connection`, and every query is still
-plain SQL - eleven tables now, three of them the tenancy layer, still no ORM.
+plain SQL - twelve tables now, three of them the tenancy layer, still no ORM.
 
 Next: [03-check-pipeline.md](03-check-pipeline.md).
+
+| [`deployment.py`](../app/deployment.py) | 115 | Production validation, durable storage paths, readiness and origin-specific extension packages. |
+
+| GET | `/readyz` | Database, migration and durable-storage readiness; generic 503 on failure. |
+| GET | `/auth/recovery` | Request a recovery email and set a new password after token validation. |
+
+`pilot_access` holds the server-managed pilot switch and approved workspace-creator emails. Clients cannot write it; the creation RPC enforces it too.
