@@ -74,11 +74,10 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-328 tests across 21 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
-monkeypatched, so the suite never touches MoEngage or the internet - but it
-does need the local Supabase stack running (`npx supabase start`), since
-isolation now comes from row level security rather than a fresh sqlite file
-per test.
+329 tests across 21 files (354 collected cases after parametrisation). Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+monkeypatched, so the suite never contacts MoEngage. Database cases need the
+configured Supabase database (hosted or local); hosted tests require internet.
+Isolation comes from row level security rather than a fresh sqlite file per test.
 
 | File | Tests | Covers |
 |---|---|---|
@@ -97,7 +96,7 @@ per test.
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 24 | Automatic capture and the pre-check refresh: the one-campaign buffer rule, measured freshness, and the consent and read-only lines |
 | [`test_panel_render.py`](../tests/test_panel_render.py) | 8 | What the panel draws: the brief checks counted rather than repeated, an empty checklist saying why it is empty, and no finding ever filtered out |
 | [`test_invites.py`](../tests/test_invites.py) | 24 | Invite links: the token is unguessable and expires, an expired invite joins nobody, a bad link reveals nothing, the wrong signed-in person is refused, re-inviting replaces rather than stacks, acceptance is ordered, inviting an existing member is refused, only an admin can invite or change a role, the last admin cannot demote themselves, and mail failures are reported rather than swallowed |
-| [`test_google_auth.py`](../tests/test_google_auth.py) | 9 | Google sign-in: the callback answers without a session, never reads a token server-side, the authorize url is built from our own project url, the return url is our own origin, tokens leave the address bar, and a refusal is reported as google gave it |
+| [`test_google_auth.py`](../tests/test_google_auth.py) | 10 | Google sign-in: the callback answers without a session, never reads a token server-side, the authorize url is built from our own project url, the return url is our own origin, tokens leave the address bar, and a refusal is reported as google gave it |
 | [`test_pricing.py`](../tests/test_pricing.py) | 14 | What a catch was worth: sized on the account's own history, the median so one giant campaign cannot distort it, no figure at all without a basis, compliance rules left uncosted, and an acknowledged finding stops counting |
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
@@ -107,7 +106,7 @@ per test.
 The database tests need the local supabase stack (`npx supabase start` -
 Docker) and the four `SUPABASE_*`/`DATABASE_URL` env vars from `.env.example`
 sourced first. Without them those tests **skip** with a plain message and the
-rest of the suite still runs: about 231 of these tests never touch postgres -
+rest of the suite still runs: about 232 of these tests never touch postgres -
 link classification, brief parsing and normalisation, the rulepack, the panel
 and badge, the docs drift guard - and losing them on a machine without Docker
 would mean nobody could check their own work locally. The skip lives on the

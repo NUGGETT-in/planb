@@ -274,4 +274,3 @@ These operational items are launch checks still to establish, not claims that ev
 “We are ready to demonstrate the core workflow tonight. We should commit to a scoped pilot after live acceptance, then use the launch checklist to decide public release.”
 
 Do not promise automatic campaign sending, unsaved-edit capture, continuous Sheets sync, every possible MoEngage field, or that a clean verdict makes a campaign risk-free.
-

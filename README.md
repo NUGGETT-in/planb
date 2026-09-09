@@ -99,7 +99,7 @@ The extension loads unpacked: `chrome://extensions` → Developer mode → **Loa
 unpacked** → pick the `extension/` folder. Full walkthrough in
 [docs/extension-howto.md](docs/extension-howto.md).
 
-Tests: `.venv-win\Scripts\python.exe -m pytest -q` (353 collected cases, including
+Tests: `.venv-win\Scripts\python.exe -m pytest -q` (354 collected cases, including
 24 V1 acceptance tests). Database tests use the configured Supabase project;
 MoEngage and Google Drive calls use fixtures/mocks. With no database configured,
 database-dependent cases skip explicitly. Isolation is checked against real row
