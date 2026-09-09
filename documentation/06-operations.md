@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-329 tests across 21 files (354 collected cases after parametrisation). Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+322 tests across 21 files (347 collected cases after parametrisation). Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
@@ -93,7 +93,7 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_brief_drive.py`](../tests/test_brief_drive.py) | 13 | A pasted google sheets link to xlsx bytes: id extraction never fetches the pasted url itself, sharing failures read as a fixable message, an access-denied html page is never mistaken for a spreadsheet |
 | [`test_acknowledge.py`](../tests/test_acknowledge.py) | 20 | The findings checklist: sinking without hiding, judgements following a campaign, and the stored verdict staying untouched |
 | [`test_deeplinks.py`](../tests/test_deeplinks.py) | 26 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
-| [`test_autocapture.py`](../tests/test_autocapture.py) | 24 | Automatic capture and the pre-check refresh: the one-campaign buffer rule, measured freshness, and the consent and read-only lines |
+| [`test_autocapture.py`](../tests/test_autocapture.py) | 17 | Automatic capture: the one-campaign buffer rule, the consent defaults, and that no part of the extension ever reloads a tab |
 | [`test_panel_render.py`](../tests/test_panel_render.py) | 8 | What the panel draws: the brief checks counted rather than repeated, an empty checklist saying why it is empty, and no finding ever filtered out |
 | [`test_invites.py`](../tests/test_invites.py) | 24 | Invite links: the token is unguessable and expires, an expired invite joins nobody, a bad link reveals nothing, the wrong signed-in person is refused, re-inviting replaces rather than stacks, acceptance is ordered, inviting an existing member is refused, only an admin can invite or change a role, the last admin cannot demote themselves, and mail failures are reported rather than swallowed |
 | [`test_google_auth.py`](../tests/test_google_auth.py) | 10 | Google sign-in: the callback answers without a session, never reads a token server-side, the authorize url is built from our own project url, the return url is our own origin, tokens leave the address bar, and a refusal is reported as google gave it |

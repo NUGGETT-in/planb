@@ -73,37 +73,18 @@ function planbNewestCapture(list) {
 
 // the one host test. the tab query's url filter is documented as ignored when
 // permissions do not back it, and we hold localhost permission for the plan B
-// site itself, so this is what actually keeps the observer - and the reload -
-// on moengage. panel.js and background.js both read it from here.
+// site itself, so this is what actually keeps the observer on moengage.
+// panel.js and background.js both read it from here.
 const MOENGAGE_TAB = /^https?:\/\/(?:[a-z0-9-]+\.)*moengage\.com(?::\d+)?(?:\/|$)/i;
 
-// ------------------------------------------------------------- the refresh
-//
-// the problem. the tap loads with the page, and the draft json the checks read
-// is fetched while the page boots. a marketer who opens a campaign, fills in
-// three steps and then runs the checks is checking the draft as it was when the
-// screen opened, not what they just typed.
-//
-// the fix is to make the dashboard fetch its own draft again, which means
-// reloading the tab: the tap observes requests and is never allowed to make one,
-// so there is no other refresh available.
-//
-// the trigger is the click on "run the checks", not a page of the wizard. the
-// first attempt counted wizard pages by watching the url, and moengage does not
-// change its url between steps - the counter sat on page one however far a
-// marketer clicked, so it could never fire. the check itself is a signal that
-// needs no vendor knowledge at all: it is the moment the marketer says they are
-// finished, on every channel and every editor generation.
-//
-// like automatic capture, opt-in and off until a human turns it on. unlike it,
-// it moves something on the marketer's screen. tests/test_autocapture.py pins
-// the default.
-const PLANB_AUTORELOAD_DEFAULT = false;
-
-// how long to wait for the dashboard to re-fetch its draft after the reload.
-// generous: a slow dashboard must not be reported as a failed refresh. when it
-// does run out the panel says so rather than checking the old capture quietly.
-const PLANB_REFRESH_WAIT_MS = 12000;
+// the tap loads with the page, and the draft json the checks read is fetched
+// while the page boots. a marketer who opens a campaign, fills in three steps
+// and then runs the checks is checking the draft as it was when the screen
+// opened, not what they just typed - there is no reload path anywhere in the
+// extension (chrome's own "leave site, changes may not be saved" dialog is
+// not something an extension can dismiss without risking a marketer's real
+// unsaved edits), so getting a fresh draft into the buffer is a ctrl+r the
+// marketer does themselves before clicking "run the checks".
 
 // a draft response, from either editor generation. the classic url names the
 // campaign after /draft/campaigns/get/; the in-app v4 editor puts it inside
@@ -128,8 +109,6 @@ if (typeof self !== "undefined") {
   self.PLANB_SCRIPTS = PLANB_SCRIPTS;
   self.PLANB_SCRIPT_IDS = PLANB_SCRIPT_IDS;
   self.PLANB_AUTOCAPTURE_DEFAULT = PLANB_AUTOCAPTURE_DEFAULT;
-  self.PLANB_AUTORELOAD_DEFAULT = PLANB_AUTORELOAD_DEFAULT;
-  self.PLANB_REFRESH_WAIT_MS = PLANB_REFRESH_WAIT_MS;
   self.PLANB_BUFFER_LIMIT = PLANB_BUFFER_LIMIT;
   self.MOENGAGE_TAB = MOENGAGE_TAB;
   self.planbCampaignOf = planbCampaignOf;

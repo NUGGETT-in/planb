@@ -401,15 +401,19 @@ test('template metadata requested before the draft is retained for backend selec
   assert.equal(h.chrome.storage.session.data.cap_7.length, 2);
 });
 
-test('failed optional refresh stops checking; website logout removes the old account view', async () => {
+test('website logout removes the old account view', async () => {
   const h = await panelHarness();
-  h.get('autoreload').checked = true; await h.get('autoreload').handlers.change();
-  await h.click('run');
-  assert.equal(h.submitted.length, 0);
-  assert.match(h.get('step').textContent, /no check was submitted/);
   h.cookieJar.clear();
   await h.chrome.cookies.onChanged.emit({ cookie: { name: 'sb-refresh-token', domain: '127.0.0.1' }, cause: 'explicit', removed: true });
   await new Promise((r) => setTimeout(r, 250));
   assert.equal(h.get('loginview').hidden, false); assert.equal(h.get('sessionview').hidden, true);
   assert.equal(h.get('run').disabled, true);
+});
+
+test('running the checks never reloads the tab', async () => {
+  // the fake chrome.tabs.reload throws "unexpected reload" if anything calls
+  // it; running a normal check must complete without tripping that trap.
+  const h = await panelHarness();
+  await h.click('run');
+  assert.equal(h.submitted.length, 1);
 });

@@ -20,7 +20,7 @@ The website also packages the runtime at `GET /extension/download`.
 | `tap.js` | Passive wrappers around fetch/XHR in the page world; successful matching responses only |
 | `bridge.js` | Idempotent isolated-world relay; immediate pause/resume control |
 | `badge.js` | Self-contained shadow DOM presence; no host-page reads, requests or navigation |
-| `panel.html` / `panel.js` | Capture state, user-triggered checks, verdict/coverage/brief summary, history link and optional refresh |
+| `panel.html` / `panel.js` | Capture state, user-triggered checks, verdict/coverage/brief summary, history link |
 
 ## Capture lifecycle
 
@@ -39,10 +39,12 @@ clears older tabs and records a visible explanation rather than silently stoppin
 capture. Nothing uploads until the marketer clicks **run the checks**.
 
 The tap does not read unsaved DOM state. After edits, the marketer saves and
-reloads in MoEngage, or opts into a reload on the check click. A failed refresh
-stops submission after a bounded 12-second wait. The worker never reloads a tab.
-A draft or template changed during checking invalidates the panel's current verdict while
-the original run remains in history.
+reloads in MoEngage (ctrl+r) before running the checks. No part of the
+extension reloads a tab itself: doing so on a campaign screen with unsaved
+input would surface Chrome's own "leave site, changes may not be saved"
+dialog, which an extension has no safe way to dismiss on the marketer's
+behalf. A draft or template changed during checking invalidates the panel's
+current verdict while the original run remains in history.
 
 ## Account and tab boundaries
 

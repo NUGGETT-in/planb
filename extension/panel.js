@@ -26,10 +26,7 @@ let authVersion = 0;
 let lastCaptureStamp = 0;
 let resultStamp = 0;
 let autocapture = PLANB_AUTOCAPTURE_DEFAULT;
-let autoreload = PLANB_AUTORELOAD_DEFAULT;
-// a check in flight. the refresh waits on a storage write, and that same write
-// redraws the panel - which would hand the button back mid-reload and let a
-// second click start a second one.
+// a check in flight - guards against a second click starting a second one.
 let checking = false;
 // the verdict of the check on screen. acknowledging redraws the outstanding
 // line, and that line reads differently when there was nothing to tick.
@@ -89,20 +86,14 @@ async function refresh() {
   }
   el("capcount").textContent = meta.error || status;
   el("dot").className = "dot" + (dotState ? " " + dotState : "");
-  el("run").textContent = autoreload ? "refresh and run the checks" : "run the checks";
-  // with autoreload on, clicking run is how a fresh capture gets made at all -
-  // armed but nothing has matched yet (e.g. capture started mid-wizard, after
-  // the draft already loaded once) is exactly the case the reload is for. gating
-  // on list.length here locked that case out: nothing to check, no way to make
-  // there be something to check, and the button stayed off the whole time.
-  const canReloadIntoOne = on && autoreload;
+  el("run").textContent = "run the checks";
   const stamp = planbNewestCapture(list);
   if (resultStamp && stamp !== resultStamp && stamp !== lastCaptureStamp) {
     clearResult();
     sayFreshness(stamp ? "a newer draft or template was captured. run the checks for an updated verdict." : "waiting for this campaign's draft.");
   }
   lastCaptureStamp = stamp;
-  el("run").disabled = !signedIn || checking || (!planbNewestDraft(list) && !canReloadIntoOne);
+  el("run").disabled = !signedIn || checking || !planbNewestDraft(list);
   el("clear").disabled = checking || !list.length;
 }
 
@@ -114,44 +105,6 @@ function sayFreshness(text) {
   line.textContent = text || "";
   line.hidden = !text;
   line.className = "step" + (text && text.indexOf("could not") === 0 ? " stale" : "");
-}
-
-// reload the campaign tab and wait for the dashboard to re-fetch its own draft.
-// -> {ok, why}. never throws, never waits forever, and never claims a refresh
-// it did not observe.
-async function refreshCampaign() {
-  const tab = await activeTab();
-  if (!tab || tab.id !== tabId || !MOENGAGE_TAB.test(tab.url || "")) {
-    return { ok: false, why: "the tab in front is not a moengage campaign screen" };
-  }
-  if (!(await armed())) {
-    return { ok: false, why: "capture is off, so a reload would have been observed by nobody" };
-  }
-  tabId = tab.id;
-  const key = "cap_" + tabId;
-  const since = planbNewestDraft(await captures());
-
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (result) => {
-      if (settled) return;
-      settled = true;
-      chrome.storage.session.onChanged.removeListener(watch);
-      clearTimeout(timer);
-      resolve(result);
-    };
-    // event-driven: the worker writes the capture, and that write wakes us.
-    // nothing here polls the page or the dashboard.
-    const watch = (changes) => {
-      const list = changes[key] && changes[key].newValue;
-      if (list && planbNewestDraft(list) > since) finish({ ok: true, why: "" });
-    };
-    const timer = setTimeout(
-      () => finish({ ok: false, why: "the campaign screen did not load its draft again in time" }),
-      PLANB_REFRESH_WAIT_MS);
-    chrome.storage.session.onChanged.addListener(watch);
-    chrome.tabs.reload(tabId).catch((error) => finish({ ok: false, why: error.message }));
-  });
 }
 
 function toHar(list) {
@@ -455,17 +408,7 @@ el("run").addEventListener("click", async () => {
     if (!tab || tab.id !== checkingTab || !MOENGAGE_TAB.test(tab.url || "")) {
       throw new Error("open this panel on the MoEngage tab you want to check");
     }
-    if (autoreload) {
-      sayFreshness("reloading your saved campaign draft...");
-      const outcome = await refreshCampaign();
-      if (!outcome.ok) {
-        sayFreshness("could not refresh - " + outcome.why + ". no check was submitted.");
-        return;
-      }
-      sayFreshness("refreshed: the dashboard loaded its saved draft just now.");
-    } else {
-      sayFreshness("checking the captured draft. save changes in MoEngage and reload there before checking edits.");
-    }
+    sayFreshness("checking the captured draft. save changes in MoEngage and reload there before checking edits.");
     const list = await captures();
     const stamp = planbNewestCapture(list);
     if (!planbNewestDraft(list)) throw new Error("no campaign draft captured yet. open a saved campaign first");
@@ -506,13 +449,6 @@ el("autocapture").addEventListener("change", async () => {
   el("error").textContent = "";
   try { await setCaptureState(el("autocapture").checked); }
   catch (e) { el("error").textContent = "could not change capture: " + e.message; }
-  await refresh();
-});
-
-el("autoreload").addEventListener("change", async () => {
-  autoreload = el("autoreload").checked;
-  await chrome.storage.local.set({ autoreload });
-  sayFreshness("");
   await refresh();
 });
 
@@ -613,13 +549,11 @@ chrome.tabs.onActivated.addListener((info) => {
 });
 
 (async () => {
-  const got = await chrome.storage.local.get(["server", "livelinks", "autocapture", "autoreload"]);
+  const got = await chrome.storage.local.get(["server", "livelinks", "autocapture"]);
   if (got.server) el("server").value = got.server;
   el("livelinks").checked = !!got.livelinks;
   autocapture = got.autocapture === undefined ? PLANB_AUTOCAPTURE_DEFAULT : !!got.autocapture;
   el("autocapture").checked = autocapture;
-  autoreload = got.autoreload === undefined ? PLANB_AUTORELOAD_DEFAULT : !!got.autoreload;
-  el("autoreload").checked = autoreload;
   const bound = new URLSearchParams(window.location.search).get("tab");
   const tab = bound ? await chrome.tabs.get(Number(bound)) : await activeTab();
   if (!tab || !MOENGAGE_TAB.test(tab.url || "")) {

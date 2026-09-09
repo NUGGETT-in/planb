@@ -44,9 +44,10 @@ capture checkbox and pause button share the same saved setting; an existing
 pause is respected after a restart or update.
 
 A page observer cannot see unsaved edits or responses loaded before installation.
-Save in MoEngage and reload the campaign. The optional **reload the saved campaign
-when i run checks** setting does that reload on your check click. It defaults off.
-If a fresh draft fails to arrive within 12 seconds, no check is submitted.
+Save in MoEngage and reload the campaign (ctrl+r) yourself before running the
+checks. There is no setting that reloads the tab for you: a reload on a campaign
+screen with unsaved input triggers Chrome's own "leave site, changes may not be
+saved" dialog, and an extension has no safe way to dismiss that on your behalf.
 
 Campaign switches clear old drafts, including the in-app editor. Duplicate URLs
 and query variants replace earlier captures. Slow responses from an older
