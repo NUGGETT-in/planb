@@ -1,0 +1,41 @@
+/* Temporary waffled identity. Verdict colours retain their separate meaning. */
+:root {
+  color-scheme: light;
+  --ink: #30212d; --gray: #6f5d68; --line: #eadde3;
+  --bg: #fff9f7; --card: #ffffff;
+  --accent: #923c68; --accent-soft: #fff0f5;
+  --red: #b32424; --red-soft: #fbebeb;
+  --amber: #8a5a00; --amber-soft: #faf3e0;
+  --green: #0f6e56; --green-soft: #e7f6f0;
+  --orange: #ffad44; --coral: #ff776a; --pink: #ff56a0;
+  --brand-gradient: radial-gradient(ellipse at 8% 15%, var(--orange), transparent 58%),
+    radial-gradient(ellipse at 92% 15%, var(--pink), transparent 65%),
+    linear-gradient(125deg, #ffae8d, var(--coral) 65%, #ff8db8);
+}
+body { background: radial-gradient(ellipse at 100% 0, #ffeaf3, transparent 55%), var(--bg); color: var(--ink); }
+.wordmark { display:inline-flex; align-items:center; gap:10px; color:var(--ink); font-size:28px; font-weight:800; letter-spacing:-1.3px; text-decoration:none; }
+.brand-mark { width:34px; height:34px; flex:none; }
+.version-label { font-size:10px; letter-spacing:1px; align-self:flex-start; margin-top:4px; }
+.hero { background:var(--brand-gradient); border-color:#ffb4a7; }
+.hero .sub { color:var(--ink); }
+.hero .btn:not(.secondary) { background:var(--ink); }
+.hero-small { background:linear-gradient(110deg, #fff0df, #ffe5f0); }
+.card { border-color:var(--line); box-shadow:0 3px 14px #44213704; }
+:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+input:focus, select:focus, textarea:focus { outline:2px solid var(--accent); outline-offset:2px; }
+input:not([type=checkbox]):not([type=hidden]):not([type=file]), select, textarea { border-color:var(--line); }
+.grid-two > *, .workflow > *, .channel-grid > * { min-width:0; }
+.auth-page { padding:24px; background:var(--brand-gradient); background-attachment:fixed; }
+.auth-page .card, .auth-page > main { width:100%; max-width:450px; padding:36px; border:1px solid var(--line); border-radius:20px; background:var(--card); box-shadow:0 18px 70px #58274718; }
+.auth-page .wordmark { margin-bottom:16px; }
+.auth-page button:not(.google) { background:var(--accent); }
+.auth-page p, .auth-page label { color:var(--gray); }
+.auth-page a:not(.button):not(.wordmark) { color:var(--accent); }
+.auth-page .who { background:var(--accent-soft); }
+.auth-page h1 { color:var(--ink); }
+@media(max-width:640px) {
+  .auth-page { padding:16px; }
+  .auth-page .card, .auth-page > main { padding:26px 22px; }
+  .orgbadge { flex-wrap:wrap; max-width:100%; }
+  header nav { max-width:100%; }
+}

@@ -86,7 +86,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 
 let writes = Promise.resolve();
 function queue(work) {
-  writes = writes.then(work).catch((error) => console.warn("planB capture:", error.message));
+  writes = writes.then(work).catch((error) => console.warn("waffled capture:", error.message));
   return writes;
 }
 

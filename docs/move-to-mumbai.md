@@ -79,8 +79,8 @@ About six minutes against a hosted database. Everything should pass.
 
 ## 6. afterwards
 
-- Start the server (`start-planb.bat`) and check the first line it prints says
-  `plan B database: aws-0-ap-south-1.pooler.supabase.com (ap-south-1)`.
+- Start the server (`start-waffled.bat`) and check the first line it prints says
+  `waffled database: aws-0-ap-south-1.pooler.supabase.com (ap-south-1)`.
 - Create your account again. The hosted database starts empty, so the first
   account created becomes the organisation, and briefs and campaign history
   have to be loaded again.

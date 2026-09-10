@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "planB - campaign checks",
-  "version": "0.2.2",
-  "description": "Automatically capture MoEngage drafts, check them against your brief, and save a verdict. Uses your planB website sign-in.",
+  "name": "waffled - campaign checks",
+  "version": "0.2.3",
+  "description": "Automatically capture MoEngage drafts, check them against your brief, and save a verdict. Uses your waffled website sign-in.",
   "permissions": ["cookies", "scripting", "storage", "sidePanel"],
   "host_permissions": [
     "*://*.moengage.com/*",
@@ -12,7 +12,7 @@
   "minimum_chrome_version": "123",
   "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "action": {
-    "default_title": "planB · available on MoEngage",
+    "default_title": "waffled · available on MoEngage",
     "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
   },
   "background": { "service_worker": "background.js" },

@@ -27,7 +27,7 @@ from urllib.parse import urlsplit
 
 # identify ourselves rather than blend in. a marketing site's operator should be
 # able to see what this is in their logs.
-USER_AGENT = "planB-linkcheck/1 (pre-send campaign qa; read-only)"
+USER_AGENT = "waffled-linkcheck/1 (pre-send campaign qa; read-only)"
 
 MAX_URLS = 20
 TIMEOUT_SECONDS = 8.0

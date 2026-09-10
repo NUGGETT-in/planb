@@ -1,4 +1,9 @@
-# plan B
+# waffled
+
+Renamed from planB on 10 September. The temporary website and extension identity
+uses orange, coral and pink. Existing `PLANB_*` configuration, browser session
+keys and saved history remain compatible. Start locally with `start-waffled.bat`;
+the old launcher still works. See [today's handoff](docs/waffled-handoff.md).
 
 **Next milestone: invited pilot before 15 September.** See [deployment and launch gates](documentation/10-launch.md).
 
@@ -11,10 +16,10 @@ For team review, use [the demo script, manual tests and launch gates](docs/demo-
 **A read-only QA layer for lifecycle messaging.** Marketing teams send millions of
 push, SMS, WhatsApp, email and in-app messages, and a surprising number of them
 fail silently: an empty body, a paused template, a dead link, a 40% offer that
-went out as 50%. plan B catches those before the send, and prices what already
+went out as 50%. waffled catches those before the send, and prices what already
 went wrong after it.
 
-**The product name is planB.** Earlier documents use the spelling “plan B”.
+**The product name is waffled.** Earlier documents use the spelling “waffled”.
 
 ---
 
@@ -23,7 +28,7 @@ went wrong after it.
 There are two halves, and they share a store.
 
 **Before the send.** A marketer builds a campaign in MoEngage. Our browser
-extension sees the draft their own dashboard just loaded, sends it to the plan B
+extension sees the draft their own dashboard just loaded, sends it to the waffled
 server, and 26 rules run against it in about 30ms. The panel says blocked,
 advisory or clean, with each finding naming the dashboard step to fix it in.
 
@@ -91,7 +96,7 @@ python -m venv .venv-win
 .venv-win\Scripts\python.exe -m uvicorn app.server:app --port 8321
 ```
 
-Or double-click `start-planb.bat` after `.env` is set up. Then open
+Or double-click `start-waffled.bat` after `.env` is set up. Then open
 <http://127.0.0.1:8321> and sign in - the first account creates its
 organisation, everyone invited after that joins it.
 

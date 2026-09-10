@@ -35,7 +35,7 @@ against a different interpreter than the project venv.
 .venv-win\Scripts\python.exe -m uvicorn app.server:app --port 8321
 ```
 
-Or double-click [`../start-planb.bat`](../start-planb.bat), which does the same
+Or double-click [`../start-waffled.bat`](../start-waffled.bat), which does the same
 on port 8321 from the script's own directory. Ctrl+C stops it.
 
 Add `--reload` while developing. Bind to `127.0.0.1` explicitly if you do not
@@ -43,7 +43,7 @@ want the server reachable from the local network, which matters because the
 store holds customer captures.
 
 The first line it prints says where the database is
-(`plan B database: aws-0-ap-south-1.pooler.supabase.com (ap-south-1)`).
+(`waffled database: aws-0-ap-south-1.pooler.supabase.com (ap-south-1)`).
 [`../app/residency.py`](../app/residency.py) refuses to open a pool against a
 remote host outside ap-south-1, or one whose region cannot be read at all -
 the hosting decision in `06-technical-annex.md` is checked rather than
@@ -193,7 +193,7 @@ one place tokens become a cookie session and this backend still never sees a
 credential.
 
 Password sign-in stays enabled alongside Google. Extension v0.2 reuses either
-website session through the named planB cookies; there is no separate extension
+website session through the named waffled cookies; there is no separate extension
 login. The website and extension must be in the same Chrome profile. See
 [extension architecture](05-extension.md) for the refresh and origin boundaries.
 
@@ -210,7 +210,7 @@ plainly that nothing was emailed. See [`../app/mailer.py`](../app/mailer.py).
 | `SMTP_PORT` | `587` for starttls, `465` for implicit tls | `587` |
 | `SMTP_USER` | Login. Omit for a server that does not authenticate. | none |
 | `SMTP_PASSWORD` | An app password, never an account password | none |
-| `MAIL_FROM` | The From header, for example `plan B <no-reply@example.in>` | none |
+| `MAIL_FROM` | The From header, for example `waffled <no-reply@example.in>` | none |
 | `PLANB_BASE_URL` | Overrides the URL invite links are built from. Only needed behind a proxy that terminates TLS, where the app itself sees plain http. | the request's own base url |
 
 A send that fails is reported on the team page with the reason, and the link
@@ -294,7 +294,7 @@ capture, and an empty list confirms it.
 the URL filter is not matching. Open the campaign's edit screen and reload, since
 the draft fetch happens during page boot.
 
-**The extension's check fails with "Failed to fetch".** The plan B server is not
+**The extension's check fails with "Failed to fetch".** The waffled server is not
 running at the URL in the panel's settings, or CORS is not applying. The panel
 appends the server URL to its error message for this reason.
 

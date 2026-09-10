@@ -1,11 +1,17 @@
 > Launch preparation: [invited pilot runbook](documentation/10-launch.md). Password recovery, hosted extension packaging, durable storage and a database-enforced pilot gate are now implemented; hosted acceptance is still required.
 
-# planB V1 checklist
+# waffled V1 checklist
+
+**Latest, 10 September:** the waffled identity and extension 0.2.3 are implemented;
+all **362 pytest cases passed**. Browser checks verified existing-account sign-in,
+wrong/corrected push offers, custom-rule evidence and history, plus mobile layouts.
+See [the current handoff](docs/waffled-handoff.md) for deployment inputs and live
+acceptance still required before the invited pilot.
 
 The current application is **audit-machine/**. **planb-demo/** is an older SQLite
 worktree and is retained as a historical demo. Use the updated app for V1.
 
-**Verified 9 September 2026:** all **353 tests passed** in the final regression
+**Earlier demo baseline, 9 September 2026:** all **353 tests passed** in that regression
 run, including 24 V1 acceptance tests and 19 extension runtime scenarios. Browser verification covered real account
 sign-in, brief loading, custom-rule creation, wrong/corrected sample verdicts,
 history and finding acknowledgements. The local demo server is on port 8321.
@@ -28,7 +34,7 @@ history and finding acknowledgements. The local demo server is on port 8321.
 
 ## Run the demo
 
-1. Double-click **start-planb.bat**, or open <http://127.0.0.1:8321> if already running.
+1. Double-click **start-waffled.bat**, or open <http://127.0.0.1:8321> if already running.
 2. Use your own account, or the dedicated synthetic account in
    `data/v1-demo-login.json`. That local file is ignored by git.
 3. Open **demo studio**, then **load sample brief**.
@@ -51,7 +57,7 @@ Google configuration is pending.
 
 ## What V1 promises
 
-Campaigns are created and sent in MoEngage by the marketer. planB reads authorised
+Campaigns are created and sent in MoEngage by the marketer. waffled reads authorised
 captures and evaluates them. It never sends a campaign. A field absent from a
 capture is **could not verify**. A clean result means the checks that could run
 passed; it does not certify evidence the platform never supplied.
@@ -73,14 +79,15 @@ not another person's Google credentials.
 - Business presentations and proposal files are background material; implementation
   status is established by the running application and tests.
 
-## Extension v0.2.2 update
+## Extension v0.2.3 update
 
 - No extension login form: uses the website session in the same Chrome profile,
   for either email/password or Google sign-in once the provider is configured.
 - Automatic local capture on fresh installs; pause/resume and a saved pause work.
 - Tab-specific panel and toolbar action only on MoEngage, with no startup tabs.
 - Campaign isolation includes in-app, query variants, late responses and navigation.
-- Missing drafts block submission; a failed optional refresh stops the check.
+- Missing drafts block submission. The extension never reloads a tab; save and
+  manually reload after editing to capture the updated draft.
 - Website session refresh, logout and workspace boundaries are covered by runtime
   tests. Real backend verification used a fresh synthetic workspace and proved
   sheet matching, custom-check failure/correction and immutable saved history.
@@ -94,8 +101,9 @@ not another person's Google credentials.
 
 MoEngage ruleset v9 joins template metadata only to the template ID selected in
 the saved draft. Tests cover both approval states, different response orders and
-missing selected metadata. Extension v0.2.2 clears a displayed verdict when its
+missing selected metadata. Extension v0.2.3 clears a displayed verdict when its
 template metadata changes, even if the draft response is unchanged. A real local
 server check with isolated synthetic data verified selected/unselected template
-handling and immutable history. The final full run passed all 353 pytest cases;
-the embedded JavaScript suite contains 19 extension runtime scenarios.
+handling and immutable history. That earlier follow-up passed 353 pytest cases
+and included 19 extension runtime scenarios. Later deployment and recovery work
+expanded the suite; see the current handoff for the latest validation.

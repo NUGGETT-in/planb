@@ -1,15 +1,15 @@
-# planB extension v0.2.2
+# waffled extension v0.2.3
 
 ## Install or update for the demo
 
-1. Start planB using `START_PLANB.bat` in the parent folder.
-2. Open the website in **Chrome**, and sign in there with your planB account.
+1. Start waffled using `START_WAFFLED.bat` in the parent folder.
+2. Open the website in **Chrome**, and sign in there with your waffled account.
    Google sign-in and email/password both produce the same website session.
-3. On **connections**, click **download extension v0.2.2** and extract the zip.
+3. On **connections**, click **download extension v0.2.3** and extract the zip.
    Alternatively use this repository's `audit-machine/extension` folder directly.
 4. Open `chrome://extensions`, enable **developer mode**, choose **load unpacked**
    and select that extracted folder (the one containing `manifest.json`).
-5. Pin **planB - campaign checks**. To update an existing unpacked install,
+5. Pin **waffled - campaign checks**. To update an existing unpacked install,
    replace the files inside the **same folder Chrome already loaded**, then click
    its reload button in `chrome://extensions` and reload MoEngage once. If Chrome
    loaded this repository's `audit-machine/extension` directly, its files are
@@ -22,10 +22,10 @@ There is no extension login form and no extension password to set.
 
 ## Everyday flow
 
-1. Sign in to the planB website once, import your sheet and set custom checks.
+1. Sign in to the waffled website once, import your sheet and set custom checks.
 2. Open a saved MoEngage campaign normally. Automatic capture is enabled on a
    fresh install, and the badge announces a captured draft.
-3. Click the planB badge or toolbar icon. The panel opens **only on MoEngage**.
+3. Click the waffled badge or toolbar icon. The panel opens **only on MoEngage**.
 4. Click **run the checks**. The panel submits the captured draft to the same
    pipeline as HAR uploads, including sheet comparisons and custom checks.
 5. Review the verdict, findings, coverage and matched sheet. Open the full
@@ -57,7 +57,7 @@ current campaign's result.
 
 ## Website session
 
-The worker reads only the named planB session cookies on the configured local
+The worker reads only the named waffled session cookies on the configured local
 website. It never reads MoEngage cookies. The extension needs Chrome's `cookies`
 permission for this. It does not store passwords or a second copy of access or
 refresh tokens in extension storage. Expired sessions refresh through Supabase
@@ -72,7 +72,7 @@ origin validation; this local demo build does not request access to every site.
 
 ## If something needs attention
 
-- **Connect through the website:** sign in to planB in this Chrome profile, then
+- **Connect through the website:** sign in to waffled in this Chrome profile, then
   return to MoEngage. Use **reconnect** if the local server was just restarted.
 - **Watching this tab:** open a saved campaign, or reload after installation.
   Template metadata alone is insufficient; a draft is required before checking.
@@ -93,16 +93,16 @@ contract tests cover extraction and saved results. These are separate from
 loading the unpacked extension in real Chrome against a signed-in MoEngage
 account, which remains the live demo acceptance step.
 
-In v0.2.2, template metadata updates invalidate the current verdict even when the draft itself is unchanged. The server's MoEngage ruleset v9 selects metadata by the saved draft's template ID, independent of capture order.
+Since v0.2.2, template metadata updates invalidate the current verdict even when the draft itself is unchanged. The server's MoEngage ruleset v9 selects metadata by the saved draft's template ID, independent of capture order.
 
 
-## Hosted pilot (v0.2.2)
+## Hosted pilot (v0.2.3)
 
-Download the extension from the hosted planB Connections page. Its manifest and
+Download the extension from the hosted waffled Connections page. Its manifest and
 config.js include that deployment's exact website and authentication origins.
 Sign into that website in the same Chrome profile, then install the extracted
 folder. No separate extension login or manual hosted URL setup is needed.
-Hosted packages do not request access to local planB cookies. If the website
+Hosted packages do not request access to local waffled cookies. If the website
 address changes, download a new package, update the same loaded folder and reload
 the extension. The source extension/ folder defaults to local development.
 The panel still only opens on MoEngage; checking never reloads the campaign tab.

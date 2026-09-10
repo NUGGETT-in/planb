@@ -1,19 +1,19 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
-<title>planB · campaign checks</title>
+<title>waffled · campaign checks</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta charset="utf-8">
 <style>
   :root {
     color-scheme: light dark;
-    --ink: light-dark(#1f2e33, #e6eaea);
-    --gray: light-dark(#5e7175, #94a5a8);
-    --line: light-dark(#e3e9ea, #2b3538);
-    --bg: light-dark(#f6f7f2, #161d1f);
-    --card: light-dark(#ffffff, #1e2729);
-    --teal: light-dark(#35644e, #a2d4b9);
-    --teal-soft: light-dark(#edf3ee, #193428);
+    --ink: light-dark(#30212d, #fff1f6);
+    --gray: light-dark(#6f5d68, #c5b1bd);
+    --line: light-dark(#eadde3, #51404b);
+    --bg: light-dark(#fff9f7, #231b22);
+    --card: light-dark(#ffffff, #2d222b);
+    --accent: light-dark(#923c68, #ffb3d0);
+    --accent-soft: light-dark(#fff0f5, #452837);
     --red: light-dark(#b32424, #f09595);
     --red-soft: light-dark(#fbebeb, #3a1616);
     --amber: light-dark(#8a5a00, #fac775);
@@ -25,8 +25,10 @@
   * { box-sizing: border-box; margin: 0; }
   body { font: 13.5px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
          background: var(--bg); color: var(--ink); padding: 16px 14px 20px; }
-  .wordmark { font-size: 25px; font-weight: 650; letter-spacing: .2px; }
-  .wordmark .dot { color: var(--teal); }
+  .wordmark { display:flex; align-items:center; gap:9px; font-size:28px; font-weight:800; letter-spacing:-1.2px; }
+  .wordmark img { width:34px; height:34px; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  .wordmark .dot { color: var(--accent); }
   .tagline { color: var(--gray); font-size: 12px; margin: 1px 0 14px; }
 
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
@@ -35,7 +37,7 @@
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   button { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 9px;
            cursor: pointer; border: 1px solid transparent;
-           background: var(--teal); color: light-dark(#fff, #14251c); transition: filter .12s; }
+           background: var(--accent); color: light-dark(#fff, #30212d); transition: filter .12s; }
   button:hover { filter: brightness(1.08); }
   button.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
   button.ghost:hover { border-color: var(--gray); filter: none; }
@@ -45,14 +47,14 @@
             color: var(--gray); font-size: 12.5px; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
   .dot.armed { background: var(--amber); }
-  .dot.active { background: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+  .dot.active { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
   .hint { color: var(--gray); font-size: 12px; margin-top: 9px; }
   .auto { display: flex; align-items: center; gap: 7px; margin-top: 10px;
           font-size: 12.5px; cursor: pointer; }
-  .auto input { accent-color: var(--teal); }
+  .auto input { accent-color: var(--accent); }
   .which { font-size: 12px; color: var(--gray); margin: -4px 2px 10px; }
   .which[hidden] { display: none; }
-  .step { font-size: 12px; color: var(--teal); margin-top: 9px; }
+  .step { font-size: 12px; color: var(--accent); margin-top: 9px; }
   .step.stale { color: var(--amber); font-weight: 650; }
   .step[hidden] { display: none; }
 
@@ -66,7 +68,7 @@
   .verdict.incomplete { background: var(--card); color: var(--gray); display: block;
                         border: 1px solid var(--line); }
 
-  #viewrun { display: block; font-size: 12.5px; color: var(--teal);
+  #viewrun { display: block; font-size: 12.5px; color: var(--accent);
              margin: 0 2px 12px; text-decoration: none; cursor: pointer; }
   #viewrun:hover { text-decoration: underline; }
   #viewrun[hidden] { display: none; }
@@ -74,7 +76,7 @@
   .finding { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
              padding: 11px 13px; margin-bottom: 9px;
              display: flex; gap: 10px; align-items: flex-start; transition: opacity .15s; }
-  .finding .tick { margin: 2px 0 0; flex: none; accent-color: var(--teal); cursor: pointer; }
+  .finding .tick { margin: 2px 0 0; flex: none; accent-color: var(--accent); cursor: pointer; }
   .finding .fbody { flex: 1; min-width: 0; }
   /* unticked: deliberate. dimmed and sunk, never removed. */
   .finding.acknowledged { border-style: dashed; opacity: .5; }
@@ -94,7 +96,7 @@
   .chip.low { background: var(--line); color: var(--gray); }
   .rulename { font-weight: 650; font-size: 12.5px; }
   .finding .msg { font-size: 12.5px; }
-  .finding .where { font-size: 12px; color: var(--teal); margin-top: 5px; }
+  .finding .where { font-size: 12px; color: var(--accent); margin-top: 5px; }
 
   .nv-head { font-size: 12px; font-weight: 650; color: var(--gray); margin: 12px 2px 5px; }
   .nv { font-size: 12px; color: var(--gray); margin: 2px 2px; }
@@ -107,7 +109,7 @@
   .sumtitle { display: flex; justify-content: space-between; align-items: baseline;
               gap: 8px; margin-bottom: 4px; }
   .sumtitle b { font-size: 12.5px; }
-  .sumtitle span { font-size: 11px; color: var(--teal); white-space: nowrap; }
+  .sumtitle span { font-size: 11px; color: var(--accent); white-space: nowrap; }
   .sumrow { display: flex; gap: 10px; font-size: 12.5px; padding: 4px 0;
             border-top: 1px solid var(--line); }
   .sumrow .k { color: var(--gray); flex: none; width: 104px; }
@@ -119,52 +121,52 @@
   details .hint { margin: 8px 0 4px; }
   details input { font: inherit; width: 100%; padding: 7px 10px; border-radius: 9px;
                   border: 1px solid var(--line); background: var(--card); color: var(--ink); }
-  details input:focus { outline: none; border-color: var(--teal); }
+  details input:focus { outline: none; border-color: var(--accent); }
 
   .fieldlabel { font-size: 11.5px; font-weight: 650; color: var(--gray); margin: 10px 0 4px; }
   .fieldlabel:first-child { margin-top: 0; }
   #loginview input { font: inherit; width: 100%; padding: 7px 10px; border-radius: 9px;
                      border: 1px solid var(--line); background: var(--card); color: var(--ink); }
-  #loginview input:focus { outline: none; border-color: var(--teal); }
+  #loginview input:focus { outline: none; border-color: var(--accent); }
   #loginview button { width: 100%; }
   .who { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
   .who span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
                           white-space: nowrap; color: var(--gray); }
   .who select { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radius: 7px;
                padding: 3px 6px; background: var(--card); color: var(--ink); max-width: 40%; }
-  .who a { color: var(--teal); text-decoration: none; flex: none; }
+  .who a { color: var(--accent); text-decoration: none; flex: none; }
   .who a:hover { text-decoration: underline; }
   .toggle { text-align: center; margin-top: 13px; font-size: 12px; color: var(--gray); }
-  .toggle a { color: var(--teal); cursor: pointer; text-decoration: none; }
+  .toggle a { color: var(--accent); cursor: pointer; text-decoration: none; }
   .toggle a:hover { text-decoration: underline; }
-  #openweb { display: block; text-align: center; font-size: 12px; color: var(--teal);
+  #openweb { display: block; text-align: center; font-size: 12px; color: var(--accent);
              text-decoration: none; margin: 2px 2px 14px; }
   #openweb:hover { text-decoration: underline; }
-  .eyebrow { color: var(--teal); text-transform: uppercase; letter-spacing: 1.3px; font-size: 10px; font-weight: 750; margin-bottom: 7px; }
+  .eyebrow { color: var(--accent); text-transform: uppercase; letter-spacing: 1.3px; font-size: 10px; font-weight: 750; margin-bottom: 7px; }
   .cardtitle { font-size: 15px; font-weight: 650; }
   #run { flex: 1; padding: 11px 12px; }
-  #coverage { border-left: 3px solid var(--teal); padding: 8px 10px; margin-bottom: 12px; color: var(--gray); font-size: 12px; }
+  #coverage { border-left: 3px solid var(--accent); padding: 8px 10px; margin-bottom: 12px; color: var(--gray); font-size: 12px; }
   .who { flex-wrap: wrap; }
   #workspace-name { font-size: 12px; color: var(--gray); margin-top: 4px; }
   #reconnect { margin-top: 10px; width: auto; }
   #start { font-size: 11px; padding: 4px 9px; margin-left: auto; }
   .sectionhead { display: flex; align-items: center; gap: 8px; }
-  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 </style>
 </head>
 <body>
-  <div class="wordmark">plan<span style="color:var(--teal)">B</span></div>
+  <div class="wordmark"><img src="icons/icon48.png" alt="">waffled</div>
   <p class="tagline">your second pair of eyes, before send.</p>
 
   <div class="card" id="authcard">
     <div id="loginview" role="status" aria-live="polite">
       <p class="eyebrow">one account, everywhere</p>
       <p class="cardtitle">connect through the website</p>
-      <p class="hint" id="login-error">checking your planB website session...</p>
+      <p class="hint" id="login-error">checking your waffled website session...</p>
       <button class="ghost" id="reconnect">reconnect</button>
     </div>
     <div id="sessionview" hidden>
-      <p class="eyebrow">connected through planB</p>
+      <p class="eyebrow">connected through waffled</p>
       <div class="who">
         <span id="who-email"></span>
         <select id="org-select" aria-label="workspace" hidden></select>
@@ -185,7 +187,7 @@
       <input type="checkbox" id="autocapture">
       <span>capture automatically on MoEngage</span>
     </label>
-    <p class="hint" id="hint">open a saved campaign as usual. planB captures the draft that MoEngage loads. it stays in this browser until you run a check.</p>
+    <p class="hint" id="hint">open a saved campaign as usual. waffled captures the draft that MoEngage loads. it stays in this browser until you run a check.</p>
     <details>
       <summary>checking your latest edits</summary>
       <p class="hint">save your changes in MoEngage first, then reload the campaign (ctrl+r) to capture its updated draft before running the checks.</p>
@@ -213,10 +215,10 @@
 
   <details>
     <summary>connection &amp; link checks</summary>
-    <p class="hint">plan B server url</p>
-    <input id="server" value="http://127.0.0.1:8321" aria-label="planB website address">
+    <p class="hint">waffled server url</p>
+    <input id="server" value="http://127.0.0.1:8321" aria-label="waffled website address">
     <label style="display:flex;align-items:center;gap:7px;margin-top:10px;font-size:12.5px;color:var(--gray);cursor:pointer">
-      <input type="checkbox" id="livelinks" style="accent-color:var(--teal)">
+      <input type="checkbox" id="livelinks" style="accent-color:var(--accent)">
       also open the campaign's links and check where they land
     </label>
   </details>

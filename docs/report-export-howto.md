@@ -22,7 +22,7 @@ The generated file is named `<report name>_<YYYYMMDD>.zip`, using the
 **generation date** — e.g. `planb_aug_20260814.zip`. Reports expire 7 days
 after generation, so import within the week.
 
-## import it into plan B
+## import it into waffled
 
 With the server running and the moengage keys in the environment:
 

@@ -113,7 +113,7 @@ did provide, which is asserted directly by
 only documented route to WhatsApp and connected-app campaign metadata.
 
 The flow is human-initiated by construction: someone creates the export in the
-dashboard (Reports, Campaigns, New report, delivery "rest api"), and plan B
+dashboard (Reports, Campaigns, New report, delivery "rest api"), and waffled
 fetches the file that person chose to generate. The step-by-step is in
 [`../docs/report-export-howto.md`](../docs/report-export-howto.md).
 
@@ -253,7 +253,7 @@ Rules encoded in the renderer:
 - **Every interpolated value is escaped** with `html.escape`. Tested with script
   tag and image payloads in the customer name and finding titles.
 - **Rupee formatting** switches to lakh notation above ₹1,00,000.
-- **The product name is a parameter.** `prepared_by` defaults to `"plan B"`;
+- **The product name is a parameter.** `prepared_by` defaults to `"waffled"`;
   passing a different value changes every occurrence. A test asserts the retired
   brand name appears nowhere in the output.
 

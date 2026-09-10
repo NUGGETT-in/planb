@@ -9,8 +9,8 @@ rules it follows, from the business docs:
 - every rupee figure shows its arithmetic next to it. no unexplained numbers.
 - what we could not check is a visible section with the access tier that would unlock
   it. it never silently disappears (and it is the honest upsell).
-- the product name is plan B (a working name, pavan, 14 aug 2026). the prepared_by
-  line is a parameter defaulting to it; the final name is a one-line change here.
+- the product name is waffled (user, 10 sep 2026). the prepared_by
+  line stays configurable for reports prepared on behalf of a customer.
 
 the render is one self-contained html file, print-to-pdf friendly, no external
 assets, so it can be emailed as-is and forwarded to the recipient's boss.
@@ -50,7 +50,7 @@ def compute_totals(audit: dict) -> dict:
     }
 
 
-def render_report(audit: dict, prepared_by: str = "plan B",
+def render_report(audit: dict, prepared_by: str = "waffled",
                   back_href: str | None = None) -> str:
     """audit data -> a self-contained html document.
 
@@ -111,7 +111,7 @@ def render_report(audit: dict, prepared_by: str = "plan B",
 <style>
   @page {{ size: A4; margin: 18mm; }}
   body {{ font: 14px/1.6 Georgia, 'Times New Roman', serif; color: #1c1c1c; max-width: 720px; margin: 40px auto; padding: 0 20px; }}
-  h1 {{ font-size: 26px; margin: 0 0 4px; }} h2 {{ font-size: 18px; margin: 36px 0 10px; border-bottom: 1px solid #ccc; padding-bottom: 6px; }}
+  h1 {{ font-size: 26px; margin: 0 0 4px; }} h2 {{ font-size: 18px; margin: 36px 0 10px; border-bottom: 1px solid #eadde3; padding-bottom: 6px; }}
   h3 {{ font-size: 15px; margin: 0; display: inline; }}
   .meta {{ color: #666; font-size: 13px; }}
   .cards {{ display: flex; gap: 14px; margin: 26px 0; }}
@@ -130,11 +130,11 @@ def render_report(audit: dict, prepared_by: str = "plan B",
   .foot {{ margin-top: 40px; color: #666; font-size: 12px; border-top: 1px solid #ccc; padding-top: 12px; }}
   .toolbar {{ max-width: 720px; margin: 0 auto; padding: 14px 20px 0; display: flex; justify-content: space-between;
              font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }}
-  .toolbar a {{ color: #1c6e63; text-decoration: none; }} .toolbar a:hover {{ text-decoration: underline; }}
+  .toolbar a {{ color: #923c68; text-decoration: none; }} .toolbar a:hover {{ text-decoration: underline; }}
   @media print {{ .noprint {{ display: none !important; }} }}
 </style></head><body>
 {f'''<div class="toolbar noprint">
-  <a href="{e(back_href)}">&larr; back to plan B</a>
+  <a href="{e(back_href)}">&larr; back to waffled</a>
 </div>''' if back_href else ""}
 
 <h1>messaging audit</h1>

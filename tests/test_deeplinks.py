@@ -320,7 +320,7 @@ def test_the_link_checker_identifies_itself(monkeypatch):
 
     monkeypatch.setattr(check_engine.httpx, "Client", FakeClient)
     run_checks(campaign(["https://acme.in/p/1"]), network=True)
-    assert "planB" in seen["headers"]["user-agent"]
+    assert "waffled" in seen["headers"]["user-agent"]
     assert seen["follow_redirects"] is True
 
 

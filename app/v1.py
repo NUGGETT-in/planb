@@ -66,7 +66,7 @@ def register(app):
             trusted = s.os.environ.get("PLANB_BASE_URL", own).rstrip("/")
             bearer = request.headers.get("authorization", "").lower().startswith("bearer ")
             if not bearer and ((origin and origin not in (own, trusted)) or request.headers.get("sec-fetch-site") == "cross-site"):
-                return JSONResponse({"detail": "open planB directly to continue"}, status_code=403)
+                return JSONResponse({"detail": "open waffled directly to continue"}, status_code=403)
         response = await call_next(request)
         refreshed = getattr(request.state, "refreshed_session", None)
         if refreshed and request.url.path != "/auth/logout":
@@ -85,7 +85,7 @@ def register(app):
         version, data = extension_package(s.os.environ.get("PLANB_BASE_URL", ""),
                                           s.os.environ.get("SUPABASE_URL", ""))
         return Response(data, media_type="application/zip",
-                        headers={"Content-Disposition": f'attachment; filename="planB-extension-v{version}.zip"'})
+                        headers={"Content-Disposition": f'attachment; filename="waffled-extension-v{version}.zip"'})
 
     @app.get("/connections")
     def connections(request: Request, page_token: str = "", user: CurrentUser | None = Depends(web_user)):
@@ -129,7 +129,7 @@ def register(app):
     @app.post("/connections/google/complete")
     def google_complete(request: Request, payload: dict, user: CurrentUser | None = Depends(web_user)):
         if user is None:
-            raise HTTPException(401, "sign in to planB again before connecting google")
+            raise HTTPException(401, "sign in to waffled again before connecting google")
         try:
             state = google_sheets.read_state(request.cookies.get("planb-google-state", ""))
             if state["user_id"] != user.id or not hmac.compare_digest(state["nonce"], str(payload.get("nonce", ""))):
@@ -137,7 +137,7 @@ def register(app):
             from app.auth import _verify
             returned = _verify(str(payload.get("access_token", "")))
             if returned is None or returned.id != user.id:
-                raise ValueError("choose the same email as your planB account when connecting google")
+                raise ValueError("choose the same email as your waffled account when connecting google")
             token = payload.get("provider_token")
             if not isinstance(token, str) or not token or len(token) > 10000:
                 raise ValueError("google returned no Drive access token. reconnect and approve read access")
@@ -242,7 +242,7 @@ def register(app):
     def demo_download(user: CurrentUser | None = Depends(web_user)):
         if user is None:
             raise HTTPException(401, "sign in required")
-        return Response(demo.brief_bytes(), media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="planb-demo-brief.csv"'})
+        return Response(demo.brief_bytes(), media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="waffled-demo-brief.csv"'})
 
     @app.post("/demo/brief")
     async def demo_brief(request: Request, user: CurrentUser | None = Depends(web_user)):
@@ -251,7 +251,7 @@ def register(app):
             return routed
         user, org_id = routed
         with scoped_connection(user.id) as conn:
-            await s._ingest_brief(conn, org_id, user.id, demo.brief_bytes(), "planb-demo-brief.csv", "demo")
+            await s._ingest_brief(conn, org_id, user.id, demo.brief_bytes(), "waffled-demo-brief.csv", "demo")
         return RedirectResponse("/demo", status_code=303)
 
     @app.post("/demo/check")

@@ -48,7 +48,7 @@ from app.deployment import storage_path
 
 RAW_DIR = storage_path("raw_briefs")
 
-# sheet headers to plan B field names. the same tolerant approach report_ingest
+# sheet headers to waffled field names. the same tolerant approach report_ingest
 # takes with dashboard exports: whoever built the sheet chose the columns, and a
 # column we do not recognise is kept under its own normalised name rather than
 # dropped.

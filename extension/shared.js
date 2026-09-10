@@ -72,7 +72,7 @@ function planbNewestCapture(list) {
 }
 
 // the one host test. the tab query's url filter is documented as ignored when
-// permissions do not back it, and we hold localhost permission for the plan B
+// permissions do not back it, and we hold localhost permission for the waffled
 // site itself, so this is what actually keeps the observer on moengage.
 // panel.js and background.js both read it from here.
 const MOENGAGE_TAB = /^https?:\/\/(?:[a-z0-9-]+\.)*moengage\.com(?::\d+)?(?:\/|$)/i;

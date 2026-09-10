@@ -1,7 +1,7 @@
 """
 the one email this product sends, and an honest answer when it cannot.
 
-plan B is read-only towards a customer's systems, and that is not what this
+waffled is read-only towards a customer's systems, and that is not what this
 touches: nothing here reaches a campaign platform, and nothing here is sent on
 its own initiative. exactly one message exists - "an admin of this
 organisation invited you" - it goes only to an address an admin typed into the
@@ -23,7 +23,7 @@ the product, the email is a convenience on top of it.
     SMTP_PORT       587 (starttls, default) or 465 (implicit tls)
     SMTP_USER       the login
     SMTP_PASSWORD   an app password, never the account password
-    MAIL_FROM       plan B <no-reply@yourdomain>
+    MAIL_FROM       waffled <no-reply@yourdomain>
 """
 
 import os
@@ -42,24 +42,24 @@ def _body(org_name: str, role: str, link: str, invited_by: str) -> tuple[str, st
     """plain text and html. lowercase copy, no exclamation marks, per CLAUDE.md."""
     role_line = "as an admin" if role == "admin" else "as a member"
     text = (
-        f"{invited_by} invited you to join {org_name} on plan B, {role_line}.\n\n"
+        f"{invited_by} invited you to join {org_name} on waffled, {role_line}.\n\n"
         f"open this link to accept:\n{link}\n\n"
         "you will need to sign in, or create an account, using the email address "
         "this was sent to. the invite expires in 14 days.\n\n"
-        "plan B checks lifecycle campaigns before they send, and reports what "
+        "waffled checks lifecycle campaigns before they send, and reports what "
         "broken sends cost. it never edits or sends anything itself.\n"
     )
     html = f"""<div style="font:15px/1.55 system-ui,-apple-system,'Segoe UI',sans-serif;color:#1a1a1a;max-width:520px">
-  <p style="font-size:19px;font-weight:600;margin:0 0 18px">plan <span style="color:#028090">B</span></p>
-  <p>{_e(invited_by)} invited you to join <strong>{_e(org_name)}</strong> on plan B, {role_line}.</p>
+  <p style="font-size:26px;font-weight:800;letter-spacing:-1px;margin:0 0 18px">waffled</p>
+  <p>{_e(invited_by)} invited you to join <strong>{_e(org_name)}</strong> on waffled, {role_line}.</p>
   <p style="margin:24px 0">
-    <a href="{_e(link)}" style="background:#028090;color:#fff;text-decoration:none;
+    <a href="{_e(link)}" style="background:#923c68;color:#fff;text-decoration:none;
        padding:11px 18px;border-radius:6px;display:inline-block;font-weight:600">accept the invite</a>
   </p>
   <p style="color:#555;font-size:13px">you will need to sign in, or create an account, using the
   email address this was sent to. the invite expires in 14 days.</p>
   <p style="color:#777;font-size:12px;margin-top:26px;border-top:1px solid #e6e6e6;padding-top:14px">
-  plan B checks lifecycle campaigns before they send, and reports what broken sends cost.
+  waffled checks lifecycle campaigns before they send, and reports what broken sends cost.
   it never edits or sends anything itself.</p>
 </div>"""
     return text, html
@@ -85,7 +85,7 @@ def send_invite(to_email: str, org_name: str, role: str, link: str,
 
     text, html = _body(org_name, role, link, invited_by)
     message = EmailMessage()
-    message["Subject"] = f"you have been invited to {org_name} on plan B"
+    message["Subject"] = f"you have been invited to {org_name} on waffled"
     message["From"] = sender
     message["To"] = to_email
     message.set_content(text)

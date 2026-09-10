@@ -1,4 +1,4 @@
-# Working on plan B
+# Working on waffled
 
 Three of us share this repo. The workflow below exists so review happens *before*
 a change is on `main`, not after — nothing more ceremonious than that.
@@ -60,7 +60,7 @@ them, and said so in the commit.
 
 ## Rules and rulesets are data
 
-Most changes to *what plan B checks* are not code changes.
+Most changes to *what waffled checks* are not code changes.
 
 - **Reading a new field from a vendor** → edit `rulesets/{vendor}.json`, bump its
   version, and note what real capture proved it in the ruleset's own `note`.

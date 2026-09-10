@@ -4,7 +4,7 @@ Target: invite the first pilot customers before 15 September, with the go/no-go 
 
 ## Customer experience
 
-An invited customer signs in, connects their own Google account, imports an approved sheet and creates/saves a draft in MoEngage. The extension uses the same website login, captures supported responses locally and checks the draft on a user click. planB compares it to the imported snapshot, explains findings and saves history. No campaign is sent or edited by planB. After editing a campaign, the marketer saves and reloads it themselves. The extension never reloads a tab.
+An invited customer signs in, connects their own Google account, imports an approved sheet and creates/saves a draft in MoEngage. The extension uses the same website login, captures supported responses locally and checks the draft on a user click. waffled compares it to the imported snapshot, explains findings and saves history. No campaign is sent or edited by waffled. After editing a campaign, the marketer saves and reloads it themselves. The extension never reloads a tab.
 
 Final branding and design do not block a pilot. Use a temporary subdomain on a domain the team controls, then update the base URL, Google redirect allow list and extension package when it changes.
 
@@ -21,7 +21,7 @@ Do not share passwords or private keys in chat. Enter them in the provider dashb
 ## Prepared implementation
 
 - Password recovery: /auth/recovery requests a link and updates the password through Supabase. Recovery tokens are removed from the URL immediately, remain in memory and are checked before the password form is enabled.
-- Extension 0.2.2: /extension/download embeds PLANB_BASE_URL and the exact authentication provider in config.js and manifest permissions. Hosted packages exclude local website cookies. A fresh download automatically uses the hosted origin.
+- Extension 0.2.3: /extension/download embeds PLANB_BASE_URL and the exact authentication provider in config.js and manifest permissions. Hosted packages exclude local website cookies. A fresh download automatically uses the hosted origin.
 - Durable files: PLANB_STORAGE_DIR contains raw_uploads, raw_briefs, raw_collect and data. Existing development paths remain compatible.
 - Startup configuration checks refuse missing production secrets, an insecure base URL, relative storage paths or the development region override.
 - /healthz is process liveness. /readyz checks applied migrations, database access, storage writes and the configured pilot gate. It returns a generic 503 when unavailable.
@@ -63,7 +63,7 @@ Google must know which application is requesting permission. A company team memb
 5. Enter the client ID and secret into that Supabase provider panel and enable Google. Secrets stay there.
 6. In Supabase URL Configuration, set the website's Site URL and allow the exact hosted /auth/callback and /auth/recovery paths. Include the Sheets flow query variants described in docs/v1-demo-guide.md; avoid unrelated wildcard origins.
 7. Configure the requested openid, email, profile and drive.readonly scopes.
-8. Use a real planB account matching the Google email. Connect a private test sheet, inspect all relevant tabs, edit and reimport it, then disconnect/reconnect.
+8. Use a real waffled account matching the Google email. Connect a private test sheet, inspect all relevant tabs, edit and reimport it, then disconnect/reconnect.
 9. The current grant lasts about 50 minutes; snapshots persist, and importing after expiry requires reconnecting. Sheets are not continuously synchronised.
 
 Public availability with restricted scopes may require Google's verification. That external review is not something the team can guarantee by 15 September. Keep the initial pilot within the permitted testing configuration until requirements are resolved.
@@ -75,7 +75,7 @@ Official references:
 
 ## Email and recovery acceptance
 
-Configure Supabase Auth SMTP and a verified sending domain for signup confirmation and recovery. This is separate from SMTP_HOST used by planB's invitation mail. Copied invite links remain available if app invite mail is not enabled.
+Configure Supabase Auth SMTP and a verified sending domain for signup confirmation and recovery. This is separate from SMTP_HOST used by waffled's invitation mail. Copied invite links remain available if app invite mail is not enabled.
 
 Using test users, prove:
 - Signup confirmation arrives and completes on the hosted origin.
@@ -107,7 +107,7 @@ Before customer data arrives, nominate the support and incident owner, approve r
 
 Back up both:
 - Supabase database, including the auth and application data needed for restoration.
-- The durable planB file volume and required encryption key, with access limited to the deployment team.
+- The durable waffled file volume and required encryption key, with access limited to the deployment team.
 
 A database-only backup does not preserve archived HARs or sheet exports. Use encrypted host-volume snapshots or a private backup process in the approved region. Pause writes while taking a coordinated application/database backup if your backup system cannot guarantee consistency.
 

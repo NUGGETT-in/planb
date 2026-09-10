@@ -6,7 +6,7 @@ function planbConfiguredServer(value) {
   const url = new URL(value);
   if (!PLANB_CONFIG.origins.includes(url.origin) || url.username || url.password ||
       url.pathname !== "/" || url.search || url.hash) {
-    throw new Error("use the planB website address included in this extension download");
+    throw new Error("use the waffled website address included in this extension download");
   }
   return url.origin;
 }

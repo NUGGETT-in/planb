@@ -2,7 +2,7 @@
 
 ## The shape of the system
 
-plan B is a Python 3.12 FastAPI application with a Postgres store (Supabase:
+waffled is a Python 3.12 FastAPI application with a Postgres store (Supabase:
 auth, database and row level security), plus a Chrome MV3 extension that acts
 as an alternative input device. There is no queue, no worker, no cache. The
 application itself still runs as one process; Supabase is the one external

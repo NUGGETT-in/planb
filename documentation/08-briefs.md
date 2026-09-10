@@ -28,7 +28,7 @@ decision buys three checks instead of one:
 The third one is the one worth having, and it costs nothing extra: the brief is
 already a field dict, so the entire existing rulepack runs against it unchanged.
 A campaign can match its brief *exactly* and still be broken, because the brief
-specified a 200-character SMS. Without that pass plan B would report "matches the
+specified a 200-character SMS. Without that pass waffled would report "matches the
 brief" and wave it through. The fix for those lives upstream, with whoever wrote
 the sheet, and `POST /api/brief-upload` says so at upload time under
 `problems_with_the_brief_itself`.
@@ -201,7 +201,7 @@ expectations, and inference means an LLM. CLAUDE.md permits exactly two LLM
 rules, both advisory. The intended shape is to split it: extraction from a thread
 proposes a brief, a human confirms it once, and comparison against the confirmed
 snapshot stays deterministic. An unconfirmed brief must never block a send, or
-plan B starts inventing requirements.
+waffled starts inventing requirements.
 
 **A live Google Sheets connection is built, the narrow way.** `POST
 /api/brief-link` and the "paste a link" form on `/briefs` take a Google Sheets
@@ -209,7 +209,7 @@ url instead of an uploaded file. There is deliberately no OAuth: the sheet
 must be shared *anyone with the link — viewer*, and that sharing setting is
 the human's access control, sitting in Google's own share dialog rather than
 ours — turning it back off is the same "revocable from the same control"
-property capture arming has, just living on Google's side. Plan B never signs
+property capture arming has, just living on Google's side. waffled never signs
 in to Google and never asks for account access.
 
 `app/brief_drive.py` extracts the sheet id from the pasted link and always
@@ -231,7 +231,7 @@ Upload remains the default and is unchanged — this is a second way to hand
 over the same kind of file, not a replacement.
 
 **Writing anything back.** Posting verdicts into the channel the brief came from
-would break read-only, and it would make plan B's own output an input to the next
+would break read-only, and it would make waffled's own output an input to the next
 brief. One direction only.
 
 **A brief generated from MoEngage.** If a team exports campaigns into a tracker

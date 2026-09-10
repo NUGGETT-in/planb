@@ -119,7 +119,7 @@ def check_residency(database_url: str, *, override: str | None = None) -> str:
 
     if region is None:
         problem = (
-            f"cannot tell which region {host} is in, so plan B will not put data in it.\n"
+            f"cannot tell which region {host} is in, so waffled will not put data in it.\n"
             "  supabase's direct-connection endpoint (db.<ref>.supabase.co) does not name\n"
             "  its region. use the session pooler host instead\n"
             "  (aws-0-ap-south-1.pooler.supabase.com:5432, username postgres.<ref>),\n"

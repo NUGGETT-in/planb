@@ -293,7 +293,9 @@ def test_downloaded_extension_is_installable_and_contains_only_runtime_files():
     assert response.headers["content-type"] == "application/zip"
     with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
         manifest = json.loads(archive.read("manifest.json"))
-        assert manifest["version"] == "0.2.2"
+        assert manifest["version"] == "0.2.3"
+        assert manifest["name"] == "waffled - campaign checks"
+        assert "waffled-extension-v0.2.3.zip" in response.headers["content-disposition"]
         assert "side_panel" not in manifest
         assert "cookies" in manifest["permissions"]
         assert b'type="password"' not in archive.read("panel.html")

@@ -1,13 +1,16 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>recover your account - planB</title>
+<title>recover your account - waffled</title>
+{% include "brand-head.html" %}
 <style>
-*{box-sizing:border-box}body{margin:0;padding:24px;min-height:100vh;display:grid;place-items:center;background:#f1f4eb;color:#20352f;font:15px/1.6 system-ui}
-main{width:100%;max-width:430px;padding:36px;background:white;border:1px solid #dae2d4;border-radius:18px}
-h1{font-size:28px;margin:0 0 12px}p{color:#5e7175}label{display:block;margin-top:16px}input,button{width:100%;padding:12px;font:inherit;border-radius:8px;border:1px solid #dae2d4}
-button{margin-top:20px;background:#21634c;color:white;cursor:pointer}button:disabled{opacity:.6}a{color:#21634c}#message{overflow-wrap:anywhere}
+*{box-sizing:border-box}body{margin:0;padding:24px;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:#30212d;font:15px/1.6 system-ui}
+main{width:100%;max-width:430px;padding:36px;background:white;border:1px solid var(--line);border-radius:18px}
+h1{font-size:28px;margin:0 0 12px}p{color:var(--gray)}label{display:block;margin-top:16px}input,button{width:100%;padding:12px;font:inherit;border-radius:8px;border:1px solid var(--line)}
+button{margin-top:20px;background:var(--accent);color:white;cursor:pointer}button:disabled{opacity:.6}a{color:var(--accent)}#message{overflow-wrap:anywhere}
 [hidden]{display:none!important}
-</style></head><body><main>
+{% include "brand.css" %}
+</style></head><body class="auth-page"><main>
+<a class="wordmark" href="/login">{% include "brand-mark.html" %}waffled</a>
 <h1>recover your account</h1>
 <p id="intro">we'll send a link to reset your password.</p>
 <form id="request-form"><label for="email">email</label><input id="email" type="email" autocomplete="email" required>

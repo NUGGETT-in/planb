@@ -6,6 +6,7 @@ them and which address to use, and acceptance still matches their *verified*
 email. these tests hold that line, and the expiry line with it.
 """
 
+import re
 import uuid
 
 import pytest
@@ -123,7 +124,9 @@ def test_a_bad_link_says_so_without_revealing_whether_it_ever_existed(client):
     assert response.status_code == 200
     assert "this link does not work" in response.text
     # no organisation name, no email, nothing to probe with.
-    assert "@" not in response.text.split("<body>")[-1]
+    body = re.search(r"<body\b[^>]*>(.*?)</body>", response.text, flags=re.S)
+    assert body is not None
+    assert "@" not in body.group(1)
 
 
 def test_mail_is_optional_and_says_so_rather_than_failing_silently(monkeypatch):
@@ -160,6 +163,7 @@ def test_the_invite_email_names_the_org_the_role_and_the_link(monkeypatch):
 
     text, html = _body("Acme Retail", "admin", "https://planb.example/invite/xyz", "pavan@x.in")
     for body in (text, html):
+        assert "waffled" in body
         assert "Acme Retail" in body
         assert "as an admin" in body
         assert "https://planb.example/invite/xyz" in body

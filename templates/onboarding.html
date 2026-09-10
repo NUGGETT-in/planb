@@ -3,26 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>set up your organisation - plan B</title>
+<title>set up your organisation - waffled</title>
+{% include "brand-head.html" %}
 <style>
-  :root { --ink: #1f2e33; --gray: #5e7175; --line: #e3e9ea; --bg: #fafbfb; --card: #ffffff; --teal: #028090; }
   * { box-sizing: border-box; margin: 0; }
   body { font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg);
          color: var(--ink); min-height: 100vh; display: flex; align-items: center; justify-content: center; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
           padding: 30px; width: 100%; max-width: 380px; }
   .wordmark { font-weight: 650; margin-bottom: 4px; }
-  .wordmark .dot { color: var(--teal); }
   .sub { color: var(--gray); font-size: 13px; margin-bottom: 20px; }
   label { display: block; font-size: 13px; font-weight: 600; color: var(--gray); margin: 14px 0 6px; }
   input { width: 100%; font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; }
-  button { width: 100%; font: inherit; font-weight: 600; background: var(--teal); color: #fff;
+  button { width: 100%; font: inherit; font-weight: 600; background: var(--accent); color: #fff;
            border: 0; border-radius: 9px; padding: 11px; cursor: pointer; margin-top: 18px; }
+{% include "brand.css" %}
 </style>
 </head>
-<body>
+<body class="auth-page">
 <div class="card">
-  <div class="wordmark">plan <span class="dot">B</span></div>
+  <div class="wordmark">{% include "brand-mark.html" %}waffled</div>
   {% if creation_allowed %}
   <div class="sub">signed in as {{ email }}. no organisation yet - name yours to get started. teammates join by being invited to it once it exists.</div>
   <form method="post" action="/onboarding">
@@ -31,7 +31,7 @@
     <button type="submit">create organisation</button>
   </form>
   {% else %}
-  <div class="sub">signed in as {{ email }}. planB is open to invited pilot teams. ask your workspace admin for an invitation to this email, then sign in again to join.</div>
+  <div class="sub">signed in as {{ email }}. waffled is open to invited pilot teams. ask your workspace admin for an invitation to this email, then sign in again to join.</div>
   <a href="/login">back to sign in</a>
   {% endif %}
 </div>

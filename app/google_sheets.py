@@ -57,7 +57,7 @@ def connect(conn, user, token):
                 raise ValueError("google access expired or was denied. connect again")
             info = response.json()
             if not info.get("email_verified") or info.get("email", "").lower() != user.email.lower():
-                raise ValueError("connect the same google email as your planB account")
+                raise ValueError("connect the same google email as your waffled account")
             probe = client.get(API + "/files", params={"pageSize": 1, "fields": "files(id)"}, headers={"Authorization": f"Bearer {token}"})
             if probe.status_code != 200:
                 raise ValueError("google did not grant Drive read access. enable the Drive API and approve read-only access")

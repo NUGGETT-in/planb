@@ -1,9 +1,9 @@
-# plan B documentation
+# waffled documentation
 
-Reference documentation for the plan B audit machine: what it is, how it is put
+Reference documentation for the waffled audit machine: what it is, how it is put
 together, and how to work on it.
 
-plan B is a read-only QA and observability tool for lifecycle messaging. It
+waffled is a read-only QA and observability tool for lifecycle messaging. It
 checks marketing campaigns before they send, and audits what a company already
 sent, without ever writing to a customer's system.
 
@@ -28,7 +28,7 @@ sent, without ever writing to a customer's system.
 python -m venv .venv-win
 .venv-win\Scripts\python.exe -m pip install -r requirements.txt
 
-# run (or just double-click start-planb.bat)
+# run (or just double-click start-waffled.bat)
 .venv-win\Scripts\python.exe -m uvicorn app.server:app --port 8321
 
 # test
