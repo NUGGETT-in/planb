@@ -3,10 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>signing you in - plan B</title>
+<title>signing you in - waffled</title>
+{% include "brand-head.html" %}
 <style>
-  :root { --ink: #1f2e33; --gray: #5e7175; --line: #e3e9ea; --bg: #fafbfb; --card: #ffffff;
-          --teal: #028090; --red: #b32424; --red-soft: #fbebeb; }
   * { box-sizing: border-box; margin: 0; }
   body { font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg);
          color: var(--ink); min-height: 100vh; display: flex; align-items: center;
@@ -14,16 +13,16 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
           padding: 30px; width: 100%; max-width: 360px; text-align: center; }
   .wordmark { font-weight: 650; margin-bottom: 10px; }
-  .wordmark .dot { color: var(--teal); }
   .sub { color: var(--gray); font-size: 14px; }
   #error { display: none; background: var(--red-soft); color: var(--red); font-size: 13px;
            padding: 10px 12px; border-radius: 8px; margin-top: 16px; text-align: left; }
-  a { color: var(--teal); }
+  a { color: var(--accent); }
+{% include "brand.css" %}
 </style>
 </head>
-<body>
+<body class="auth-page">
 <div class="card">
-  <div class="wordmark">plan <span class="dot">B</span></div>
+  <div class="wordmark">{% include "brand-mark.html" %}waffled</div>
   <p class="sub" id="status">signing you in...</p>
   <div id="error"></div>
 </div>

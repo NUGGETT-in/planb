@@ -250,7 +250,7 @@ test('localhost website login is discovered without accepting arbitrary destinat
   h.ctx.fetch = async (url) => { assert(url.startsWith('http://localhost:8321/')); return reply(me); };
   assert.equal((await h.run('planbWebsiteSession()')).server, 'http://localhost:8321');
   for (const url of ['http://localhost.attacker.org', 'https://moengage.com', 'http://user@localhost:8321', SERVER + '/evil']) {
-    h.ctx.input = url; assert.throws(() => h.run('planbServer(input)'), /planB website address/);
+    h.ctx.input = url; assert.throws(() => h.run('planbServer(input)'), /waffled website address/);
   }
 });
 

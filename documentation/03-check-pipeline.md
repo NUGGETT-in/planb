@@ -365,7 +365,7 @@ that contract later without any rule changing.
 
 ### Link fetching, in the open
 
-The client identifies itself as `planB-linkcheck/1 (pre-send campaign qa;
+The client identifies itself as `waffled-linkcheck/1 (pre-send campaign qa;
 read-only)`. A marketing site's operator should be able to see what this is in
 their logs. Every URL is fetched **once per run** and shared by all three rules
 through a cache on `run_checks`: without it each rule would pull the whole

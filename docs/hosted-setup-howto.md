@@ -1,4 +1,4 @@
-# standing up a hosted plan B
+# standing up a hosted waffled
 
 Ten minutes, once. After this the whole team runs against the same database and
 nobody needs Docker.

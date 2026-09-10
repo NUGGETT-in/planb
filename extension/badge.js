@@ -36,14 +36,14 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     .wrap { position: fixed; right: 20px; bottom: 20px; z-index: 2147483647;
       display: flex; align-items: center; cursor: pointer; user-select: none; }
-    .icon { width: 40px; height: 40px; border-radius: 50%; background: #028090;
+    .icon { width: 40px; height: 40px; border-radius: 12px; background: #923c68;
       box-shadow: 0 2px 8px rgba(0,0,0,.25); display: flex; align-items: center;
       justify-content: center; flex: none; opacity: .45;
       transition: opacity .2s ease, transform .15s ease; }
     .wrap.armed .icon { opacity: 1; }
-    .icon img { width: 24px; height: 24px; border-radius: 4px; display: block; }
+    .icon img { width: 40px; height: 40px; border-radius: 12px; display: block; }
     .wrap:hover .icon { transform: scale(1.08); }
-    .pill { max-width: 0; overflow: hidden; white-space: nowrap; background: #028090;
+    .pill { max-width: 0; overflow: hidden; white-space: nowrap; background: #923c68;
       color: #fff; font-size: 13px; line-height: 1; padding: 0; border-radius: 16px;
       margin-right: 0; opacity: 0;
       transition: max-width .25s ease, padding .25s ease, margin-right .25s ease,
@@ -54,7 +54,7 @@
 
   const wrap = document.createElement("div");
   wrap.className = "wrap";
-  wrap.innerHTML = '<div class="pill"></div><div class="icon"><img alt="plan B"></div>';
+  wrap.innerHTML = '<div class="pill"></div><div class="icon"><img alt="waffled"></div>';
   shadow.appendChild(style);
   shadow.appendChild(wrap);
 
@@ -67,8 +67,8 @@
   const setArmed = (value) => {
     armed = value;
     wrap.classList.toggle("armed", armed);
-    wrap.title = armed ? "plan B - watching this tab. click for insights"
-                        : "plan B - not watching. click to start a capture";
+    wrap.title = armed ? "waffled - watching this tab. click for insights"
+                        : "waffled - not watching. click to start a capture";
   };
   setArmed(false);
 
@@ -91,7 +91,7 @@
     // says so unless this is logged. never claims the click did nothing when
     // it might just be unreachable - the console says which.
     chrome.runtime.sendMessage({ type: "planb_open_panel" }).catch((error) => {
-      console.warn("plan B: could not reach the extension -",
+      console.warn("waffled: could not reach the extension -",
                    error && error.message,
                    "- if the extension was just reloaded, reload this page once.");
     });

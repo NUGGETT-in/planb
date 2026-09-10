@@ -1,8 +1,8 @@
-# planB V1 demo guide
+# waffled V1 demo guide
 
 ## Start
 
-Run `start-planb.bat` from this folder. The root `START_PLANB.bat` points here too.
+Run `start-waffled.bat` from this folder. The root `START_WAFFLED.bat` points here too.
 The app listens on <http://127.0.0.1:8321>. Its configured database is Supabase in
 Mumbai. Keep `.env` private. The older `../planb-demo` app is not the V1 target.
 
@@ -34,7 +34,7 @@ Google Sheets and real campaign captures.
    `https://www.googleapis.com/auth/drive.readonly`. The last scope permits reading
    private sheet contents and listing spreadsheets. Public distribution may need
    Google's OAuth verification; a configured test user can rehearse first.
-6. Sign in to planB with the same email address as that Google account. Open
+6. Sign in to waffled with the same email address as that Google account. Open
    **connections → connect google**, approve read access, and select a sheet.
 7. Loading a sheet preserves its tabs, archives the exported bytes, checks the
    brief itself and saves a snapshot. Reload the sheet manually after editing it.
@@ -54,7 +54,7 @@ existing sheet snapshots remain usable.
 ## Real MoEngage rehearsal
 
 1. Use Chrome and load `extension/` unpacked through `chrome://extensions`.
-2. Sign in to the planB website in the same Chrome profile and select the
+2. Sign in to the waffled website in the same Chrome profile and select the
    organisation containing the sheet. The extension reuses that session; there
    is no separate login form.
 3. Open a saved MoEngage campaign in your own workspace. Capture is automatic

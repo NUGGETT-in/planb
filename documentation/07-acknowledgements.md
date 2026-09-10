@@ -10,7 +10,7 @@ this campaign. The promotional word on the transactional route is the brand's ow
 name. The link that lands on the homepage is where the campaign is actually meant
 to send people.
 
-Before this, plan B had no answer to that. Every re-check of the campaign argued
+Before this, waffled had no answer to that. Every re-check of the campaign argued
 the same point again, and a marketer with three deliberate findings learned to
 skim the list, which is exactly how the fourth finding — a real one — gets
 missed. A checklist is worth having because it keeps the list short enough to

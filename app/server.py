@@ -1,8 +1,8 @@
 """
 the product surface: run a check, see the verdict, browse history.
 
-the product name is plan B (pavan, 14 aug 2026), a deliberate working name until a
-final one is chosen; renaming is a template-level change. every capture and verdict
+the product name is waffled (user, 10 sep 2026); the existing account, cookie and
+storage identifiers stay compatible through the rename. every capture and verdict
 is persisted, so the site accumulates history and future features (timelines, flows,
 the saves counter) have a home to grow into.
 
@@ -65,11 +65,11 @@ async def _lifespan(_app: FastAPI):
     from app.deployment import validate_production
     validate_production()
     from app.residency import describe
-    print(f"plan B database: {describe(os.environ.get('DATABASE_URL', ''))}")
+    print(f"waffled database: {describe(os.environ.get('DATABASE_URL', ''))}")
     yield
 
 
-app = FastAPI(title="plan B", lifespan=_lifespan)
+app = FastAPI(title="waffled", lifespan=_lifespan)
 
 # the browser extension posts to /api/check from a chrome-extension:// origin,
 # carrying its own bearer token rather than a cookie, so no site cookie could
@@ -838,7 +838,7 @@ def brief_pin(
 
     the sheet carries no moengage id - a brief is written before the campaign
     exists - so channel and name are all there is to match on, and a small share
-    of real campaigns share both. rather than guess between them, plan B asks
+    of real campaigns share both. rather than guess between them, waffled asks
     once and remembers the answer against the campaign's own id.
     """
     with scoped_connection(user.id) as conn:
@@ -1158,7 +1158,7 @@ def auth_config() -> dict:
     """the two public values a client needs to talk to supabase auth directly -
     the anon key is safe in a browser, since RLS is what actually gates data,
     not the key. login.html already renders both server-side; the extension
-    has no .env of its own, so it asks whichever plan B server it is pointed
+    has no .env of its own, so it asks whichever waffled server it is pointed
     at for the same two values instead of a project baked into the build."""
     from app.auth import SUPABASE_ANON_KEY, SUPABASE_URL
     return {"supabase_url": SUPABASE_URL, "supabase_anon_key": SUPABASE_ANON_KEY}

@@ -36,7 +36,7 @@ async function resolveWebsiteSession(server, forceRefresh, previousAccess) {
   if (!access || response.status === 401 ||
       (forceRefresh && access.value === previousAccess)) {
     const configResponse = await sessionRequest(server + "/api/auth-config");
-    if (!configResponse.ok) throw new Error("planB could not load its sign-in configuration");
+    if (!configResponse.ok) throw new Error("waffled could not load its sign-in configuration");
     const config = await configResponse.json();
     const provider = new URL(config.supabase_url);
     if ((provider.protocol !== "https:" && !(provider.protocol === "http:" && ["127.0.0.1", "localhost"].includes(provider.hostname))) || (PLANB_CONFIG.providerOrigin && provider.origin !== PLANB_CONFIG.providerOrigin)) throw new Error("invalid sign-in provider configuration");
@@ -64,7 +64,7 @@ async function resolveWebsiteSession(server, forceRefresh, previousAccess) {
     });
   }
   if (response.status === 401) return null;
-  if (!response.ok) throw new Error("planB could not load your workspace (http " + response.status + ")");
+  if (!response.ok) throw new Error("waffled could not load your workspace (http " + response.status + ")");
   const me = await response.json();
   const [currentAccess, currentRefresh, currentOrg] = await websiteCookies(server);
   if (!currentRefresh || currentAccess?.value !== access.value) return null;

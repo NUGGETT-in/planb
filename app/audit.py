@@ -126,7 +126,7 @@ def check_run_findings(conn, org_id: str, limit: int = 200) -> list[dict]:
                     f"({run['checks_run']} checks run, {live} still outstanding).{aside}",
             "evidence": f"check run {run['id']}, reproducible verdict.",
             "cost_math": "", "annual_waste_paise": 0,
-            "fix": "open the run in plan B and fix the listed findings before sending.",
+            "fix": "open the run in waffled and fix the listed findings before sending.",
         })
     return findings
 

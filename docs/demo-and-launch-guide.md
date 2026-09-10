@@ -1,6 +1,6 @@
 > Launch update: see [the invited pilot runbook](../documentation/10-launch.md) for password recovery, hosted extension support and deployment. Earlier readiness observations below are the September 9 demo baseline.
 
-# planB: tonight's demo and V1 launch guide
+# waffled: tonight's demo and V1 launch guide
 Updated 9 September 2026. Status reflects the maintained application in this repository.
 
 ## 1. Decision at a glance
@@ -18,7 +18,7 @@ Current local checks: website returned HTTP 200; email authentication is enabled
 
 ## 2. What the product does
 
-planB is a pre-send campaign QA workspace. The marketer builds and sends a campaign in MoEngage. planB compares the captured saved draft with an approved brief and configured rules, explains discrepancies and missing evidence, and saves the result.
+waffled is a pre-send campaign QA workspace. The marketer builds and sends a campaign in MoEngage. waffled compares the captured saved draft with an approved brief and configured rules, explains discrepancies and missing evidence, and saves the result.
 
 The intended journey:
 1. Create an account, sign in and select a workspace.
@@ -30,20 +30,20 @@ The intended journey:
 7. Fix the draft, save and capture again; run a new check.
 8. Keep both results in history.
 
-planB does not create or send MoEngage campaigns. A blocking planB verdict does not technically disable MoEngage's send button. Campaign approval remains a team process.
+waffled does not create or send MoEngage campaigns. A blocking waffled verdict does not technically disable MoEngage's send button. Campaign approval remains a team process.
 
 ### Available capabilities
 
 | Area | What you can show | Boundary |
 | --- | --- | --- |
-| Accounts/workspaces | Email/password login, workspace membership, admin/member roles | Fresh signup confirmation and recovery need launch acceptance; no dedicated password-recovery UI was found. |
+| Accounts/workspaces | Email/password login, workspace membership, admin/member roles, password-recovery UI | Fresh signup confirmation and delivered recovery links need hosted acceptance. |
 | Briefs | Upload, parse tabs/headers, select/match rows, inspect brief findings | Ambiguous or missing matches need attention. |
 | Google Sheets | Read-only connection, list/select a private sheet, import a snapshot, disconnect | Currently disabled externally; about 50-minute access grant, then reconnect. No continuous sync. |
 | Campaign QA | Sample push, SMS, email, WhatsApp and in-app; built-in comparisons and channel rules | Real coverage depends on captured fields. In-app creative/body and some schedule/delivery evidence are limited. |
 | Custom checks | Admin create/edit/disable, channel scope, severity and block/advisory treatment | Seven supported operators; no arbitrary code or regex. |
 | Results | Evidence, failures, passes and unavailable checks | A clean result only covers checks that could run. |
 | History | Saved runs, search/filter, re-check saved capture, intentional-finding acknowledgement | Re-checking saved bytes does not fetch a changed MoEngage draft. |
-| Extension v0.2.2 | Automatic local capture, website-session reuse, MoEngage-only panel, pause/resume | Actual Chrome/MoEngage acceptance remains outstanding. Clicking Run checks still submits/evaluates the capture. |
+| Extension v0.2.3 | Automatic local capture, website-session reuse, MoEngage-only panel, pause/resume | Actual Chrome/MoEngage acceptance remains outstanding. Clicking Run checks still submits/evaluates the capture. |
 
 The base rulepack contains 26 rule definitions; not all apply to every channel or run. Custom check fields include campaign name, subject/title, body, links, audience, send time, SMS sender, email sender and WhatsApp template name. Operators: required, contains, not contains, equals, minimum length, maximum length and matches brief. Text comparisons normalise case/whitespace.
 
@@ -52,7 +52,7 @@ History retains the capture, brief reference/snapshot, rule versions and origina
 ## 3. Prepare 30–45 minutes before the meeting
 
 - [ ] Use this repository; the older planb-demo worktree is not the V1 target.
-- [ ] Double-click start-planb.bat. Open http://127.0.0.1:8321.
+- [ ] Double-click start-waffled.bat. Open http://127.0.0.1:8321.
 - [ ] Keep internet available: the database/authentication use Supabase.
 - [ ] Sign in using your own account, or run scripts/prepare_v1_demo.py to create local demo credentials in data/v1-demo-login.json (not included in git). Keep credentials off screen.
 - [ ] Open Demo studio and load/reload the sample brief.
@@ -77,7 +77,7 @@ Useful local pages:
 
 ### Minutes 0–2: the problem and workflow
 
-Say: “planB checks a saved campaign against the approved brief and our team's rules before we approve sending. It shows the evidence, tells us what it could not verify and keeps a history.”
+Say: “waffled checks a saved campaign against the approved brief and our team's rules before we approve sending. It shows the evidence, tells us what it could not verify and keeps a history.”
 
 Show the signed-in workspace. Mention that campaigns are still authored and sent in MoEngage.
 
@@ -125,7 +125,7 @@ Only include integrations that passed your rehearsal.
 
 Extension: in the same Chrome profile as the website login, open a saved MoEngage test draft. Show automatic capture, click Run checks and open the saved result. Switch to an unrelated tab to demonstrate that the panel/action are unavailable there. Return and show pause/resume.
 
-Google: use your real planB account matching the Google email, connect a private test sheet and load it. Show the imported snapshot. The synthetic demo account cannot connect a different personal Google email.
+Google: use your real waffled account matching the Google email, connect a private test sheet and load it. Show the imported snapshot. The synthetic demo account cannot connect a different personal Google email.
 
 If neither is rehearsed, use this time to repeat one other sample channel and explain current integration status accurately.
 
@@ -137,14 +137,14 @@ Close with the pilot conditions, not a claim of public launch readiness.
 
 ## 5. Extension setup and acceptance
 
-Use planB-extension-v0.2.2.zip from the Connections download button, or load the repository extension/ folder directly.
+Use waffled-extension-v0.2.3.zip from the Connections download button, or load the repository extension/ folder directly.
 1. Extract it to a stable folder; manifest.json must be at that folder's root.
 2. Open Chrome's extensions manager, enable Developer mode and choose Load unpacked.
 3. For an existing install, update files in the SAME loaded folder and click Reload. Avoid loading a second copy.
 4. Sign in at http://127.0.0.1:8321 in that SAME Chrome profile.
 5. Open a saved MoEngage test campaign and reload once after installing/updating.
 6. Visit the relevant campaign steps normally. Automatic capture is enabled on a fresh install; an earlier saved pause remains paused.
-7. Open planB on the MoEngage tab and run checks.
+7. Open waffled on the MoEngage tab and run checks.
 8. Correct and SAVE the campaign, reload/revisit to get a fresh capture, then run again.
 
 Unsaved UI edits are not authoritative captured drafts. Automatic capture is local; checking is a deliberate action. A web re-check uses the saved old capture, so use a new extension capture to evaluate a changed campaign.
@@ -159,7 +159,7 @@ Configuration belongs in Google Cloud and Supabase, not in source code or chat:
 3. Enable the Google provider in Supabase with the client ID and secret.
 4. Configure the app callback allow list in Supabase for the local origin; follow the exact entries in docs/v1-demo-guide.md.
 5. Configure the requested identity and drive.readonly scopes.
-6. Sign into planB with the same email as the Google account; use Connections to connect.
+6. Sign into waffled with the same email as the Google account; use Connections to connect.
 7. Select a private test sheet, import it, and inspect its rows/tabs.
 8. Change the sheet and import again: verify the new snapshot changes while the old run does not.
 9. Disconnect/reconnect and test expiry handling. Existing imported snapshots remain available.
@@ -200,7 +200,7 @@ Record for each test: date, tester, app/extension version, Chrome version, chann
 | G5 | Reconnect after expiry | New imports work again with clear reconnection guidance | [ ] |
 | E1 | Sign into website in Chrome, then open extension | Website session reused; no second login form | [ ] |
 | E2 | Fresh-install extension; reload saved MoEngage draft | Automatic capture starts without an extra record action | [ ] |
-| E3 | Switch to an unrelated website | planB panel/action unavailable; no automatic startup tab | [ ] |
+| E3 | Switch to an unrelated website | waffled panel/action unavailable; no automatic startup tab | [ ] |
 | E4 | Switch from campaign A to B, including different channels | A's capture/verdict never appears as B's | [ ] |
 | E5 | Pause capture; reload/restart Chrome; resume | Pause persists and resume restarts capture | [ ] |
 | E6 | Log out of website then attempt a check; sign back in | Logged-out check blocked; login restores reuse | [ ] |
@@ -253,10 +253,10 @@ These operational items are launch checks still to establish, not claims that ev
 
 | Symptom | Check/action |
 | --- | --- |
-| Website unavailable | Start start-planb.bat, use port 8321 and confirm internet access. |
+| Website unavailable | Start start-waffled.bat, use port 8321 and confirm internet access. |
 | Google unavailable | Provider is currently disabled. Use the sample/upload path and state that live Google setup is pending. |
 | Extension asks you to connect | Sign into the local website in the same Chrome profile, with the local app running. |
-| Extension has no campaign | Check v0.2.2, saved MoEngage draft, capture not paused, and reload after installation/update. |
+| Extension has no campaign | Check v0.2.3, saved MoEngage draft, capture not paused, and reload after installation/update. |
 | Wrong/no brief matched | Check workspace, vendor and campaign row; resolve ambiguity and create a new run. |
 | Corrected sample still blocks | Read the actual finding. Restore the intentionally failing SPECIAL rule to Terms apply. |
 | Could not verify | Required evidence was not captured. Explain the gap rather than presenting a pass. |
@@ -265,7 +265,7 @@ These operational items are launch checks still to establish, not claims that ev
 
 ## 10. Team talking points
 
-“planB's working core is campaign QA: approved brief in, captured campaign in, explained verdict and immutable history out.”
+“waffled's working core is campaign QA: approved brief in, captured campaign in, explained verdict and immutable history out.”
 
 “The demo uses real application logic with synthetic campaign data. Live Google configuration and real Chrome/MoEngage acceptance are the next gates.”
 

@@ -3,29 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>sign in - plan B</title>
+<title>sign in - waffled</title>
+{% include "brand-head.html" %}
 <style>
-  :root { --ink: #1f2e33; --gray: #5e7175; --line: #e3e9ea; --bg: #fafbfb; --card: #ffffff;
-          --teal: #028090; --red: #b32424; --red-soft: #fbebeb; }
   * { box-sizing: border-box; margin: 0; }
   body { font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg);
          color: var(--ink); min-height: 100vh; display: flex; align-items: center; justify-content: center; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
           padding: 30px; width: 100%; max-width: 360px; }
   .wordmark { font-weight: 650; margin-bottom: 4px; }
-  .wordmark .dot { color: var(--teal); }
   .sub { color: var(--gray); font-size: 13px; margin-bottom: 20px; }
   label { display: block; font-size: 13px; font-weight: 600; color: var(--gray); margin: 14px 0 6px; }
   input { width: 100%; font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; }
-  button { width: 100%; font: inherit; font-weight: 600; background: var(--teal); color: #fff;
+  button { width: 100%; font: inherit; font-weight: 600; background: var(--accent); color: #fff;
            border: 0; border-radius: 9px; padding: 11px; cursor: pointer; margin-top: 18px; }
   button:disabled { opacity: .6; cursor: default; }
   .toggle { text-align: center; margin-top: 16px; font-size: 13px; color: var(--gray); }
-  .toggle a { color: var(--teal); cursor: pointer; text-decoration: none; }
+  .toggle a { color: var(--accent); cursor: pointer; text-decoration: none; }
   #error { display: none; background: var(--red-soft); color: var(--red); font-size: 13px;
            padding: 10px 12px; border-radius: 8px; margin-top: 16px; }
-  /* google's button is deliberately not our teal: people look for google's own
-     colours, and dressing it as ours makes it read as a fake. */
+  /* Keep Google's own colours so its sign-in button stays recognisable. */
   .google { display: flex; align-items: center; justify-content: center; gap: 10px;
             width: 100%; font: inherit; font-weight: 600; background: #fff; color: #3c4043;
             border: 1px solid #dadce0; border-radius: 9px; padding: 10px; cursor: pointer;
@@ -35,16 +32,16 @@
   .or { display: flex; align-items: center; gap: 12px; color: var(--gray);
         font-size: 12px; margin: 18px 0 14px; }
   .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-  body { background:#f1f4eb; padding:25px; color:#20352f; }
-  .card { max-width:430px; padding:38px; border-color:#dae2d4; border-radius:18px; box-shadow:0 12px 60px #20352f0a; }
+  body { background:var(--bg); padding:25px; color:#30212d; }
+  .card { max-width:430px; padding:38px; border-color:var(--line); border-radius:18px; box-shadow:0 12px 60px #30212d0a; }
   .wordmark { font-size:32px; letter-spacing:-1.3px; margin-bottom:8px; }
-  .wordmark .dot { color:#21634c; }
-  button:not(.google) { background:#21634c; }
+  button:not(.google) { background:var(--accent); }
+{% include "brand.css" %}
 </style>
 </head>
-<body>
+<body class="auth-page">
 <div class="card">
-  <div class="wordmark">plan<span class="dot">B</span></div>
+  <div class="wordmark">{% include "brand-mark.html" %}waffled</div>
   <div class="sub" id="mode-sub">sign in to your organisation's account</div>
 
   <button type="button" class="google" id="google-btn" {% if not google_enabled %}disabled{% endif %}>

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}import a report · plan B{% endblock %}
+{% block title %}import a report · waffled{% endblock %}
 {% block content %}
 <h1>import a campaign report</h1>
 <p class="sub">the stats api returns numbers with no names. a report export from the dashboard
@@ -7,7 +7,7 @@ is the documented way to say which campaign each number belongs to — and the o
 whatsapp and connected-app campaigns at all.</p>
 
 {% if outcome %}
-<div class="card" style="border-color:var(--teal)">
+<div class="card" style="border-color:var(--accent)">
   <b style="font-size:14px">imported</b>
   <p style="margin-top:8px">{{ outcome.detail }}</p>
   <p class="muted" style="margin-top:6px">

@@ -3,10 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>invitation - plan B</title>
+<title>invitation - waffled</title>
+{% include "brand-head.html" %}
 <style>
-  :root { --ink: #1f2e33; --gray: #5e7175; --line: #e3e9ea; --bg: #fafbfb; --card: #ffffff;
-          --teal: #028090; --red: #b32424; --red-soft: #fbebeb; }
   * { box-sizing: border-box; margin: 0; }
   body { font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg);
          color: var(--ink); min-height: 100vh; display: flex; align-items: center; justify-content: center;
@@ -14,23 +13,23 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
           padding: 30px; width: 100%; max-width: 400px; }
   .wordmark { font-weight: 650; margin-bottom: 4px; }
-  .wordmark .dot { color: var(--teal); }
   .sub { color: var(--gray); font-size: 13px; margin-bottom: 20px; }
   h1 { font-size: 18px; font-weight: 650; margin: 0 0 10px; }
   p { margin: 0 0 12px; }
-  .who { background: #f3f7f8; border: 1px solid var(--line); border-radius: 8px;
+  .who { background: var(--accent-soft); border: 1px solid var(--line); border-radius: 8px;
          padding: 12px 14px; font-size: 14px; margin: 16px 0; }
   .who strong { font-weight: 650; }
   .note { color: var(--gray); font-size: 13px; }
-  a.button { display: block; text-align: center; font-weight: 600; background: var(--teal);
+  a.button { display: block; text-align: center; font-weight: 600; background: var(--accent);
              color: #fff; border-radius: 9px; padding: 11px; text-decoration: none; margin-top: 18px; }
   .bad { background: var(--red-soft); color: var(--red); font-size: 13px;
          padding: 10px 12px; border-radius: 8px; margin-top: 14px; }
+{% include "brand.css" %}
 </style>
 </head>
-<body>
+<body class="auth-page">
 <div class="card">
-  <div class="wordmark">plan <span class="dot">B</span></div>
+  <div class="wordmark">{% include "brand-mark.html" %}waffled</div>
 
   {% if not invite %}
     <div class="sub">invitation</div>
@@ -48,12 +47,12 @@
     <div class="sub">invitation</div>
     <h1>this invitation has already been used</h1>
     <p class="note">{{ invite.email }} is already a member of {{ invite.org_name }}.
-    <a href="/login" style="color:var(--teal)">sign in</a> instead.</p>
+    <a href="/login" style="color:var(--accent)">sign in</a> instead.</p>
 
   {% else %}
     <div class="sub">you have been invited</div>
     <h1>join {{ invite.org_name }}</h1>
-    <p class="note">plan B checks lifecycle campaigns before they send, and reports what
+    <p class="note">waffled checks lifecycle campaigns before they send, and reports what
     broken sends cost. it never edits or sends anything itself.</p>
 
     <div class="who">

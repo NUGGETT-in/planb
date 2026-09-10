@@ -111,7 +111,7 @@ function toHar(list) {
   return {
     log: {
       version: "1.2",
-      creator: { name: "plan B extension", version: "0.2.2" },
+      creator: { name: "waffled extension", version: "0.2.3" },
       entries: list.map((e) => ({
         request: { method: "GET", url: e.url, headers: [] },
         response: {
@@ -347,7 +347,7 @@ function logResult(result) {
   const findings = result.findings || [];
   const notVerified = result.not_verified || [];
   console.groupCollapsed(
-    `plan B: ${result.verdict} · ${result.checks_run} check(s) · `
+    `waffled: ${result.verdict} · ${result.checks_run} check(s) · `
     + `${findings.length} finding(s) · ${notVerified.length} could not verify`);
   console.log("run", result.run_id || "(unsaved)", result.capture || {});
   if (findings.length) {
@@ -458,7 +458,7 @@ function setSignedOut(message) {
   clearResult();
   el("loginview").hidden = false;
   el("sessionview").hidden = true;
-  el("login-error").textContent = message || "sign in on the planB website in this Chrome profile. this panel will connect automatically.";
+  el("login-error").textContent = message || "sign in on the waffled website in this Chrome profile. this panel will connect automatically.";
   el("run").disabled = true;
 }
 
@@ -495,12 +495,12 @@ async function bootAuth() {
     if (!session) { setSignedOut(); return; }
     el("server").value = session.server;
     if (!session.me.org_id) {
-      setSignedOut("finish creating or joining a workspace on the planB website. then return here; no second login is needed.");
+      setSignedOut("finish creating or joining a workspace on the waffled website. then return here; no second login is needed.");
       return;
     }
     setSignedIn(session.me);
   } catch (error) {
-    if (version === authVersion) setSignedOut("could not connect: " + error.message + ". check that the planB server is running.");
+    if (version === authVersion) setSignedOut("could not connect: " + error.message + ". check that the waffled server is running.");
   } finally {
     if (version === authVersion) await refresh();
   }
@@ -562,7 +562,7 @@ chrome.tabs.onActivated.addListener((info) => {
   const tab = bound ? await chrome.tabs.get(Number(bound)) : await activeTab();
   if (!tab || !MOENGAGE_TAB.test(tab.url || "")) {
     el("mainui").hidden = true;
-    setSignedOut("planB is available on MoEngage tabs.");
+    setSignedOut("waffled is available on MoEngage tabs.");
     return;
   }
   tabId = tab.id;

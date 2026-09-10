@@ -82,8 +82,8 @@ def test_the_report_never_offers_a_pdf_download():
 def test_naming_rules():
     html_out = render_report(sample_audit())
     assert "nuggett" not in html_out.lower()  # the retired name never appears
-    assert "prepared by plan B" in html_out  # the working product name, by default
+    assert "prepared by waffled" in html_out  # the working product name, by default
     # the final name lands as a parameter change, nothing else
     renamed = render_report(sample_audit(), prepared_by="the final name")
     assert "prepared by the final name" in renamed
-    assert "plan B" not in renamed
+    assert "waffled" not in renamed

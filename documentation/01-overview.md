@@ -20,27 +20,27 @@ are boring, repetitive, and expensive:
 None of this is hard to detect. It is just that nobody is looking, and the
 platforms themselves have no incentive to look.
 
-## What plan B does
+## What waffled does
 
 Two things, sharing one engine.
 
 **Pre-send checking.** A marketer hands over a capture of their campaign draft
-(a HAR file, or a click in the browser extension). plan B parses the campaign
+(a HAR file, or a click in the browser extension). waffled parses the campaign
 out of it, runs a fixed rule suite, and returns a verdict: do not send, send but
 read this, or clear. Every finding names the rule, the severity, and the
 evidence.
 
-**The paid audit.** plan B pulls historical send statistics from the vendor's
+**The paid audit.** waffled pulls historical send statistics from the vendor's
 documented read-only APIs, computes what the observed failures actually cost in
 rupees, and renders a self-contained HTML report. That report is the phase-1
 deliverable, the thing a customer pays for.
 
 ## The name
 
-The product is called **plan B**, a deliberate working name (pavan, 14 aug 2026)
+The product is called **waffled**, a deliberate working name (pavan, 14 aug 2026)
 used everywhere including the product surface and the audit report, until a final
 name is chosen. Renaming is a template and parameter change only: the report's
-`prepared_by` argument defaults to `"plan B"` and nothing else hardcodes it. A
+`prepared_by` argument defaults to `"waffled"` and nothing else hardcodes it. A
 test pins this, including the rule that the retired brand name never appears in
 any output ([`test_naming_rules`](../tests/test_report.py)).
 

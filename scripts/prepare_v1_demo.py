@@ -19,17 +19,17 @@ def main():
     if destination.exists():
         print(f"demo login already saved at {destination}")
         return
-    email = f"planb-demo-{uuid.uuid4().hex[:10]}@example.test"
+    email = f"waffled-demo-{uuid.uuid4().hex[:10]}@example.test"
     password = secrets.token_urlsafe(24)
     response = httpx.post(os.environ["SUPABASE_URL"] + "/auth/v1/admin/users",
         headers={"apikey": os.environ["SUPABASE_SERVICE_ROLE_KEY"],
                  "Authorization": "Bearer " + os.environ["SUPABASE_SERVICE_ROLE_KEY"]},
         json={"email": email, "password": password, "email_confirm": True,
-              "user_metadata": {"purpose": "planB V1 synthetic demo"}}, timeout=20)
+              "user_metadata": {"purpose": "waffled V1 synthetic demo"}}, timeout=20)
     response.raise_for_status()
     user_id = response.json()["id"]
     with scoped_connection(user_id) as conn:
-        org_id = str(conn.execute("SELECT create_organization(%s) AS id", ("planB demo studio",)).fetchone()["id"])
+        org_id = str(conn.execute("SELECT create_organization(%s) AS id", ("waffled demo studio",)).fetchone()["id"])
     destination.parent.mkdir(exist_ok=True)
     destination.write_text(json.dumps({"url": "http://127.0.0.1:8321", "email": email,
         "password": password, "user_id": user_id, "org_id": org_id,

@@ -7,10 +7,10 @@ async function planbGetSession(forceRefresh = false, previousAccess = "") {
 }
 
 async function planbAuthedFetch(server, path, options = {}, expectedIdentity = "") {
-  if (!path.startsWith("/api/") || path.includes("\\")) throw new Error("invalid planB API path");
+  if (!path.startsWith("/api/") || path.includes("\\")) throw new Error("invalid waffled API path");
   let session = await planbGetSession();
-  if (!session) throw new Error("sign in on the planB website in this browser; the extension connects automatically");
-  if (new URL(server).origin !== session.server) throw new Error("the planB website address changed; reconnect and try again");
+  if (!session) throw new Error("sign in on the waffled website in this browser; the extension connects automatically");
+  if (new URL(server).origin !== session.server) throw new Error("the waffled website address changed; reconnect and try again");
   const send = () => {
     if (expectedIdentity && session.me.email + ":" + session.me.org_id !== expectedIdentity) {
       throw new Error("your website account or workspace changed; reconnect before checking");

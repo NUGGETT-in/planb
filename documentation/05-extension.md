@@ -1,6 +1,6 @@
 # 5. The browser extension
 
-The maintained extension is **v0.2.2**. The V1 product direction updated on
+The maintained extension is **v0.2.3**. The V1 product direction updated on
 9 September 2026 is automatic capture, website sign-in reuse and a panel limited
 to MoEngage. This supersedes the older opt-in-by-default capture and independent
 extension login descriptions in the August planning snapshots.
@@ -16,7 +16,7 @@ The website also packages the runtime at `GET /extension/download`.
 | `shared.js` | Registration definitions, automatic-on default, MoEngage host guard, bounded single-campaign buffer and freshness helpers |
 | `background.js` | Tab-specific panel enable/disable, persistent capture settings, per-tab session buffers, cleanup and trusted panel message boundary |
 | `session.js` | Worker-only website cookie access, server validation, Supabase token refresh and workspace selection |
-| `auth.js` | Panel-to-worker session requests and authenticated planB API calls; no credentials form or separate session |
+| `auth.js` | Panel-to-worker session requests and authenticated waffled API calls; no credentials form or separate session |
 | `tap.js` | Passive wrappers around fetch/XHR in the page world; successful matching responses only |
 | `bridge.js` | Idempotent isolated-world relay; immediate pause/resume control |
 | `badge.js` | Self-contained shadow DOM presence; no host-page reads, requests or navigation |
@@ -87,4 +87,4 @@ fakes. Live unpacked Chrome/MoEngage acceptance is still a separate check.
 Official API references: [tab-specific side panels](https://developer.chrome.com/docs/extensions/reference/api/sidePanel)
 and [Chrome cookies](https://developer.chrome.com/docs/extensions/reference/api/cookies).
 
-In v0.2.2, template metadata updates invalidate the current verdict even when the draft itself is unchanged. The server's MoEngage ruleset v9 selects metadata by the saved draft's template ID, independent of capture order.
+Since v0.2.2, template metadata updates invalidate the current verdict even when the draft itself is unchanged. The server's MoEngage ruleset v9 selects metadata by the saved draft's template ID, independent of capture order.
