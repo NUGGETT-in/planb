@@ -200,6 +200,25 @@ def test_pilot_gate_applies_to_direct_rpc_without_changing_global_settings(org):
             assert conn.execute("SELECT create_organization('approved pilot') AS id").fetchone()["id"]
 
 
+@pytest.mark.parametrize("role", ["anon", "authenticated"])
+def test_migration_ledger_is_private_and_admin_readable(supabase_env, role):
+    from tests.conftest import require_stack
+    from app.db import service_connection
+    import psycopg
+    require_stack(supabase_env)
+    with service_connection() as conn:
+        with conn.transaction(force_rollback=True):
+            assert conn.execute("SELECT relrowsecurity FROM pg_class WHERE oid='public.applied_migration'::regclass").fetchone()["relrowsecurity"]
+            conn.execute("SELECT filename FROM public.applied_migration LIMIT 1")
+            conn.execute(psycopg.sql.SQL("SET LOCAL ROLE {}").format(psycopg.sql.Identifier(role)))
+            for query in ("SELECT * FROM public.applied_migration", "INSERT INTO public.applied_migration(filename) VALUES ('forged')",
+                          "UPDATE public.applied_migration SET filename='forged'", "DELETE FROM public.applied_migration",
+                          "TRUNCATE public.applied_migration"):
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    with conn.transaction():
+                        conn.execute(query)
+
+
 def test_pilot_waiting_page_hides_workspace_creation(monkeypatch):
     from app import auth, server
     monkeypatch.setattr(auth, "_verify", lambda token: auth.CurrentUser("test-user", "pilot@example.test"))

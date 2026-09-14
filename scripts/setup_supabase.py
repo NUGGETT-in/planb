@@ -81,6 +81,8 @@ def main() -> None:
                     filename text primary key,
                     applied_at timestamptz not null default now()
                 )""")
+            cur.execute("alter table public.applied_migration enable row level security")
+            cur.execute("revoke all on table public.applied_migration from public, anon, authenticated")
             cur.execute("select filename from applied_migration")
             already = {row[0] for row in cur.fetchall()}
         conn.commit()

@@ -468,7 +468,7 @@ mistake the gap for an unfinished feature.
 **The seam got used.** The store's docstring used to name Postgres as the
 production plan and itself as where that swap would happen; it now says
 Postgres, via `app/db.py`'s `scoped_connection`, and every query is still
-plain SQL - twelve tables now, three of them the tenancy layer, still no ORM.
+plain SQL - thirteen tables now, three of them the tenancy layer, still no ORM.
 
 Next: [03-check-pipeline.md](03-check-pipeline.md).
 
@@ -478,3 +478,5 @@ Next: [03-check-pipeline.md](03-check-pipeline.md).
 | GET | `/auth/recovery` | Request a recovery email and set a new password after token validation. |
 
 `pilot_access` holds the server-managed pilot switch and approved workspace-creator emails. Clients cannot write it; the creation RPC enforces it too.
+
+The administrator-only `applied_migration` ledger records Python bootstrap migrations. It has RLS enabled and no public, anon or authenticated table privileges. Supabase CLI installs create the same protected ledger; the CLI keeps its own migration history separately.
