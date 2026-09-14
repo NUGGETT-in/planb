@@ -2,6 +2,14 @@
 
 Target: invite the first pilot customers before 15 September, with the go/no-go review on 14 September. This is a target conditional on hosting, Google setup, email delivery and real campaign acceptance; code completion alone is not a live launch.
 
+**September 14 decision:** complete and demonstrate the customer workflow locally first. Hosting follows the local acceptance demonstration; a domain is not required for this step. The company owner can access Google Cloud and Supabase using pavan@nuggett.in.
+
+## Local acceptance first
+
+Start `start-waffled.bat`, then run `.venv-win/Scripts/python.exe scripts/preflight.py --local --online --json` from the repository. This checks local settings, schema/storage, Google token encryption and whether the Google provider is enabled. It does not require production hosting or enable the shared database's pilot gate. Without `--online`, it only inspects configuration. Reports omit secret values.
+
+A passing report is configuration evidence only. Complete the private-sheet and Chrome/MoEngage walkthrough below at `http://127.0.0.1:8321`, with the local callback URLs from `docs/v1-demo-guide.md` configured in Supabase. Record actual saved run links. Google provider availability alone does not prove OAuth consent, Drive API access or a successful import.
+
 ## Customer experience
 
 An invited customer signs in, connects their own Google account, imports an approved sheet and creates/saves a draft in MoEngage. The extension uses the same website login, captures supported responses locally and checks the draft on a user click. waffled compares it to the imported snapshot, explains findings and saves history. No campaign is sent or edited by waffled. After editing a campaign, the marketer saves and reloads it themselves. The extension never reloads a tab.
@@ -23,11 +31,11 @@ Do not share passwords or private keys in chat. Enter them in the provider dashb
 - Password recovery: /auth/recovery requests a link and updates the password through Supabase. Recovery tokens are removed from the URL immediately, remain in memory and are checked before the password form is enabled.
 - Extension 0.2.3: /extension/download embeds PLANB_BASE_URL and the exact authentication provider in config.js and manifest permissions. Hosted packages exclude local website cookies. A fresh download automatically uses the hosted origin.
 - Durable files: PLANB_STORAGE_DIR contains raw_uploads, raw_briefs, raw_collect and data. Existing development paths remain compatible.
-- Startup configuration checks refuse missing production secrets, an insecure base URL, relative storage paths or the development region override.
+- Startup configuration checks refuse missing production secrets, insecure website/provider origins, relative storage paths, the development region override or PLANB_INVITE_ONLY other than 1. Production readiness independently requires the database pilot gate to be enabled.
 - /healthz is process liveness. /readyz checks applied migrations, database access, storage writes and the configured pilot gate. It returns a generic 503 when unavailable.
 - Invitation gate: pilot_access is RLS protected with no client write access. create_organization also checks the gate for direct Supabase RPC calls. Approved workspace creators can bootstrap teams; teammates join existing workspaces through invitations. Existing workspaces are preserved.
 - Dockerfile, compose.production.yml, deploy/Caddyfile and deploy/production.env.example prepare an HTTPS deployment. Docker/Compose validation runs in CI because Docker is unavailable on this Windows host.
-- scripts/preflight.py checks configuration without printing secret values.
+- scripts/preflight.py checks configuration without printing secret values. Its default checks every required production setting even from a development shell; --local selects local acceptance configuration and --json emits a machine-readable report.
 
 ## Deployment runbook (server administrator)
 
