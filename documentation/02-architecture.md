@@ -472,7 +472,7 @@ plain SQL - twelve tables now, three of them the tenancy layer, still no ORM.
 
 Next: [03-check-pipeline.md](03-check-pipeline.md).
 
-| [`deployment.py`](../app/deployment.py) | 115 | Production validation, durable storage paths, readiness and origin-specific extension packages. |
+| [`deployment.py`](../app/deployment.py) | 134 | Production validation, durable storage paths, readiness and origin-specific extension packages. |
 
 | GET | `/readyz` | Database, migration and durable-storage readiness; generic 503 on failure. |
 | GET | `/auth/recovery` | Request a recovery email and set a new password after token validation. |
