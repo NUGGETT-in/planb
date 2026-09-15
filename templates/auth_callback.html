@@ -87,7 +87,10 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ access_token, refresh_token, ...(isSheets ? {nonce, provider_token: fragment.get("provider_token")} : {}) }),
     });
-    if (!response.ok) { const body = await response.json(); throw new Error(body.detail || "could not start a session."); }
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new Error(body.detail || "could not complete sign-in. please try signing in again.");
+    }
     window.location.href = isSheets ? "/connections" : "/";
   } catch (error) {
     fail(error.message);

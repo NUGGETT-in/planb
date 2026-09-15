@@ -1,38 +1,56 @@
 # waffled V1: local acceptance status
 
-Status observed on 14 September 2026. Local demonstration comes before hosting.
+Status observed on 15 September 2026. Local demonstration comes before hosting.
 Implementation and a passing synthetic demo do not establish live integration acceptance.
 
-Local validation: 376 pytest cases passed after the migration-ledger fix, including extension runtime tests. The local health and readiness endpoints both returned HTTP 200 after the suite completed.
+Local validation: 377 pytest cases passed on 15 September, including extension runtime tests and stale database checkout recovery. Local online preflight passed with no configuration errors.
 
 | Area | Implemented and verified | Remaining acceptance |
 | --- | --- | --- |
 | Accounts and workspaces | Email/password login, workspace membership and isolation; owner account exists | Confirm signup/recovery email delivery and complete a real password-reset flow |
-| Google Sheets | Encrypted personal grants, private import pipeline, immutable snapshots and comparison tests | Complete company OAuth setup, consent with the owner account, import a real private sheet and prove reimport/disconnect/expiry behavior |
+| Google Sheets | Real owner login/consent/listing; private five-tab import; changed-sheet reimport; disconnect preserves snapshots and verdicts | Real-time grant expiry rehearsal (expiry handling has automated coverage) |
 | Campaign checks | Five synthetic channel samples, mismatch/correction verdicts, visible missing evidence | Capture real saved MoEngage drafts for each pilot channel and confirm extracted fields |
-| Custom checks | Saved, versioned client checks and per-run evidence | Demonstrate client rule pass/fail against real drafts |
-| History | Original and corrected synthetic verdicts persist with their snapshot/rule versions | Repeat with live Sheets/MoEngage evidence and verify older results remain unchanged |
+| Custom checks | Saved, versioned client checks; browser-verified pass/fail against an actual private Google snapshot and synthetic campaign captures | Repeat with a real saved MoEngage draft |
+| History | Old synthetic verdict stayed clean after the private Google brief changed; a new run used the changed brief and blocked | Repeat with real MoEngage capture evidence |
 | Chrome extension | Automatic local capture, pause/resume, MoEngage-only panel, website-session reuse and logout tests | Install in real Chrome; test campaign switching, fresh saved edits, workspace switching and logout with MoEngage |
-| Data access | Tenant isolation; pilot workspace gate; migration ledger now denies public API reads and writes; local regression suite passes | CI review and operational restore acceptance |
+| Data access | Tenant isolation; pilot workspace gate; migration ledger denies public API reads and writes; ledger fix merged with CI green | Operational restore acceptance |
 | Hosting | Deployment files and production validation exist | Intentionally deferred until local acceptance; then domain, HTTPS, email sender, persistence, monitoring and restore drill |
 
 ## Company setup observed
 
 - Google Cloud project `waffled-508617` was created under `nuggett.in`.
-- Google Drive API is enabled in that project. This alone grants no access to a user's files; OAuth consent and a real import remain pending.
-- Consent branding is prepared as `waffled`, with the owner support contact and external testing audience. Final policy agreement is pending owner confirmation.
-- Supabase Google provider is disabled with no client credentials configured.
-- Supabase Site URL is still `http://localhost:3000`, with no redirect allow list. Configure the actual local app origin and callback/recovery URLs before OAuth acceptance.
+- Google Drive API is enabled. Consent setup is saved with external testing audience and `pavan@nuggett.in` as a test user.
+- Web OAuth client `waffled local pilot` is configured. Supabase Google provider is enabled; credentials remain outside git.
+- Supabase Site URL is `http://127.0.0.1:8321`, with `/auth/callback`, `/auth/callback?**` and `/auth/recovery` allowed on that origin.
+- Real Google sign-in opened the owner's existing workspace. Separate read-only Drive consent returned to connections, which showed the connected owner account and live spreadsheet list.
+- The initial callback exposed a stale database socket. Checkout now validates pooled connections before request work starts; callback errors also handle non-JSON server responses. Transactions are not automatically replayed.
 - Email confirmation is currently off in the shared development project. Do not mistake this for verified email delivery.
 - Never commit OAuth secrets, database credentials, HAR captures or private sheet contents.
 
 ## Next acceptance sequence
 
-1. Finish Google policy agreement, web OAuth client, read-only Drive API setup and Supabase provider configuration.
-2. Configure the exact local callbacks documented in `v1-demo-guide.md`, including recovery.
-3. Sign into waffled and Google with the same real email; import a private test sheet.
+1. Company Google setup and local callbacks are complete; do not recreate the client or replace its secret.
+2. Open the website in Chrome and sign in with the same Google account. Reconnect Sheets if the short-lived grant has expired.
+3. Select an authorised private test sheet with synthetic campaign data and load its snapshot.
 4. In real Chrome, capture a saved MoEngage draft with a known mismatch, run checks, save the correction in MoEngage and manually reload, then run again.
 5. Verify custom checks, missing-evidence reporting and both saved history entries.
 6. Complete recovery-email and extension session/switching acceptance before presenting V1 as ready for a pilot.
 
 Record tester, date, app commit, extension version, channel and saved run link for each real acceptance result. See `../documentation/10-launch.md` for the full test procedure.
+
+## 15 September private-sheet acceptance
+
+Owner account: `pavan@nuggett.in`. A new private synthetic workbook in the owner's
+Drive contains push, sms, email, whatsapp and inapp tabs, one approved 20% campaign
+per tab. Workbook imports require channel-named tabs; a general tab with a channel
+column is not currently supported for XLSX/Google imports.
+
+Using manually uploaded, explicitly synthetic MoEngage-shaped push captures:
+
+- Wrong 50% offer: `/runs/cb41bd38-b364-4a37-929f-b39e19a3b748`, blocked against the Google snapshot.
+- Corrected 20% offer: `/runs/b7ef5c82-650d-4eb7-b30f-c60b95db8582`, clean for the nine evaluated checks, with seven checks visibly unverified.
+- Custom copy-to-sheet rule failed: `/runs/2e88c104-7ad1-4568-9983-6a84952e06b8`; passed on corrected copy: `/runs/54cddc2a-c0b4-4e48-854c-a00923387249`.
+- Changing the private push sheet to 25% and reimporting created snapshot `88273c3cedd4e067`. The previous clean result retained snapshot `93c74e21cd93474f` and warned the sheet had changed. New run `/runs/8402640a-8a00-467d-b2fa-f8e750bd139f` correctly blocked the 20% capture against 25% approval.
+- Restored all approved offers to 20% and reimported. Disconnect removed the connected/listing state while snapshots and saved results remained accessible. The synthetic custom rule was disabled as version 2 after verification.
+
+These are live Google acceptance results, not live MoEngage/Chrome capture proof.

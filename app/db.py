@@ -51,7 +51,10 @@ def _get_pool() -> ConnectionPool:
         check_configured_database(DATABASE_URL)
         # dict_row so every store.py query reads back as {column: value}, the
         # same shape sqlite3.Row gave it before.
+        # Hosted pools can close idle sockets. Validate on checkout before any
+        # request work starts; never replay a transaction after a lost connection.
         _pool = ConnectionPool(DATABASE_URL, min_size=1, max_size=10, open=True,
+                               check=ConnectionPool.check_connection,
                                kwargs={"row_factory": dict_row})
     return _pool
 
