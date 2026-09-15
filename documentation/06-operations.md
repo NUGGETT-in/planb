@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-336 tests across 22 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+337 tests across 22 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
@@ -466,6 +466,6 @@ From [`../CLAUDE.md`](../CLAUDE.md), and it holds:
 
 Next: [07-acknowledgements.md](07-acknowledgements.md).
 
-| [`test_launch.py`](../tests/test_launch.py) | 14 | Hosted origin permissions, production config, persistence, recovery runtime and direct-RPC pilot gate. |
+| [`test_launch.py`](../tests/test_launch.py) | 15 | Hosted origin permissions, production config, persistence, recovery runtime and direct-RPC pilot gate. |
 
 See [the pilot launch runbook](10-launch.md) for durable storage, readiness, invitation-only configuration and production acceptance.
