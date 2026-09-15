@@ -91,7 +91,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 |---|---|---|
 | [`server.py`](../app/server.py) | 1180 | FastAPI app, 53 routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 274 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
-| [`db.py`](../app/db.py) | 81 | The connection pool. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
+| [`db.py`](../app/db.py) | 84 | The connection pool. Validates idle connections before checkout. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |
 | [`auth.py`](../app/auth.py) | 168 | Verifies a supabase session (bearer token for the api/extension, cookies with silent refresh for the browser pages) and resolves which organisation(s) a request acts within. |
 | [`acknowledge.py`](../app/acknowledge.py) | 94 | A marketer marking a finding intentional, applied when a run is read and never written into it. Also totals a run's saving, counting only findings still outstanding. |

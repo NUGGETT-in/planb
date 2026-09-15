@@ -172,7 +172,7 @@ def test_recovery_runtime_behaviour():
     node = shutil.which("node")
     if not node:
         pytest.skip("node required for recovery browser-logic tests")
-    result = subprocess.run([node, "--test", "tests/js/recovery.cjs"], cwd=deployment.ROOT,
+    result = subprocess.run([node, "--test", "tests/js/recovery.cjs", "tests/js/auth_callback.cjs"], cwd=deployment.ROOT,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
 
