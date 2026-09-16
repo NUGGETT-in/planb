@@ -28,6 +28,77 @@ let resultStamp = 0;
 let autocapture = PLANB_AUTOCAPTURE_DEFAULT;
 // a check in flight - guards against a second click starting a second one.
 let checking = false;
+let selectedBriefId = "";
+let selectedBriefName = "";
+let sheetBusy = false;
+let sheetPage = "";
+let sheetVersion = 0;
+
+async function loadSheets(more = false) {
+  if (sheetBusy || !signedIn) return;
+  const identity = accountIdentity, version = ++sheetVersion;
+  el("sheet-status").textContent = "loading your sheets...";
+  try {
+    const response = await planbAuthedFetch(currentServer(), "/api/google/sheets" +
+      (more && sheetPage ? "?page_token=" + encodeURIComponent(sheetPage) : ""), {}, identity);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "could not load sheets. reconnect Google on the website");
+    if (identity !== accountIdentity || version !== sheetVersion) return;
+    const select = el("sheet-select");
+    if (!more) {
+      select.innerHTML = "";
+      const empty = document.createElement("option");
+      empty.value = ""; empty.textContent = "choose a sheet"; select.appendChild(empty);
+    }
+    for (const file of data.files || []) {
+      const option = document.createElement("option");
+      option.value = file.id; option.textContent = file.name; select.appendChild(option);
+    }
+    sheetPage = data.next_page_token || "";
+    el("sheet-more").hidden = !sheetPage;
+    select.disabled = !data.connection?.connected;
+    el("sheet-load").disabled = !data.connection?.connected || sheetBusy || checking;
+    if (!selectedBriefId && data.snapshot) {
+      selectedBriefId = data.snapshot.brief_id; selectedBriefName = data.snapshot.filename;
+    }
+    el("sheet-status").textContent = selectedBriefId
+      ? "selected snapshot: " + selectedBriefName + ". choose and load a sheet to change it."
+      : data.connection?.connected ? "choose a sheet, then load its approved campaign details."
+      : "connect Google on the website, then return here and refresh. saved snapshots remain usable.";
+  } catch (error) {
+    if (identity === accountIdentity && version === sheetVersion) el("sheet-status").textContent = error.message;
+  }
+}
+
+el("sheet-refresh").addEventListener("click", () => loadSheets());
+el("sheet-more").addEventListener("click", () => loadSheets(true));
+el("sheet-connect").addEventListener("click", () => chrome.tabs.create({url: currentServer() + "/connections"}));
+el("sheet-load").addEventListener("click", async () => {
+  if (!signedIn || sheetBusy || checking) return;
+  const id = el("sheet-select").value;
+  if (!id) { el("sheet-status").textContent = "choose a sheet first."; return; }
+  const identity = accountIdentity, version = ++sheetVersion;
+  sheetBusy = true; el("sheet-load").disabled = true;
+  el("sheet-status").textContent = "saving the selected sheet snapshot...";
+  await refresh();
+  try {
+    const body = new FormData(); body.append("sheet_id", id);
+    const response = await planbAuthedFetch(currentServer(), "/api/google/sheets/import", {method:"POST",body}, identity);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail || "could not import that sheet");
+    if (identity !== accountIdentity || version !== sheetVersion) return;
+    selectedBriefId = data.brief_id;
+    selectedBriefName = data.filename;
+    clearResult();
+    el("sheet-status").textContent = "selected snapshot: " + data.filename + " · " + data.campaigns + " campaigns. run the checks to compare.";
+  } catch (error) {
+    if (identity === accountIdentity && version === sheetVersion) el("sheet-status").textContent = error.message;
+    } finally {
+      sheetBusy = false; el("sheet-load").disabled = !signedIn;
+      if (identity !== accountIdentity && signedIn) await loadSheets();
+      await refresh();
+  }
+});
 // the verdict of the check on screen. acknowledging redraws the outstanding
 // line, and that line reads differently when there was nothing to tick.
 let lastVerdict = "";
@@ -93,7 +164,7 @@ async function refresh() {
     sayFreshness(stamp ? "a newer draft or template was captured. run the checks for an updated verdict." : "waiting for this campaign's draft.");
   }
   lastCaptureStamp = stamp;
-  el("run").disabled = !signedIn || checking || !planbNewestDraft(list);
+  el("run").disabled = !signedIn || checking || sheetBusy || !planbNewestDraft(list);
   el("clear").disabled = checking || !list.length;
 }
 
@@ -111,7 +182,7 @@ function toHar(list) {
   return {
     log: {
       version: "1.2",
-      creator: { name: "waffled extension", version: "0.2.3" },
+      creator: { name: "waffled extension", version: "0.2.4" },
       entries: list.map((e) => ({
         request: { method: "GET", url: e.url, headers: [] },
         response: {
@@ -396,7 +467,7 @@ el("clear").addEventListener("click", async () => {
 });
 
 el("run").addEventListener("click", async () => {
-  if (checking || !signedIn) return;
+  if (checking || sheetBusy || !signedIn) return;
   checking = true;
   el("run").disabled = true;
   el("error").textContent = "";
@@ -416,6 +487,7 @@ el("run").addEventListener("click", async () => {
     const body = new FormData();
     body.append("file", new Blob([JSON.stringify(toHar(list))], { type: "application/json" }), "extension-capture.har");
     body.append("vendor", "moengage");
+    if (selectedBriefId) body.append("brief_id", selectedBriefId);
     if (el("livelinks").checked) body.append("network", "1");
     const response = await planbAuthedFetch(server, "/api/check", { method: "POST", body }, identity);
     if (!response.ok) {
@@ -455,6 +527,10 @@ el("autocapture").addEventListener("change", async () => {
 function setSignedOut(message) {
   signedIn = false;
   accountIdentity = "";
+  selectedBriefId = ""; selectedBriefName = ""; sheetPage = ""; ++sheetVersion;
+  el("sheet-select").innerHTML = "";
+  el("sheet-select").disabled = true; el("sheet-load").disabled = true;
+  el("sheet-status").textContent = "connect your website account to choose a sheet.";
   clearResult();
   el("loginview").hidden = false;
   el("sessionview").hidden = true;
@@ -464,9 +540,17 @@ function setSignedOut(message) {
 
 function setSignedIn(me) {
   const identity = me.email + ":" + me.org_id;
-  if (identity !== accountIdentity) clearResult();
+  const changed = identity !== accountIdentity;
+    if (changed) {
+      clearResult(); selectedBriefId = ""; selectedBriefName = ""; sheetPage = ""; ++sheetVersion;
+      el("sheet-select").innerHTML = "";
+      el("sheet-select").disabled = true; el("sheet-load").disabled = true;
+      el("sheet-more").hidden = true;
+      el("sheet-status").textContent = "loading your sheets...";
+    }
   accountIdentity = identity;
   signedIn = true;
+  if (changed) loadSheets();
   el("loginview").hidden = true;
   el("sessionview").hidden = false;
   el("who-email").textContent = me.email;
@@ -546,8 +630,8 @@ chrome.storage.local.onChanged.addListener((changes) => {
     refresh();
   }
 });
-chrome.tabs.onActivated.addListener((info) => {
-  if (info.tabId === tabId) { refresh(); bootAuth(); }
+chrome.tabs.onActivated.addListener(async (info) => {
+  if (info.tabId === tabId) { await refresh(); await bootAuth(); await loadSheets(); }
 });
 
 (async () => {

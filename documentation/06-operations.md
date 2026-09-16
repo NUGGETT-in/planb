@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-344 tests across 22 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+353 tests across 22 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
@@ -96,12 +96,12 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 17 | Automatic capture: the one-campaign buffer rule, the consent defaults, and that no part of the extension ever reloads a tab |
 | [`test_panel_render.py`](../tests/test_panel_render.py) | 8 | What the panel draws: the brief checks counted rather than repeated, an empty checklist saying why it is empty, and no finding ever filtered out |
 | [`test_invites.py`](../tests/test_invites.py) | 24 | Invite links: the token is unguessable and expires, an expired invite joins nobody, a bad link reveals nothing, the wrong signed-in person is refused, re-inviting replaces rather than stacks, acceptance is ordered, inviting an existing member is refused, only an admin can invite or change a role, the last admin cannot demote themselves, and mail failures are reported rather than swallowed |
-| [`test_google_auth.py`](../tests/test_google_auth.py) | 10 | Google sign-in: the callback answers without a session, never reads a token server-side, the authorize url is built from our own project url, the return url is our own origin, tokens leave the address bar, and a refusal is reported as google gave it |
+| [`test_google_auth.py`](../tests/test_google_auth.py) | 11 | Google sign-in, callback safety and replacement of dead idle database connections before a request starts |
 | [`test_pricing.py`](../tests/test_pricing.py) | 14 | What a catch was worth: sized on the account's own history, the median so one giant campaign cannot distort it, no figure at all without a basis, compliance rules left uncosted, and an acknowledged finding stops counting |
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
 | [`test_extension_v1.py`](../tests/test_extension_v1.py) | 1 | extension runtime lifecycle and website session |
-| [`test_v1.py`](../tests/test_v1.py) | 24 | Five-channel acceptance, custom rules, immutability, Google protocol errors, tenant isolation and browser session security |
+| [`test_v1.py`](../tests/test_v1.py) | 26 | Five-channel acceptance, custom rules, immutability, Google protocol errors, tenant isolation and browser session security |
 
 The database tests need the local supabase stack (`npx supabase start` -
 Docker) and the four `SUPABASE_*`/`DATABASE_URL` env vars from `.env.example`
@@ -466,6 +466,6 @@ From [`../CLAUDE.md`](../CLAUDE.md), and it holds:
 
 Next: [07-acknowledgements.md](07-acknowledgements.md).
 
-| [`test_launch.py`](../tests/test_launch.py) | 9 | Hosted origin permissions, production config, persistence, recovery runtime and direct-RPC pilot gate. |
+| [`test_launch.py`](../tests/test_launch.py) | 15 | Hosted origin permissions, production config, persistence, recovery runtime and direct-RPC pilot gate. |
 
 See [the pilot launch runbook](10-launch.md) for durable storage, readiness, invitation-only configuration and production acceptance.

@@ -22,7 +22,7 @@
 </head>
 <body class="auth-page">
 <div class="card">
-  <div class="wordmark">{% include "brand-mark.html" %}waffled</div>
+  <div class="wordmark" aria-label="waffled">{% include "brand-mark.html" %}<span aria-hidden="true">affled</span></div>
   {% if creation_allowed %}
   <div class="sub">signed in as {{ email }}. no organisation yet - name yours to get started. teammates join by being invited to it once it exists.</div>
   <form method="post" action="/onboarding">

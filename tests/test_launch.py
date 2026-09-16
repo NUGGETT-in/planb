@@ -43,6 +43,7 @@ def test_storage_root_preserves_archive_layout(monkeypatch, tmp_path):
 def test_production_rejects_missing_key_and_region_override(monkeypatch, tmp_path):
     from cryptography.fernet import Fernet
     monkeypatch.setenv("ENV", "production")
+    monkeypatch.setenv("PLANB_INVITE_ONLY", "1")
     monkeypatch.setenv("PLANB_BASE_URL", "https://pilot.example.test")
     monkeypatch.setenv("PLANB_STORAGE_DIR", str(tmp_path))
     monkeypatch.setenv("SUPABASE_URL", "https://auth.example.test")
@@ -58,6 +59,90 @@ def test_production_rejects_missing_key_and_region_override(monkeypatch, tmp_pat
     monkeypatch.delenv("PLANB_ALLOW_NON_INDIA_DB")
     deployment.validate_production()
     assert (tmp_path / "raw_briefs").is_dir()
+
+
+@pytest.mark.parametrize("value", [None, "0", "true", ""])
+def test_production_cannot_omit_or_disable_the_pilot_gate(monkeypatch, value):
+    monkeypatch.setenv("ENV", "production")
+    if value is None:
+        monkeypatch.delenv("PLANB_INVITE_ONLY", raising=False)
+    else:
+        monkeypatch.setenv("PLANB_INVITE_ONLY", value)
+    with pytest.raises(ValueError, match="PLANB_INVITE_ONLY must be 1"):
+        deployment.validate_production()
+
+
+@pytest.mark.parametrize("provider", ["https://owner:private@auth.example.test", "https://auth.example.test/path", "http://localhost:54321"])
+def test_production_provider_errors_are_redacted(monkeypatch, provider):
+    monkeypatch.setenv("SUPABASE_URL", provider)
+    errors = deployment.production_config_errors()
+    assert any("SUPABASE_URL must be a public HTTPS origin" in message for message in errors)
+    assert provider not in " ".join(errors)
+    assert "private@" not in " ".join(errors)
+
+
+def test_preflight_checks_all_missing_settings_even_in_development(monkeypatch, tmp_path, capsys):
+    from scripts import preflight
+    for name in ("SUPABASE_URL", "SUPABASE_ANON_KEY", "DATABASE_URL", "PLANB_BASE_URL", "PLANB_TOKEN_KEY", "PLANB_INVITE_ONLY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("ENV", "development")
+    destination = tmp_path / "not-created-by-preflight"
+    monkeypatch.setenv("PLANB_STORAGE_DIR", str(destination))
+    assert preflight.main(["--json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["configuration_ready"] is False
+    assert report["online_checks_run"] is False
+    for name in ("ENV", "SUPABASE_URL", "PLANB_TOKEN_KEY", "PLANB_INVITE_ONLY"):
+        assert name in " ".join(report["errors"])
+    assert not destination.exists()
+
+
+@pytest.mark.parametrize("gate", [None, {"invite_only": False}, {"invite_only": True}])
+def test_production_readiness_checks_database_gate_without_an_env_opt_in(monkeypatch, tmp_path, gate):
+    from app import db
+    monkeypatch.setenv("ENV", "production")
+    monkeypatch.delenv("PLANB_INVITE_ONLY", raising=False)
+    monkeypatch.setenv("PLANB_STORAGE_DIR", str(tmp_path))
+    class Connection:
+        @contextmanager
+        def transaction(self):
+            yield self
+        def execute(self, query):
+            self.query = query
+            return self
+        def fetchall(self):
+            assert "applied_migration" in self.query
+            return [{"filename": p.name} for p in (deployment.ROOT / "supabase" / "migrations").glob("*.sql")]
+        def fetchone(self):
+            assert "pilot_access" in self.query
+            return gate
+    class Pool:
+        @contextmanager
+        def connection(self, **kwargs):
+            yield Connection()
+    monkeypatch.setattr(db, "_get_pool", Pool)
+    assert deployment.readiness() is bool(gate and gate["invite_only"])
+
+
+def test_local_preflight_does_not_require_hosting_but_reports_google_blocker(monkeypatch, capsys):
+    from scripts import preflight
+    from app import google_sheets, v1
+    monkeypatch.setenv("ENV", "development")
+    monkeypatch.setenv("SUPABASE_URL", "https://auth.example.test")
+    monkeypatch.setenv("SUPABASE_ANON_KEY", "test-public-key")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://localhost/test")
+    for name in ("PLANB_BASE_URL", "PLANB_STORAGE_DIR", "PLANB_TOKEN_KEY", "PLANB_INVITE_ONLY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(preflight, "readiness", lambda: True)
+    monkeypatch.setattr(google_sheets, "cipher", lambda: None)
+    monkeypatch.setattr(v1, "google_enabled", lambda: False)
+    assert preflight.main(["--local", "--online", "--json"]) == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["target"] == "local"
+    assert report["errors"] == ["Google provider is disabled or unavailable; live Sheets acceptance is pending"]
+    monkeypatch.setattr(v1, "google_enabled", lambda: True)
+    assert preflight.main(["--local", "--online", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["configuration_ready"] is True
 
 
 def test_readiness_does_not_expose_database_errors(monkeypatch):
@@ -87,7 +172,7 @@ def test_recovery_runtime_behaviour():
     node = shutil.which("node")
     if not node:
         pytest.skip("node required for recovery browser-logic tests")
-    result = subprocess.run([node, "--test", "tests/js/recovery.cjs"], cwd=deployment.ROOT,
+    result = subprocess.run([node, "--test", "tests/js/recovery.cjs", "tests/js/auth_callback.cjs"], cwd=deployment.ROOT,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
 
@@ -113,6 +198,25 @@ def test_pilot_gate_applies_to_direct_rpc_without_changing_global_settings(org):
             conn.execute("SET LOCAL role authenticated")
             assert conn.execute("SELECT workspace_creation_allowed() AS ok").fetchone()["ok"]
             assert conn.execute("SELECT create_organization('approved pilot') AS id").fetchone()["id"]
+
+
+@pytest.mark.parametrize("role", ["anon", "authenticated"])
+def test_migration_ledger_is_private_and_admin_readable(supabase_env, role):
+    from tests.conftest import require_stack
+    from app.db import service_connection
+    import psycopg
+    require_stack(supabase_env)
+    with service_connection() as conn:
+        with conn.transaction(force_rollback=True):
+            assert conn.execute("SELECT relrowsecurity FROM pg_class WHERE oid='public.applied_migration'::regclass").fetchone()["relrowsecurity"]
+            conn.execute("SELECT filename FROM public.applied_migration LIMIT 1")
+            conn.execute(psycopg.sql.SQL("SET LOCAL ROLE {}").format(psycopg.sql.Identifier(role)))
+            for query in ("SELECT * FROM public.applied_migration", "INSERT INTO public.applied_migration(filename) VALUES ('forged')",
+                          "UPDATE public.applied_migration SET filename='forged'", "DELETE FROM public.applied_migration",
+                          "TRUNCATE public.applied_migration"):
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    with conn.transaction():
+                        conn.execute(query)
 
 
 def test_pilot_waiting_page_hides_workspace_creation(monkeypatch):

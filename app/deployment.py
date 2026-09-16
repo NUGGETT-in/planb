@@ -35,29 +35,48 @@ def website_origin(value):
         raise ValueError("use an HTTPS website origin without a path (HTTP is local-only)") from None
 
 
-def validate_production():
-    if os.environ.get("ENV") != "production":
-        return
+def production_config_errors():
+    """Inspect launch settings without creating files or revealing their values."""
+    errors = []
     required = ("SUPABASE_URL", "SUPABASE_ANON_KEY", "DATABASE_URL", "PLANB_BASE_URL",
                 "PLANB_TOKEN_KEY", "PLANB_STORAGE_DIR")
     missing = [name for name in required if not os.environ.get(name)]
     if missing:
-        raise ValueError("production configuration missing: " + ", ".join(missing))
-    origin = website_origin(os.environ["PLANB_BASE_URL"])
-    if not origin.startswith("https://") or urlsplit(origin).hostname in ("localhost", "127.0.0.1"):
-        raise ValueError("PLANB_BASE_URL must be the public HTTPS website origin")
-    if not os.environ["SUPABASE_URL"].startswith("https://"):
-        raise ValueError("production SUPABASE_URL must use HTTPS")
-    try:
-        Fernet(os.environ["PLANB_TOKEN_KEY"])
-    except (ValueError, TypeError):
-        raise ValueError("PLANB_TOKEN_KEY must be a valid Fernet key") from None
-    if not Path(os.environ["PLANB_STORAGE_DIR"]).is_absolute():
-        raise ValueError("PLANB_STORAGE_DIR must be an absolute persistent-volume path")
+        errors.append("production configuration missing: " + ", ".join(missing))
+    if os.environ.get("PLANB_INVITE_ONLY") != "1":
+        errors.append("PLANB_INVITE_ONLY must be 1 for the invited pilot")
+    for name in ("PLANB_BASE_URL", "SUPABASE_URL"):
+        if os.environ.get(name):
+            try:
+                origin = website_origin(os.environ[name])
+                if not origin.startswith("https://") or urlsplit(origin).hostname in ("localhost", "127.0.0.1"):
+                    raise ValueError
+            except ValueError:
+                errors.append(name + " must be a public HTTPS origin without credentials or a path")
+    if os.environ.get("PLANB_TOKEN_KEY"):
+        try:
+            Fernet(os.environ["PLANB_TOKEN_KEY"])
+        except (ValueError, TypeError):
+            errors.append("PLANB_TOKEN_KEY must be a valid Fernet key")
+    if os.environ.get("PLANB_STORAGE_DIR") and not Path(os.environ["PLANB_STORAGE_DIR"]).is_absolute():
+        errors.append("PLANB_STORAGE_DIR must be an absolute persistent-volume path")
     if os.environ.get("PLANB_ALLOW_NON_INDIA_DB"):
-        raise ValueError("remove the development database-region override before production")
-    from app.residency import check_configured_database
-    check_configured_database(os.environ["DATABASE_URL"])
+        errors.append("remove the development database-region override before production")
+    elif os.environ.get("DATABASE_URL"):
+        from app.residency import check_configured_database, ResidencyError
+        try:
+            check_configured_database(os.environ["DATABASE_URL"])
+        except ResidencyError:
+            errors.append("DATABASE_URL must use the approved Mumbai region or a local test database")
+    return errors
+
+
+def validate_production():
+    if os.environ.get("ENV") != "production":
+        return
+    errors = production_config_errors()
+    if errors:
+        raise ValueError("; ".join(errors))
     for name in ("raw_uploads", "raw_briefs", "raw_collect", "data"):
         storage_path(name).mkdir(parents=True, exist_ok=True)
 
@@ -99,7 +118,7 @@ def readiness():
                 expected = {p.name for p in (ROOT / "supabase" / "migrations").glob("*.sql")}
                 if not expected.issubset(applied):
                     return False
-                if os.environ.get("PLANB_INVITE_ONLY") == "1":
+                if os.environ.get("ENV") == "production" or os.environ.get("PLANB_INVITE_ONLY") == "1":
                     row = conn.execute("SELECT invite_only FROM pilot_access WHERE singleton").fetchone()
                     if not row or not row["invite_only"]:
                         return False

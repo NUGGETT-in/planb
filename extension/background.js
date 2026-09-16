@@ -107,9 +107,28 @@ chrome.tabs.onUpdated.addListener((tabId, info, tab) => {
   if (info.status === "loading" || info.url) {
     const navigatedAt = Date.now();
     queue(async () => {
+      const targetCampaign = info.status !== "loading" && info.url && MOENGAGE_TAB.test(info.url) ? planbEditorCampaign(info.url) : null;
+      if (targetCampaign) {
+        const key = "cap_" + tabId;
+        const got = await chrome.storage.session.get([key, "meta_" + tabId]);
+        const list = got[key] || [];
+        // Preserve a draft already captured for this route, including a fetch
+        // that completed before Chrome reported the SPA URL change.
+        if (list.some((e) => planbCampaignOf(e.url) === targetCampaign)) {
+          await bump(tabId, () => ({ targetCampaign, navigatedAt: 0 }));
+          return;
+        }
+        await clearTab(tabId);
+        await bump(tabId, () => ({ targetCampaign, navigatedAt: 0,
+          ready: !!got["meta_" + tabId]?.ready }));
+        return;
+      }
       await clearTab(tabId);
       if (MOENGAGE_TAB.test(tab.url || "")) await bump(tabId, () => ({ navigatedAt }));
     });
+  }
+  if (info.status === "complete" && MOENGAGE_TAB.test(tab.url || "")) {
+    autocaptureOn().then((enabled) => injectTab(tab, enabled)).catch(console.warn);
   }
 });
 chrome.tabs.onRemoved.addListener((tabId) => queue(() => clearTab(tabId)));
@@ -134,6 +153,12 @@ async function bufferCapture(tabId, msg) {
   if (!(await isArmed()) || !validCapture(msg)) return;
   const key = "cap_" + tabId;
   const all = await chrome.storage.session.get(null);
+  const targetCampaign = all["meta_" + tabId]?.targetCampaign;
+  if (targetCampaign && planbCampaignOf(msg.url) && planbCampaignOf(msg.url) !== targetCampaign) {
+    const currentTab = await chrome.tabs.get(tabId).catch(() => null);
+    if (planbEditorCampaign(currentTab?.url) !== planbCampaignOf(msg.url)) return;
+    await bump(tabId, () => ({targetCampaign: planbCampaignOf(msg.url), navigatedAt: 0}));
+  }
   const startedAt = Number.isFinite(msg.startedAt) && msg.startedAt > 0 && msg.startedAt <= Date.now()
     ? msg.startedAt : Date.now();
   if (startedAt < (all["meta_" + tabId]?.navigatedAt || 0)) return;

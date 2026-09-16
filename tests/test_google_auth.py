@@ -18,6 +18,24 @@ def _read(*parts: str) -> str:
     return (ROOT.joinpath(*parts)).read_text(encoding="utf-8")
 
 
+def test_database_checkout_replaces_a_dead_idle_connection(monkeypatch, supabase_env):
+    from tests.conftest import require_stack
+    from app import db
+    require_stack(supabase_env)
+    monkeypatch.setattr(db, "_pool", None)
+    pool = db._get_pool()
+    try:
+        with pool.connection() as connection:
+            connection.execute("SELECT 1")
+        # Lose the transport while idle, before the next request starts.
+        connection.pgconn.finish()
+        with pool.connection() as replacement:
+            assert replacement is not connection
+            assert replacement.execute("SELECT 1 AS value").fetchone()["value"] == 1
+    finally:
+        pool.close()
+
+
 def test_the_callback_route_renders_without_a_session(client):
     """someone arriving from google is by definition not signed in yet. the
     callback must answer them, not bounce them to /login."""

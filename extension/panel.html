@@ -25,7 +25,7 @@
   * { box-sizing: border-box; margin: 0; }
   body { font: 13.5px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
          background: var(--bg); color: var(--ink); padding: 16px 14px 20px; }
-  .wordmark { display:flex; align-items:center; gap:9px; font-size:28px; font-weight:800; letter-spacing:-1.2px; }
+  .wordmark { display:flex; align-items:center; gap:2px; font-size:28px; font-weight:800; letter-spacing:-1.2px; }
   .wordmark img { width:34px; height:34px; }
   :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
   .wordmark .dot { color: var(--accent); }
@@ -155,7 +155,8 @@
 </style>
 </head>
 <body>
-  <div class="wordmark"><img src="icons/icon48.png" alt="">waffled</div>
+  <div class="wordmark" aria-label="waffled"><img src="icons/icon48.png" alt="W"><span aria-hidden="true">affled</span></div>
+  <p class="hint">extension v0.2.4</p>
   <p class="tagline">your second pair of eyes, before send.</p>
 
   <div class="card" id="authcard">
@@ -177,6 +178,21 @@
   <a href="#" id="openweb">open workspace, sheets &amp; history →</a>
 
   <div id="mainui">
+  <div class="card">
+    <p class="cardtitle">approved sheet</p>
+    <p id="sheet-status" class="hint" role="status" aria-live="polite">connect your website account to choose a sheet.</p>
+    <label for="sheet-select">your Google Sheets</label>
+    <select id="sheet-select" style="width:100%;padding:9px;margin:8px 0" disabled>
+      <option value="">choose a sheet</option>
+    </select>
+    <div class="row">
+      <button id="sheet-load" disabled>load selected sheet</button>
+      <button id="sheet-refresh" class="ghost">refresh</button>
+      <button id="sheet-more" class="ghost" hidden>more</button>
+    </div>
+    <button id="sheet-connect" class="ghost" style="margin-top:8px">connect Google on website</button>
+    <p class="hint">loading saves a workspace snapshot. this panel checks against that exact snapshot. Google consent opens on the website using your existing sign-in.</p>
+  </div>
   <div class="card">
     <div class="sectionhead">
       <p class="cardtitle">campaign capture</p>

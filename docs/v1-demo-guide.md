@@ -18,6 +18,11 @@ Google Sheets and real campaign captures.
 
 ## Enable Google once
 
+Completed for the local owner pilot on 15 September 2026: company client,
+Supabase Google provider, local callback allow list, real Google login and
+read-only spreadsheet listing. These steps remain here for another environment;
+the existing local client does not need recreating.
+
 1. Create a Google Cloud project (or use your app's existing project), enable
    **Google Drive API**, and configure the OAuth consent screen. During testing,
    add the Google account you will demonstrate with as a test user.
@@ -53,6 +58,19 @@ existing sheet snapshots remain usable.
 
 ## Real MoEngage rehearsal
 
+Extension v0.2.4 includes an **approved sheet** dropdown. Connect Google on the
+website using the existing login, return to MoEngage, choose a sheet and click
+**load selected sheet**. The extension saves the workspace snapshot and sends its
+exact ID with subsequent checks. **More** loads another page of Google files.
+Reloading a sheet makes a new snapshot; old verdicts retain their original one.
+
+For an existing installation, use **connections → download extension**, extract
+v0.2.4 over the existing unpacked folder, then click its **Reload** button in
+`chrome://extensions`. Reload already-open MoEngage tabs once. The panel header
+must say **extension v0.2.4** and show the W logo followed by **affled**. If Chrome
+still lists planB, inspect its installed folder/version and remove a duplicate old
+installation only after confirming which one you are replacing.
+
 1. Use Chrome and load `extension/` unpacked through `chrome://extensions`.
 2. Sign in to the waffled website in the same Chrome profile and select the
    organisation containing the sheet. The extension reuses that session; there
@@ -60,6 +78,10 @@ existing sheet snapshots remain usable.
 3. Open a saved MoEngage campaign in your own workspace. Capture is automatic
    on a fresh install. Reload an already-open campaign once after installing
    or updating, then visit its steps normally.
+   Moving between steps of the same recognised campaign editor retains its
+   captured draft. Changing campaigns clears the previous draft; a real page
+   reload still clears old data. If MoEngage does not fetch a draft response,
+   waffled cannot reconstruct it: save and manually reload the draft to observe it.
 4. Click **run checks**. Review the campaign, sheet match, findings and unavailable
    evidence. The result link opens the same saved history as the web app.
 5. Correct the draft in MoEngage, capture again and re-run. Opening an old result
@@ -72,6 +94,41 @@ immutable history. Live unpacked Chrome/MoEngage remains a separate acceptance
 step. The available browser here cannot load Chrome extensions. In-app creative
 fields and some delivery/schedule settings remain limited by what was captured.
 Absent fields are explicitly unverified.
+
+### Owner acceptance checklist
+
+1. In Chrome, visit `http://127.0.0.1:8321/connections`, sign in as the same
+   Google account and download the extension. Extract the ZIP, open
+   `chrome://extensions`, enable developer mode, choose **load unpacked**, and
+   select the extracted folder containing `manifest.json`. If already installed,
+   reload that extension after pulling updates.
+2. Connect Google in waffled. Choose a private sheet containing only synthetic
+   test data, load its snapshot and confirm the expected campaign row and tabs.
+   Keep this sheet private; publishing it would not test private-sheet access.
+3. Open a saved MoEngage test draft in the same Chrome profile. Reload once after
+   installing the extension, then visit the draft steps normally. Confirm capture
+   starts, the panel identifies the correct campaign and no second login appears.
+4. Use a known mismatch, such as a 50% offer against a 20% approved offer. Run
+   checks, confirm the mismatch and save the result link. Correct and save the
+   draft yourself, reload it and run again. Verify the original result is unchanged.
+5. Add a custom required-text check for a phrase absent from the draft. Run it,
+   confirm the finding, then use a matching phrase and verify the new result.
+6. Switch to another campaign and ensure the panel does not check the previous
+   campaign silently. Pause/resume capture. On an unrelated website, confirm the
+   waffled panel is unavailable. Sign out of the website and verify extension
+   access ends; sign back in and verify it recovers without an extension login.
+7. Change the test sheet, reload its snapshot and verify only new runs use it.
+   Disconnect Google: listing/import should require reconnecting while existing
+   snapshots and history remain accessible. Repeat after grant expiry.
+8. From the login page choose **forgot your password**, request a reset for your
+   own test account and follow the delivered link. Enter and submit the new
+   password yourself. Confirm new-password login works. The owner reports this
+   recovery flow works; repeat for a pilot account when needed. Do not use a
+   synthetic demo email for this check.
+
+Record the date, website commit, extension version, channel, expected/actual
+result and saved run link. Repeat draft checks for every channel promised to the
+first pilot. A green synthetic demo alone does not establish these results.
 
 ## Checks and history
 

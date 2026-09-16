@@ -191,6 +191,70 @@ test('late responses from older requests cannot replace the current campaign', a
   assert(h.chrome.storage.session.data.cap_7[0].url.endsWith('/current'));
 });
 
+test('SPA step changes preserve the draft and route switches reject late old drafts', async () => {
+  const h = harness(); h.load('background.js'); await h.chrome.runtime.onStartup.emit();
+  await h.send(draft('a'));
+  h.tabs[0].url = MOE + '/v4/campaigns/push/create/a?step=content';
+  await h.chrome.tabs.onUpdated.emit(7, {url:h.tabs[0].url}, h.tabs[0]); await h.drain();
+  assert.equal(h.chrome.storage.session.data.cap_7.length, 1);
+  h.tabs[0].url = MOE + '/v4/campaigns/push/create/b';
+  await h.chrome.tabs.onUpdated.emit(7, {url:h.tabs[0].url}, h.tabs[0]); await h.drain();
+  assert.equal(h.chrome.storage.session.data.cap_7, undefined);
+  await h.send(draft('a')); assert.equal(h.chrome.storage.session.data.cap_7, undefined);
+  await h.send({...draft('b'),startedAt:Date.now()-1000});
+  assert(h.chrome.storage.session.data.cap_7[0].url.endsWith('/b'));
+  await h.chrome.tabs.onUpdated.emit(7, {status:'loading',url:h.tabs[0].url}, h.tabs[0]); await h.drain();
+  assert.equal(h.chrome.storage.session.data.cap_7, undefined);
+});
+
+test('draft captured before route notification survives and completion repairs observers without reload', async () => {
+  const h = harness(); h.load('background.js'); await h.chrome.runtime.onStartup.emit();
+  await h.send(draft('b'));
+  h.tabs[0].url = MOE + '/v4/campaigns/push/create/b';
+  await h.chrome.tabs.onUpdated.emit(7, {url:h.tabs[0].url}, h.tabs[0]); await h.drain();
+  assert(h.chrome.storage.session.data.cap_7[0].url.endsWith('/b'));
+  h.injections.length = 0;
+  await h.chrome.tabs.onUpdated.emit(7, {status:'complete'}, h.tabs[0]);
+  await new Promise(r=>setTimeout(r,10));
+  assert(h.injections.some(x=>x.files.includes('tap.js')));
+});
+
+test('panel imports a private sheet and pins its snapshot to checks, clearing it on logout', async () => {
+  const h = await panelHarness();
+  h.get('sheet-select').value = 'private-sheet';
+  h.pctx.fetch = async (url, options) => {
+    h.submitted.push({url,options});
+    if (url.endsWith('/import')) return reply({brief_id:'chosen-snapshot',filename:'approved plan',campaigns:5});
+    return reply(h.result);
+  };
+  await h.click('sheet-load');
+  assert.equal(h.submitted[0].options.body.get('sheet_id'),'private-sheet');
+  await h.click('run');
+  assert.equal(h.submitted[1].options.body.get('brief_id'),'chosen-snapshot');
+  vm.runInContext('setSignedOut()',h.pctx);
+  assert.equal(vm.runInContext('selectedBriefId',h.pctx),'');
+  assert.equal(h.get('sheet-select').children.length,0);
+});
+
+test('account changes discard an in-flight sheet import and clear the previous picker', async () => {
+  const h = await panelHarness();
+  let finishImport;
+  h.get('sheet-select').value = 'private-sheet';
+  h.pctx.fetch = async (url) => {
+    if (url.endsWith('/import')) return new Promise(resolve => { finishImport = resolve; });
+    return reply({connection:{connected:true},files:[],snapshot:null});
+  };
+  const importing = h.click('sheet-load');
+  await h.settle();
+  vm.runInContext('setSignedIn({email:"other@example.test",org_id:"other-workspace"})',h.pctx);
+  assert.equal(h.get('sheet-select').children.length,0);
+  assert.equal(vm.runInContext('selectedBriefId',h.pctx),'');
+  finishImport(reply({brief_id:'old-account-snapshot',filename:'old plan',campaigns:1}));
+  await importing;
+  assert.equal(vm.runInContext('selectedBriefId',h.pctx),'');
+  assert.doesNotMatch(h.get('sheet-status').textContent,/old plan/);
+});
+
 test('website session supports any login provider, synchronizes workspace and stores no token copy', async () => {
   const h = harness(); h.load('session.js');
   h.cookie('sb-access-token', 'google-or-password-access'); h.cookie('sb-refresh-token', 'refresh');
@@ -347,7 +411,10 @@ async function panelHarness() {
     self: {}, setTimeout, clearTimeout, window: { location: { search: '?tab=7' } },
     console: { groupCollapsed() {}, groupEnd() {}, log() {}, table() {} },
     document: { getElementById: get, createElement: () => new Element() },
-    fetch: async (url, options) => { submitted.push({ url, options }); return reply(result); } });
+    fetch: async (url, options) => {
+      if (url.endsWith('/api/google/sheets')) return reply({connection:{connected:true},files:[{id:'private-sheet',name:'approved plan'}],snapshot:null});
+      submitted.push({ url, options }); return reply(result);
+    } });
   for (const file of ['config.js', 'shared.js', 'auth.js', 'panel.js']) vm.runInContext(source(file), pctx);
   const settle = () => new Promise((r) => setTimeout(r, 30));
   await settle();

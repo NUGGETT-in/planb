@@ -1,5 +1,9 @@
 # waffled: September 10 handoff
 
+**September 14 update:** the owner requested local acceptance before hosting. The hosting request below is historical. Use `scripts/preflight.py --local --online --json` to check local integration configuration, then complete the real private-sheet and Chrome/MoEngage acceptance in `documentation/10-launch.md`. The September 10 synthetic demo evidence below remains distinct from live integration acceptance.
+
+The September 14 browser rehearsal confirmed the in-app sample's 50% offer is blocked against the approved 20%, the corrected version is clean for runnable checks, the saved “terms required” custom check passes, and both results appear in history. Six checks without evidence remain visibly unverified in both runs. The local configuration check passed database, schema, storage and encryption checks; Google remained disabled. Company dashboard sign-in and real Chrome/MoEngage acceptance are still pending.
+
 **Validation:** all 362 pytest cases passed locally on September 10, including
 the embedded extension and password-recovery runtime checks. The generated
 0.2.3 ZIP contains 15 runtime files and the correctly sized new icons. Local

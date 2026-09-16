@@ -22,7 +22,7 @@
 </head>
 <body class="auth-page">
 <div class="card">
-  <div class="wordmark">{% include "brand-mark.html" %}waffled</div>
+  <div class="wordmark" aria-label="waffled">{% include "brand-mark.html" %}<span aria-hidden="true">affled</span></div>
   <p class="sub" id="status">signing you in...</p>
   <div id="error"></div>
 </div>
@@ -87,7 +87,10 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ access_token, refresh_token, ...(isSheets ? {nonce, provider_token: fragment.get("provider_token")} : {}) }),
     });
-    if (!response.ok) { const body = await response.json(); throw new Error(body.detail || "could not start a session."); }
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new Error(body.detail || "could not complete sign-in. please try signing in again.");
+    }
     window.location.href = isSheets ? "/connections" : "/";
   } catch (error) {
     fail(error.message);

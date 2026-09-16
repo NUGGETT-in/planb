@@ -89,9 +89,9 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 1180 | FastAPI app, 53 routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 1187 | FastAPI app, 55 routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 274 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
-| [`db.py`](../app/db.py) | 81 | The connection pool. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
+| [`db.py`](../app/db.py) | 84 | The connection pool. Validates idle connections before checkout. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |
 | [`auth.py`](../app/auth.py) | 168 | Verifies a supabase session (bearer token for the api/extension, cookies with silent refresh for the browser pages) and resolves which organisation(s) a request acts within. |
 | [`acknowledge.py`](../app/acknowledge.py) | 94 | A marketer marking a finding intentional, applied when a run is read and never written into it. Also totals a run's saving, counting only findings still outstanding. |
@@ -107,7 +107,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 | [`custom_checks.py`](../app/custom_checks.py) | 138 | Validated, versioned client rules, organisation storage and deterministic evaluation. |
 | [`google_sheets.py`](../app/google_sheets.py) | 124 | Encrypted personal Google grants; official read-only spreadsheet listing and export. |
 | [`demo.py`](../app/demo.py) | 38 | Synthetic approved brief and wrong/corrected captures for five channels. |
-| [`v1.py`](../app/v1.py) | 316 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |
+| [`v1.py`](../app/v1.py) | 351 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |
 
 ## Request flow: a HAR upload
 
@@ -157,6 +157,8 @@ have to scrape HTML.
 | POST | `/api/brief-upload` | Upload the sheet saying what campaigns were asked to be. |
 | POST | `/api/brief-link` | Load that same sheet from a pasted Google Sheets link. No OAuth: the sheet must be shared "anyone with the link - viewer". |
 | GET | `/api/briefs` | The brief snapshots on file. |
+| GET | `/api/google/sheets` | Personal Google sheet listing and current workspace snapshot for the extension. |
+| POST | `/api/google/sheets/import` | Import a private Google sheet using the caller's grant into the selected workspace. |
 | POST | `/api/brief-pin` | Confirm which sheet row a campaign is, or clear it. |
 | POST | `/api/collect` | Pull historical stats for a date window, then enrich and store. |
 | GET | `/report-import` | The report-import page: what is collected, what is still unnamed, and the two ways in. |
@@ -468,13 +470,15 @@ mistake the gap for an unfinished feature.
 **The seam got used.** The store's docstring used to name Postgres as the
 production plan and itself as where that swap would happen; it now says
 Postgres, via `app/db.py`'s `scoped_connection`, and every query is still
-plain SQL - twelve tables now, three of them the tenancy layer, still no ORM.
+plain SQL - thirteen tables now, three of them the tenancy layer, still no ORM.
 
 Next: [03-check-pipeline.md](03-check-pipeline.md).
 
-| [`deployment.py`](../app/deployment.py) | 115 | Production validation, durable storage paths, readiness and origin-specific extension packages. |
+| [`deployment.py`](../app/deployment.py) | 134 | Production validation, durable storage paths, readiness and origin-specific extension packages. |
 
 | GET | `/readyz` | Database, migration and durable-storage readiness; generic 503 on failure. |
 | GET | `/auth/recovery` | Request a recovery email and set a new password after token validation. |
 
 `pilot_access` holds the server-managed pilot switch and approved workspace-creator emails. Clients cannot write it; the creation RPC enforces it too.
+
+The administrator-only `applied_migration` ledger records Python bootstrap migrations. It has RLS enabled and no public, anon or authenticated table privileges. Supabase CLI installs create the same protected ledger; the CLI keeps its own migration history separately.
