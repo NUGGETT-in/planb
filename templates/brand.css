@@ -13,7 +13,7 @@
     linear-gradient(125deg, #ffae8d, var(--coral) 65%, #ff8db8);
 }
 body { background: radial-gradient(ellipse at 100% 0, #ffeaf3, transparent 55%), var(--bg); color: var(--ink); }
-.wordmark { display:inline-flex; align-items:center; gap:10px; color:var(--ink); font-size:28px; font-weight:800; letter-spacing:-1.3px; text-decoration:none; }
+.wordmark { display:inline-flex; align-items:center; gap:2px; color:var(--ink); font-size:28px; font-weight:800; letter-spacing:-1.3px; text-decoration:none; }
 .brand-mark { width:34px; height:34px; flex:none; }
 .version-label { font-size:10px; letter-spacing:1px; align-self:flex-start; margin-top:4px; }
 .hero { background:var(--brand-gradient); border-color:#ffb4a7; }

@@ -36,6 +36,13 @@ function planbCampaignOf(url) {
   return found ? found[1] : null;
 }
 
+// The campaign editor can change steps without replacing the document.
+function planbEditorCampaign(url) {
+  try {
+    return new URL(url).pathname.match(/\/campaigns\/[^/]+\/(?:create|edit)\/([^/]+)/)?.[1] || null;
+  } catch (_) { return null; }
+}
+
 // one campaign in the buffer at a time.
 //
 // with capture armed continuously, a marketer moving from campaign A to

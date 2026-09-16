@@ -10,7 +10,7 @@ button{margin-top:20px;background:var(--accent);color:white;cursor:pointer}butto
 [hidden]{display:none!important}
 {% include "brand.css" %}
 </style></head><body class="auth-page"><main>
-<a class="wordmark" href="/login">{% include "brand-mark.html" %}waffled</a>
+<a class="wordmark" aria-label="waffled" href="/login">{% include "brand-mark.html" %}<span aria-hidden="true">affled</span></a>
 <h1>recover your account</h1>
 <p id="intro">we'll send a link to reset your password.</p>
 <form id="request-form"><label for="email">email</label><input id="email" type="email" autocomplete="email" required>

@@ -1,18 +1,18 @@
 # waffled V1: local acceptance status
 
-Status observed on 15 September 2026. Local demonstration comes before hosting.
+Status observed on 16 September 2026. Local demonstration comes before hosting.
 Implementation and a passing synthetic demo do not establish live integration acceptance.
 
-Local validation: 377 pytest cases passed on 15 September, including extension runtime tests and stale database checkout recovery. Local online preflight passed with no configuration errors.
+Local validation: 379 pytest cases passed in the final full rerun on 16 September (440.64 seconds, no failures or skips). The separate extension runtime suite passes 26 cases, including account switching during sheet import. Local online preflight passed on 16 September with no configuration errors.
 
 | Area | Implemented and verified | Remaining acceptance |
 | --- | --- | --- |
-| Accounts and workspaces | Email/password login, workspace membership and isolation; owner account exists | Confirm signup/recovery email delivery and complete a real password-reset flow |
-| Google Sheets | Real owner login/consent/listing; private five-tab import; changed-sheet reimport; disconnect preserves snapshots and verdicts | Real-time grant expiry rehearsal (expiry handling has automated coverage) |
+| Accounts and workspaces | Email/password login, workspace membership and isolation; owner reports email recovery works | Rehearse account invitation with the first pilot member |
+| Google Sheets | Real owner login/consent/listing; private five-tab import; changed-sheet reimport; disconnect preserves snapshots and verdicts; expired-grant reconnect prompt observed on 16 September | Repeat reconnect with the pilot account |
 | Campaign checks | Five synthetic channel samples, mismatch/correction verdicts, visible missing evidence | Capture real saved MoEngage drafts for each pilot channel and confirm extracted fields |
 | Custom checks | Saved, versioned client checks; browser-verified pass/fail against an actual private Google snapshot and synthetic campaign captures | Repeat with a real saved MoEngage draft |
 | History | Old synthetic verdict stayed clean after the private Google brief changed; a new run used the changed brief and blocked | Repeat with real MoEngage capture evidence |
-| Chrome extension | Automatic local capture, pause/resume, MoEngage-only panel, website-session reuse and logout tests | Install in real Chrome; test campaign switching, fresh saved edits, workspace switching and logout with MoEngage |
+| Chrome extension | v0.2.4 fixes same-campaign route clearing, preserves drafts captured before route notification, and repairs observers on page completion. Adds Google sheet selection and explicit snapshot IDs. Website-session reuse remains | Install v0.2.4 in real Chrome and repeat the reported missed-capture scenario; verify live campaign/workspace switching and logout |
 | Data access | Tenant isolation; pilot workspace gate; migration ledger denies public API reads and writes; ledger fix merged with CI green | Operational restore acceptance |
 | Hosting | Deployment files and production validation exist | Intentionally deferred until local acceptance; then domain, HTTPS, email sender, persistence, monitoring and restore drill |
 
@@ -34,7 +34,7 @@ Local validation: 377 pytest cases passed on 15 September, including extension r
 3. Select an authorised private test sheet with synthetic campaign data and load its snapshot.
 4. In real Chrome, capture a saved MoEngage draft with a known mismatch, run checks, save the correction in MoEngage and manually reload, then run again.
 5. Verify custom checks, missing-evidence reporting and both saved history entries.
-6. Complete recovery-email and extension session/switching acceptance before presenting V1 as ready for a pilot.
+6. Owner reports recovery-email acceptance passed. Complete extension session/switching acceptance before presenting V1 as ready for a pilot. Hosting remains deferred by the owner.
 
 Record tester, date, app commit, extension version, channel and saved run link for each real acceptance result. See `../documentation/10-launch.md` for the full test procedure.
 
@@ -54,3 +54,27 @@ Using manually uploaded, explicitly synthetic MoEngage-shaped push captures:
 - Restored all approved offers to 20% and reimported. Disconnect removed the connected/listing state while snapshots and saved results remained accessible. The synthetic custom rule was disabled as version 2 after verification.
 
 These are live Google acceptance results, not live MoEngage/Chrome capture proof.
+
+## What remains locally, excluding hosting
+
+1. Real Chrome acceptance of extension v0.2.4: repeatedly open saved drafts,
+   switch editor steps and campaigns, pause/resume, change workspace, sign out,
+   select a private sheet and confirm the saved run uses that snapshot.
+2. Verify each promised pilot channel using real saved draft evidence. In-app
+   widget-tree creative text is not extracted yet; do not promise in-app copy
+   comparison until that mapping is implemented and verified. Restrict the pilot
+   scope if in-app creative checks are not required.
+3. Rehearse a second invited member joining and running the complete workflow.
+   Automated isolation tests pass; this is the real-user acceptance step.
+4. Integrate the designer's final website and extension screens, then repeat
+   responsive, accessibility and workflow checks after those changes.
+5. Rehearse restoring a disposable database/storage backup before entrusting
+   pilot records to the installation. This has not been accepted operationally.
+
+Current usability limits: Google access needs reconnecting after about 50 minutes;
+workbook imports require channel-named tabs; extension capture needs responses
+fetched by MoEngage itself, so saved edits may require a manual page reload.
+These limits are disclosed, not silently treated as complete coverage.
+
+Designer handoff: run `scripts/build_frontend_handoff.py` to create the sibling
+`waffled-frontend` folder and zip. See `frontend-handoff.md` for the full contract.

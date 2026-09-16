@@ -58,6 +58,19 @@ existing sheet snapshots remain usable.
 
 ## Real MoEngage rehearsal
 
+Extension v0.2.4 includes an **approved sheet** dropdown. Connect Google on the
+website using the existing login, return to MoEngage, choose a sheet and click
+**load selected sheet**. The extension saves the workspace snapshot and sends its
+exact ID with subsequent checks. **More** loads another page of Google files.
+Reloading a sheet makes a new snapshot; old verdicts retain their original one.
+
+For an existing installation, use **connections → download extension**, extract
+v0.2.4 over the existing unpacked folder, then click its **Reload** button in
+`chrome://extensions`. Reload already-open MoEngage tabs once. The panel header
+must say **extension v0.2.4** and show the W logo followed by **affled**. If Chrome
+still lists planB, inspect its installed folder/version and remove a duplicate old
+installation only after confirming which one you are replacing.
+
 1. Use Chrome and load `extension/` unpacked through `chrome://extensions`.
 2. Sign in to the waffled website in the same Chrome profile and select the
    organisation containing the sheet. The extension reuses that session; there
@@ -65,6 +78,10 @@ existing sheet snapshots remain usable.
 3. Open a saved MoEngage campaign in your own workspace. Capture is automatic
    on a fresh install. Reload an already-open campaign once after installing
    or updating, then visit its steps normally.
+   Moving between steps of the same recognised campaign editor retains its
+   captured draft. Changing campaigns clears the previous draft; a real page
+   reload still clears old data. If MoEngage does not fetch a draft response,
+   waffled cannot reconstruct it: save and manually reload the draft to observe it.
 4. Click **run checks**. Review the campaign, sheet match, findings and unavailable
    evidence. The result link opens the same saved history as the web app.
 5. Correct the draft in MoEngage, capture again and re-run. Opening an old result
@@ -105,8 +122,9 @@ Absent fields are explicitly unverified.
    snapshots and history remain accessible. Repeat after grant expiry.
 8. From the login page choose **forgot your password**, request a reset for your
    own test account and follow the delivered link. Enter and submit the new
-   password yourself. Confirm new-password login works. Email delivery is still
-   an unverified prerequisite; do not use a synthetic demo email for this check.
+   password yourself. Confirm new-password login works. The owner reports this
+   recovery flow works; repeat for a pilot account when needed. Do not use a
+   synthetic demo email for this check.
 
 Record the date, website commit, extension version, channel, expected/actual
 result and saved run link. Repeat draft checks for every channel promised to the

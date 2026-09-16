@@ -293,12 +293,58 @@ def test_downloaded_extension_is_installable_and_contains_only_runtime_files():
     assert response.headers["content-type"] == "application/zip"
     with zipfile.ZipFile(io.BytesIO(response.content)) as archive:
         manifest = json.loads(archive.read("manifest.json"))
-        assert manifest["version"] == "0.2.3"
+        assert manifest["version"] == "0.2.4"
         assert manifest["name"] == "waffled - campaign checks"
-        assert "waffled-extension-v0.2.3.zip" in response.headers["content-disposition"]
+        assert "waffled-extension-v0.2.4.zip" in response.headers["content-disposition"]
         assert "side_panel" not in manifest
         assert "cookies" in manifest["permissions"]
         assert b'type="password"' not in archive.read("panel.html")
         assert "session.js" in archive.namelist()
         assert all(name.endswith((".js", ".json", ".html", ".png")) for name in archive.namelist())
         assert all(".." not in name and not name.startswith("/") for name in archive.namelist())
+
+
+def test_extension_sheet_listing_uses_personal_grant_and_workspace_auth(client, org, monkeypatch):
+    monkeypatch.setattr(gs, "status", lambda conn, uid: {"connected": False, "email": "", "expired": True})
+    assert client.get("/api/google/sheets").json()["files"] == []
+    monkeypatch.setattr(gs, "status", lambda conn, uid: {"connected": True, "email": org["email"]})
+    def token(conn, uid):
+        assert uid == org["user_id"]
+        return "private-token"
+    monkeypatch.setattr(gs, "access_token", token)
+    def listing(token, page):
+        assert token == "private-token" and page == "next"
+        return {"files": [{"id": "a" * 25, "name": "approved"}], "nextPageToken": "last"}
+    monkeypatch.setattr(gs, "list_sheets", listing)
+    response = client.get("/api/google/sheets?page_token=next")
+    assert response.status_code == 200 and response.json()["next_page_token"] == "last"
+    assert "private-token" not in response.text
+    assert client.get("/api/google/sheets", headers={"X-Org-Id": str(uuid.uuid4())}).status_code == 403
+    client.headers.pop("Authorization")
+    assert client.get("/api/google/sheets").status_code == 401
+
+
+def test_extension_import_and_check_keep_selected_snapshot_when_latest_changes(client, monkeypatch):
+    monkeypatch.setattr(gs, "access_token", lambda conn, uid: "private-token")
+    monkeypatch.setattr(gs, "export_sheet", lambda token, sid: ("approved.csv", demo.brief_bytes()))
+    first = client.post("/api/google/sheets/import", data={"sheet_id": "a" * 25})
+    assert first.status_code == 200, first.text
+    chosen = first.json()["brief_id"]
+    client.post("/api/brief-upload", data={"vendor": "moengage"},
+                files={"file": ("changed.csv", demo.brief_bytes().replace(b"20%", b"25%"))})
+    draft = {"campaignName": "weekend offer push", "campaignType": "Push Campaign",
+             "ANDROID": {"title": "your weekend offer", "body": "Save 20% this weekend. Use WEEKEND. Terms apply."}}
+    har = json.dumps({"log": {"entries": [{"request": {"url": "https://dashboard.moengage.com/draft/campaigns/get/test"},
+        "response": {"status": 200, "content": {"mimeType": "application/json", "text": json.dumps({"data": {"campaign_draft": {"draft": draft}}})}}}]}}).encode()
+    def check(brief_id=""):
+        return client.post("/api/check", data={"vendor": "moengage", "brief_id": brief_id}, files={"file": ("synthetic.har", har)})
+    selected = check(chosen)
+    assert selected.status_code == 200, selected.text
+    assert selected.json()["context"]["brief_id"] == chosen
+    assert not any(f["rule_id"] == "brief_offer_matches" for f in selected.json()["findings"])
+    assert any(f["rule_id"] == "brief_offer_matches" for f in check().json()["findings"])
+    assert check(str(uuid.uuid4())).status_code == 422
+    def expired(conn, uid):
+        raise ValueError("google access expired. reconnect")
+    monkeypatch.setattr(gs, "access_token", expired)
+    assert client.post("/api/google/sheets/import", data={"sheet_id": "a" * 25}).status_code == 422
