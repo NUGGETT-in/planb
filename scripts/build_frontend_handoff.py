@@ -22,6 +22,12 @@ def main():
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, destination)
             files.append(relative)
+    for source, relative in ((ROOT / "icon/waffled.svg", Path("brand/waffled.svg")),
+                             (ROOT / "sample_report.html", Path("examples/sample_report.html"))):
+        destination = DEST / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, destination)
+        files.append(relative)
     shutil.copyfile(ROOT / "docs/frontend-handoff.md", DEST / "README.md")
     files.append(Path("README.md"))
     metadata = {

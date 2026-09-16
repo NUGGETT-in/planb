@@ -17,6 +17,8 @@ The handoff contains no backend credentials, customer captures or account data.
   account and connection states. Include errors and loading states in the design.
 - extension/panel.html: extension layout and styles; panel.js: its interactions.
 - extension/badge.js: isolated MoEngage badge; icons/: existing W logo PNGs.
+- brand/waffled.svg: editable vector logo; examples/sample_report.html: standalone
+  illustrative audit report that can be opened directly in a browser.
 - Other extension JavaScript and manifest.json are included for a complete source
   handoff. They implement capture, authentication, permissions and routing.
 
