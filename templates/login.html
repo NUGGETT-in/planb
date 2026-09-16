@@ -41,7 +41,7 @@
 </head>
 <body class="auth-page">
 <div class="card">
-  <div class="wordmark">{% include "brand-mark.html" %}waffled</div>
+  <div class="wordmark" aria-label="waffled">{% include "brand-mark.html" %}<span aria-hidden="true">affled</span></div>
   <div class="sub" id="mode-sub">sign in to your organisation's account</div>
 
   <button type="button" class="google" id="google-btn" {% if not google_enabled %}disabled{% endif %}>

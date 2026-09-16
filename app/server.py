@@ -89,7 +89,7 @@ def _when(ts: float) -> str:
 
 
 def _process(conn: Connection, org_id: str, user_id: str, data: bytes, filename: str,
-            vendor: str, network: bool) -> str:
+            vendor: str, network: bool, brief_id: str = "") -> str:
     """the whole pipeline: archive raw, parse, extract, check, persist. returns run id.
     raises ValueError with a plain message for bad input."""
     if len(data) > 100 * 1024 * 1024:
@@ -109,6 +109,12 @@ def _process(conn: Connection, org_id: str, user_id: str, data: bytes, filename:
     # forbids - so the snapshot is fixed at check time and stored with the run.
     key = campaign_key(vendor, extracted.get("fields", {}))
     snapshot = latest_brief(conn, org_id, vendor)
+    if brief_id:
+        selected = conn.execute("SELECT * FROM brief WHERE id::text=%s AND org_id=%s AND vendor=%s",
+                                (brief_id, org_id, vendor)).fetchone()
+        if selected is None:
+            raise ValueError("the selected sheet snapshot is unavailable in this workspace. select it again")
+        snapshot = {**selected, "brief_id": str(selected["id"])}
     match = resolve_brief(vendor, extracted.get("fields", {}),
                           (snapshot or {}).get("campaigns", {}), get_brief_pin(conn, org_id, key))
     brief = match["brief"]
@@ -1102,12 +1108,13 @@ async def check_api(
     file: UploadFile = File(...),
     vendor: str = Form("moengage"),
     network: str = Form(""),
+    brief_id: str = Form(""),
 ) -> dict:
     data = await file.read()
     try:
         with scoped_connection(user.id) as conn:
             run_id = _process(conn, org_id, user.id, data, file.filename or "upload.har",
-                              vendor, bool(network))
+                              vendor, bool(network), brief_id)
             run = get_run(conn, org_id, run_id)
             key = campaign_key(run["vendor"], run["fields"], run["id"])
             view = decorate_run(run, get_acknowledgements(conn, org_id, key))

@@ -179,6 +179,41 @@ def register(app):
             return error(request, str(exc))
         return RedirectResponse("/briefs", status_code=303)
 
+    @app.get("/api/google/sheets")
+    def extension_sheets(page_token: str = "", user: CurrentUser = Depends(require_user),
+                         org_id: str = Depends(require_org)):
+        with scoped_connection(user.id) as conn:
+            connection = google_sheets.status(conn, user.id)
+            snapshot = s.latest_brief(conn, org_id, "moengage")
+            token = google_sheets.access_token(conn, user.id) if connection["connected"] else None
+        result = {"connection": connection, "files": [], "next_page_token": "",
+                  "snapshot": {k: snapshot[k] for k in ("brief_id", "filename", "content_hash")} if snapshot else None}
+        if token:
+            try:
+                listed = google_sheets.list_sheets(token, page_token)
+                result.update(files=listed.get("files", []), next_page_token=listed.get("nextPageToken", ""))
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from None
+        return result
+
+    @app.post("/api/google/sheets/import")
+    async def extension_sheet_import(sheet_id: str = Form(...), user: CurrentUser = Depends(require_user),
+                                     org_id: str = Depends(require_org)):
+        from app.brief_drive import extract_sheet_id
+        selected = extract_sheet_id(sheet_id)
+        if not selected:
+            raise HTTPException(422, "choose a valid google sheet")
+        try:
+            with scoped_connection(user.id) as conn:
+                token = google_sheets.access_token(conn, user.id)
+            filename, payload = google_sheets.export_sheet(token, selected)
+            with scoped_connection(user.id) as conn:
+                result = await s._ingest_brief(conn, org_id, user.id, payload, filename, "moengage",
+                    source="google_oauth", source_url=f"https://docs.google.com/spreadsheets/d/{selected}/edit")
+            return {**result, "filename": filename}
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+
     @app.get("/checks")
     def checks_page(request: Request, edit: str = "", user: CurrentUser | None = Depends(web_user)):
         routed = s._require_web(request, user)

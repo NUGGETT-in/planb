@@ -136,7 +136,7 @@
 </head>
 <body>
 <header><div class="shell">
-  <a href="/" class="wordmark">{% include "brand-mark.html" %}waffled<span class="version-label">v1</span></a>
+  <a href="/" class="wordmark" aria-label="waffled">{% include "brand-mark.html" %}<span aria-hidden="true">affled</span><span class="version-label">v1</span></a>
   <nav>
     <a href="/" {% if active == 'check' %}class="active"{% endif %}>run a check</a>
     <a href="/briefs" {% if active == 'briefs' %}class="active"{% endif %}>briefs</a>
