@@ -50,11 +50,20 @@ TOKEN = re.compile(r"\{\{[^{}]*\}\}|%%[^%]+%%|\$\{[^{}]*\}")
 _URL = re.compile(
     r"""(?:href\s*=\s*["']([^"']+)["'])"""      # html hrefs first, quotes are exact
     r"""|((?:[a-z][a-z0-9+.\-]{1,31}):"""       # or a bare scheme:...
-    r"""(?://)?[^\s"'<>\\]+)""",
+    r"""(?://)?[^\s"'<>\\]+)"""
+    # or a bare "www." link with no scheme at all - sms copy routinely drops the
+    # protocol to save characters. harvested as written, not rewritten with an
+    # assumed scheme, so what a person reads matches what the evidence shows.
+    r"""|((?<![\w:/.@-])www\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:/[^\s"'<>\\]*)?)""",
     re.I | re.X,
 )
 
 _TRAILING = ".,;:!?)]}'\"…"
+
+# two urls glued together with a comma and no space - a spreadsheet-pasted list,
+# or a character-starved sms - must not be read as one garbled url that drops
+# the second link and corrupts the first.
+_INLINE_SPLIT = re.compile(r",(?=[a-z][a-z0-9+.\-]{1,31}://|www\.)", re.I)
 
 CONTACT_SCHEMES = {"mailto", "tel", "sms", "smsto", "whatsapp"}
 WEB_SCHEMES = {"http", "https"}
@@ -85,10 +94,15 @@ def harvest_urls(*values) -> list[str]:
     def walk(value):
         if isinstance(value, str):
             for match in _URL.finditer(value):
-                url = _trim(match.group(1) or match.group(2) or "")
-                if url and url not in seen:
-                    seen.add(url)
-                    found.append(url)
+                raw = match.group(1) or match.group(2) or match.group(3) or ""
+                # href values are one quoted attribute and split as-is; bare
+                # matches may be two urls pasted with a comma and no space
+                pieces = [raw] if match.group(1) else _INLINE_SPLIT.split(raw)
+                for piece in pieces:
+                    url = _trim(piece)
+                    if url and url not in seen:
+                        seen.add(url)
+                        found.append(url)
         elif isinstance(value, dict):
             for item in value.values():
                 walk(item)

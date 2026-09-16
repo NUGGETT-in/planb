@@ -64,11 +64,11 @@ capture arrived, without the engine changing.
 |---|---|---|
 | [`har_parser.py`](../app/har_parser.py) | 89 | HAR bytes to a list of captured responses. Format-generic, vendor-blind. |
 | [`extraction.py`](../app/extraction.py) | 156 | Captured responses to one flat field dict, driven by a vendor ruleset. |
-| [`check_engine.py`](../app/check_engine.py) | 457 | Field dict plus rulepack to a verdict. Ten logic types, all fixed functions. Prices each finding via `pricing.py`. |
+| [`check_engine.py`](../app/check_engine.py) | 478 | Field dict plus rulepack to a verdict. Ten logic types, all fixed functions. Prices each finding via `pricing.py`. |
 | [`brief.py`](../app/brief.py) | 454 | A sheet saying what a campaign was asked to be: workbook parsing, snapshotting, normalised comparison. |
 | [`brief_match.py`](../app/brief_match.py) | 133 | Which sheet row is the campaign on screen. Pin, then channel and name, then candidates for a human. |
 | [`brief_drive.py`](../app/brief_drive.py) | 88 | A pasted Google Sheets link to xlsx bytes. No OAuth: the sheet's own "anyone with the link - viewer" setting is the access control. |
-| [`deeplinks.py`](../app/deeplinks.py) | 235 | Harvest urls out of campaign copy, classify them, and follow the web ones to whatever finally answers. |
+| [`deeplinks.py`](../app/deeplinks.py) | 249 | Harvest urls out of campaign copy, classify them, and follow the web ones to whatever finally answers. |
 | [`summary.py`](../app/summary.py) | 90 | The same field dict rendered as the campaign review list, grouped by dashboard step. Render-time only: it stores nothing and no rule reads it. |
 
 Detail: [03-check-pipeline.md](03-check-pipeline.md).

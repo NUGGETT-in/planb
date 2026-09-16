@@ -173,7 +173,7 @@ passing them over an empty list.
 
 ### The shipped rulesets
 
-**[`moengage.json`](../rulesets/moengage.json)**, version 9. Three matchers. The
+**[`moengage.json`](../rulesets/moengage.json)**, version 10. Three matchers. The
 draft matcher pulls 26 fields covering content, sender identity, segmentation,
 and delivery controls. The template matcher reads `/template_meta/{id}` for
 WhatsApp template name, status, body, category, language, and provider.

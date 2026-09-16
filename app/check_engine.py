@@ -99,6 +99,19 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
     ran_clean = 0
     link_cache: dict = {}
 
+    # a matched capture with no derivable channel (a moengage campaign type
+    # this product's ruleset does not map yet, e.g. rcs or a meta channel)
+    # must say so once, visibly - the channel-scoped rules below skip quietly,
+    # the way they always do for a channel that just does not match, and
+    # without this line that quiet skip would look identical to a clean run.
+    if campaign.get("matched") and not channel:
+        not_verified.append({
+            "rule_id": "channel_recognised",
+            "reason": "this campaign's channel could not be identified from the "
+                      "capture, so channel-specific checks (subject/body presence, "
+                      "length limits, template rules) did not run.",
+        })
+
     # sized once per run, not once per finding: the answer depends only on the
     # channel and the account's history, and re-deriving it per rule would make
     # two findings on one campaign able to disagree about the audience.
@@ -119,7 +132,15 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
             continue
         applies = rule.get("applies_to", {}) or {}
         rule_channels = [str(c).lower() for c in applies.get("channels", [])]
-        if rule_channels and channel and channel not in rule_channels:
+        # an unrecognised channel (rcs, or any moengage campaign type this
+        # product does not derive a channel for yet, e.g. a meta/facebook
+        # channel) must skip a channel-scoped rule exactly like a channel that
+        # is merely different from the one the rule names. previously this
+        # required `channel` itself to be truthy, so a campaign whose channel
+        # could not be derived ran every channel-scoped rule in the pack at
+        # once and was blocked on fabricated cross-channel findings - "the
+        # email has no subject line" on a campaign that was never an email.
+        if rule_channels and channel not in rule_channels:
             continue
 
         missing = [need for need in (rule.get("requires") or []) if dotted_get(fields, need) in (None, "", [])]

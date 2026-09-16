@@ -1,6 +1,6 @@
 {
   "vendor": "moengage",
-  "version": 9,
+  "version": 10,
   "host_contains": "moengage.com",
   "matchers": [
     {
@@ -67,6 +67,8 @@
         "template_name": "name",
         "template_status": "status",
         "template_body": "meta_data.content.body",
+        "template_header": "meta_data.content.header",
+        "template_buttons": "meta_data.content.buttons",
         "template_category": "meta_data.category_name",
         "template_language": "meta_data.language",
         "template_provider": "meta_data.provider"
@@ -92,7 +94,7 @@
       }
     }
   ],
-  "note": "version 9: only template metadata whose data.id matches the saved draft whatsapp_data.template_id may contribute template fields, independent of response order. Both paths are present in the verified WhatsApp capture. version 8: in-app campaigns verified from a real HAR of the v4 editor (aug 2026): the draft arrives from /v3/campaigns/inapp/draft/{id}/partial as data.campaignState, every field wrapped in {value, isValid}; name/platforms/segmentation under stepShellState, trigger/priority/delivery controls under campaignShellState; the creative itself is a widget tree under abVariationState.variations.{dynamic-id} - deliberately NOT mapped yet (walking widget trees for text is its own job), so body rules must not claim in-app bodies are empty. the body has no campaignType; the matcher-level `set` states what the url proves. version 7: the campaign id is taken from the draft url, which is where moengage puts it. no rule reads it; it is what keeps a marketer's acknowledgements attached to the right campaign across re-checks. version 6: links are harvested out of the copy fields above rather than read from a path - moengage stores no link list, the urls live inside the message body (and inside html hrefs for email). this is what lets the link and deeplink rules run on a real capture at all. version 5: push has two editor generations, both verified from real captures: the classic editor puts content at {PLATFORM}.title/.body; the merlin-era rich-push editor nests it under ANDROID.moeFeatures.richPush (html) with plain-text backups at ANDROID.moeBackup.msgtitle/.msg - the backups are what we read (clean text, sane lengths). version 4: all four channels verified against real captures (august 2026): push + whatsapp from HARs, sms + email captured live by the extension. field mapping lists mean fallback paths, first hit wins. sms: body under 'message', sender under selectedConnector, messageType TRANS/PROMO. email: campaignType 'Email Campaign', subject under email_subject, body under email_content (plain; the full html lives in var_N.email_content), sender/from under email_sender_name/email_from_id. whatsapp: content under whatsapp_data; template body + approval status arrive separately from /template_meta/{id} (24-char id; the ????-pattern deliberately excludes /template_meta/filter, status vocabulary: ACTIVE).",
+  "note": "version 10: a whatsapp template's meta_data.content carries header and buttons alongside body, verified present (if usually empty) in the real captured template_meta response. neither was read anywhere, so a template's call-to-action button url - the classic 'track your order' link Meta itself renders on the message - was invisible to every link and deeplink rule. both are now read as opaque structures into template_header/template_buttons and handed to the same harvester that already walks nested dicts for rich push, so a button url is found regardless of Meta's exact button-object shape. version 9: only template metadata whose data.id matches the saved draft whatsapp_data.template_id may contribute template fields, independent of response order. Both paths are present in the verified WhatsApp capture. version 8: in-app campaigns verified from a real HAR of the v4 editor (aug 2026): the draft arrives from /v3/campaigns/inapp/draft/{id}/partial as data.campaignState, every field wrapped in {value, isValid}; name/platforms/segmentation under stepShellState, trigger/priority/delivery controls under campaignShellState; the creative itself is a widget tree under abVariationState.variations.{dynamic-id} - deliberately NOT mapped yet (walking widget trees for text is its own job), so body rules must not claim in-app bodies are empty. the body has no campaignType; the matcher-level `set` states what the url proves. version 7: the campaign id is taken from the draft url, which is where moengage puts it. no rule reads it; it is what keeps a marketer's acknowledgements attached to the right campaign across re-checks. version 6: links are harvested out of the copy fields above rather than read from a path - moengage stores no link list, the urls live inside the message body (and inside html hrefs for email). this is what lets the link and deeplink rules run on a real capture at all. version 5: push has two editor generations, both verified from real captures: the classic editor puts content at {PLATFORM}.title/.body; the merlin-era rich-push editor nests it under ANDROID.moeFeatures.richPush (html) with plain-text backups at ANDROID.moeBackup.msgtitle/.msg - the backups are what we read (clean text, sane lengths). version 4: all four channels verified against real captures (august 2026): push + whatsapp from HARs, sms + email captured live by the extension. field mapping lists mean fallback paths, first hit wins. sms: body under 'message', sender under selectedConnector, messageType TRANS/PROMO. email: campaignType 'Email Campaign', subject under email_subject, body under email_content (plain; the full html lives in var_N.email_content), sender/from under email_sender_name/email_from_id. whatsapp: content under whatsapp_data; template body + approval status arrive separately from /template_meta/{id} (24-char id; the ????-pattern deliberately excludes /template_meta/filter, status vocabulary: ACTIVE).",
   "harvest": [
     {
       "out": "links",
@@ -103,7 +105,9 @@
         "subtitle",
         "android_title",
         "email_preview_text",
-        "template_body"
+        "template_body",
+        "template_header",
+        "template_buttons"
       ]
     }
   ],

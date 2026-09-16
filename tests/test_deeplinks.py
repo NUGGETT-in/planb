@@ -107,6 +107,60 @@ def test_the_same_url_twice_is_harvested_once():
         ["https://acme.in/x"]
 
 
+# ------------------------------ two silent gaps found by adversarial testing
+
+def test_two_urls_glued_by_a_comma_with_no_space_are_not_merged_into_one():
+    """a spreadsheet-pasted list, or a character-starved sms, routinely reads
+    'https://a.com/x,https://b.com/y' with no space. the old regex swallowed
+    the comma as a valid url character and produced one garbled url, silently
+    dropping the second link and breaking the first."""
+    assert deeplinks.harvest_urls("shop https://acme.in/x,https://acme.in/y now") == \
+        ["https://acme.in/x", "https://acme.in/y"]
+
+
+def test_a_comma_inside_a_query_value_is_not_mistaken_for_two_urls():
+    """the comma split only fires when a scheme or www. immediately follows -
+    an ordinary comma in a query string must survive untouched."""
+    assert deeplinks.harvest_urls("https://acme.in/p?tags=a,b,c") == \
+        ["https://acme.in/p?tags=a,b,c"]
+
+
+def test_a_bare_www_link_with_no_scheme_is_harvested_not_invisible():
+    """sms copy routinely drops the protocol to save characters. a link that
+    never even enters the harvested list cannot be flagged by any rule - the
+    exact silent pass this module exists to prevent."""
+    assert deeplinks.harvest_urls("visit www.acme.in/sale for 20% off") == \
+        ["www.acme.in/sale"]
+
+
+def test_bare_www_links_glued_by_a_comma_are_also_split():
+    assert deeplinks.harvest_urls("www.acme.in/a,www.acme.in/b") == \
+        ["www.acme.in/a", "www.acme.in/b"]
+
+
+def test_a_scheme_link_and_a_bare_www_link_glued_together_both_survive():
+    assert deeplinks.harvest_urls("https://acme.in/a,www.acme.in/b") == \
+        ["https://acme.in/a", "www.acme.in/b"]
+
+
+def test_a_bare_www_link_is_not_a_silent_pass_end_to_end(monkeypatch):
+    """it has no scheme, so it classifies as malformed rather than fetchable -
+    but it must surface as evidence to check by hand, never disappear."""
+    verdict = run_checks(campaign(["visit www.acme.in/sale for the deal"], channel="sms"),
+                         network=True)
+    state, item = outcome(verdict, "links_resolve")
+    assert state == "not_verified"
+    assert "www.acme.in/sale" in item["reason"]
+
+
+def test_a_domain_mentioned_in_prose_with_no_scheme_is_still_surfaced():
+    """even a domain that turns out to be a mention rather than a link (no
+    scheme) is reported as unopenable evidence rather than dropped - a human
+    reviewer, not the harvester, gets to decide it was prose."""
+    classified = deeplinks.classify_url("www.forbes.com")
+    assert classified["kind"] == deeplinks.KIND_MALFORMED
+
+
 @pytest.mark.parametrize("url,kind", [
     ("https://acme.in/p/1", deeplinks.KIND_WEB),
     ("http://acme.in", deeplinks.KIND_WEB),
@@ -161,6 +215,18 @@ def test_an_app_only_campaign_is_not_reported_clean(monkeypatch):
     assert state == "not_verified"
     assert "myapp" in item["reason"]
     assert "device" in item["reason"]
+
+
+def test_an_app_only_campaign_is_not_reported_clean_by_the_landing_rule_either(monkeypatch):
+    """the same silent-pass guard must hold for deeplink_lands_on_content, not
+    just links_resolve: a push campaign's only link is usually the app
+    deeplink, so this is the rule most likely to matter and most likely to be
+    forgotten when only one of the two link rules is checked by hand."""
+    client_returning({}, monkeypatch)
+    verdict = run_checks(campaign(["myapp://product/12345"]), network=True)
+    state, item = outcome(verdict, "deeplink_lands_on_content")
+    assert state == "not_verified"
+    assert "myapp" in item["reason"]
 
 
 def test_a_dead_web_link_is_reported_even_when_an_app_link_is_present(monkeypatch):
@@ -378,6 +444,30 @@ def test_links_now_extract_from_a_real_shaped_moengage_capture():
     verdict = run_checks(extracted, network=False)
     reasons = {n["rule_id"]: n["reason"] for n in verdict["not_verified"]}
     assert "missing input" not in reasons.get("links_resolve", "")
+
+
+def test_a_real_shaped_sms_with_a_comma_squeezed_deeplink_still_extracts_both():
+    """sms is the channel most likely to hit this: senders drop the space
+    before a second link to save billed characters. a real capture shaped
+    exactly like this must still produce two links, not one garbled one."""
+    draft = {"data": {"campaign_draft": {"draft": {
+        "campaignName": "flash sale", "campaignType": "SMS Campaign",
+        "message": "40% off ends today. shop https://acme.in/sale,https://acme.in/track "
+                   "to see your order",
+    }}}}
+    body = json.dumps(draft)
+    har = json.dumps({"log": {"version": "1.2", "creator": {"name": "t", "version": "1"},
+                              "entries": [{
+                                  "request": {"method": "GET", "headers": [],
+                                              "url": "https://dashboard-01.moengage.com"
+                                                     "/draft/campaigns/get/abc123"},
+                                  "response": {"status": 200, "headers": [], "content": {
+                                      "mimeType": "application/json", "text": body,
+                                      "size": len(body)}}}]}}).encode()
+
+    extracted = extract_campaign(parse_har(har), "moengage")
+    assert extracted["fields"]["links"] == ["https://acme.in/sale",
+                                            "https://acme.in/track"]
 
 
 def test_a_campaign_with_no_links_at_all_stays_quiet():

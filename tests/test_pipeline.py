@@ -129,6 +129,36 @@ def test_missing_selected_whatsapp_metadata_is_unverified(selected_id):
     assert "wa_template_active" in {r["rule_id"] for r in run_checks(extracted)["not_verified"]}
 
 
+def test_a_whatsapp_templates_button_url_is_not_invisible_to_deeplink_checks():
+    """meta_data.content on the real captured template_meta response carries
+    header and buttons alongside body, verified present in the fixture (empty
+    dicts there, since the synthetic template has neither). neither was read
+    anywhere, so a template's call-to-action button url - the "track your
+    order" link meta itself renders on the message bubble - could not be
+    caught by any link or deeplink rule no matter how broken it was.
+
+    this does not assert meta's exact button schema (only body/status/
+    category/language/provider are verified against a real capture); it
+    proves the harvester finds a url wherever one sits inside the structure,
+    which is why the fix reads the whole sub-object rather than guessing at
+    a specific button shape."""
+    har = json.loads(MOENGAGE_WA_FIXTURE)
+    template = har["log"]["entries"][2]
+    body = json.loads(template["response"]["content"]["text"])
+    body["data"]["meta_data"]["content"]["buttons"] = {
+        "quick_reply": [],
+        "call_to_action": [{"type": "URL", "text": "track order",
+                            "url": "https://acme.in/track/{{1}}"}],
+    }
+    template["response"]["content"]["text"] = json.dumps(body)
+    extracted = extract_campaign(parse_har(json.dumps(har).encode()), "moengage")
+    assert "https://acme.in/track/{{1}}" in extracted["fields"]["links"]
+
+    verdict = run_checks(extracted, network=False)
+    ids = {f["rule_id"] for f in verdict["findings"]}
+    assert "link_tokens_unresolved" in ids
+
+
 def test_moengage_draft_gets_a_real_verdict():
     extracted = extract_campaign(parse_har(MOENGAGE_FIXTURE), vendor="moengage")
     verdict = run_checks(extracted)
@@ -177,6 +207,52 @@ def test_missing_inputs_never_silently_pass():
     assert "unresolved_tokens" in not_verified_ids  # requires body, body absent
     finding_ids = [f["rule_id"] for f in verdict["findings"]]
     assert "subject_present" in finding_ids  # no requires: empty subject is a finding
+
+
+# -------------------------------------------- an unrecognised channel
+
+def test_an_unrecognised_channel_does_not_run_every_channels_rules():
+    """a campaign type this ruleset has no `derive` entry for (rcs falling
+    outside its contains_map wording, a meta/facebook channel, any future
+    moengage campaign type) leaves `channel` empty. the filter used to read
+    `if rule_channels and channel and channel not in rule_channels`, which
+    only skipped a channel-scoped rule when `channel` was itself truthy - so
+    an empty channel ran every channel-scoped rule in the pack at once and
+    could be blocked on findings from channels it was never on."""
+    fields = {"campaign_name": "unrecognised channel test", "channel": ""}
+    verdict = run_checks({"vendor": "moengage", "matched": True, "fields": fields})
+    finding_ids = {f["rule_id"] for f in verdict["findings"]}
+    # none of these are legitimate on a campaign with no known channel: they
+    # are email, push and whatsapp rules that must not fire cross-channel
+    assert not finding_ids & {
+        "subject_present", "body_present", "wa_template_chosen",
+        "email_preview_text_present",
+    }
+    # and the gap is not just quiet - it is named, once
+    channel_notes = [n for n in verdict["not_verified"] if n["rule_id"] == "channel_recognised"]
+    assert len(channel_notes) == 1
+    assert "channel could not be identified" in channel_notes[0]["reason"]
+
+
+def test_an_unrecognised_channel_still_gets_the_universal_checks():
+    """the fix must not go too far the other way: a campaign with no
+    recognised channel still deserves the checks that apply to every
+    channel, such as a broken link or an unresolved token."""
+    fields = {"campaign_name": "", "channel": "", "body": "buy now {{missing}}",
+              "links": ["https://acme.in/p/{{id}}"]}
+    verdict = run_checks({"vendor": "moengage", "matched": True, "fields": fields})
+    finding_ids = {f["rule_id"] for f in verdict["findings"]}
+    assert {"campaign_named", "unresolved_tokens", "link_tokens_unresolved"} <= finding_ids
+
+
+def test_a_recognised_channel_is_unaffected_by_the_fix():
+    """the same filter, exercised on a real channel, must behave exactly as
+    before: rules for other channels stay silent, not reported at all."""
+    fields = {"campaign_name": "sms channel test", "channel": "sms", "body": "hi there"}
+    verdict = run_checks({"vendor": "moengage", "matched": True, "fields": fields})
+    all_ids = {f["rule_id"] for f in verdict["findings"]} | {n["rule_id"] for n in verdict["not_verified"]}
+    assert "subject_present" not in all_ids  # email-only, must not even appear
+    assert "channel_recognised" not in all_ids  # channel was identified
 
 
 def test_clean_campaign_is_clean():

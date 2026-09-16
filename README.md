@@ -71,7 +71,7 @@ list and wins over anything here).
 The two middle stages are driven by **data files, not code**:
 
 - `rulesets/moengage.json` says *what to read* from a vendor (currently the
-  MoEngage ruleset is at version 9, covering five channels and two push editor
+  MoEngage ruleset is at version 10, covering five channels and two push editor
   generations). Adding a field is a JSON edit.
 - `rulepacks/pack_v1.yaml` says *what to check*.
   It is at rulepack version 7, 26 rules; adding a check built from an existing
