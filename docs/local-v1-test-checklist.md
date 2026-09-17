@@ -8,11 +8,11 @@ Hosting is outside this checklist. Recovery email is already owner-verified.
 
 1. Start the local app with START_WAFFLED.bat in the parent workspace, or follow
    the repo README. Open http://127.0.0.1:8321 in Chrome.
-2. Download the latest extension from connections. Extract v0.2.4 into its own
+2. Download the latest extension from connections. Extract v0.2.5 into its own
    folder. In chrome://extensions, disable any old planB/waffled copy, enable
    developer mode, and load the new folder unpacked. Keep only one copy enabled.
 3. Sign in on the website in that same Chrome profile. Reload open MoEngage tabs
-   once after the extension update. Confirm the panel says v0.2.4 and has no
+   once after the extension update. Confirm the panel says v0.2.5 and has no
    separate login form. Confirm it cannot open on unrelated websites.
 4. Connect Google on the website. Use the private synthetic workbook already
    created for the owner: https://docs.google.com/spreadsheets/d/1nyYtg5_JKd3LckkvpGVx1pV-wJl_AzGvfquh6fnTlOE/edit
