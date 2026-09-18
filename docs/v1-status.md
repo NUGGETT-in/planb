@@ -78,3 +78,14 @@ These limits are disclosed, not silently treated as complete coverage.
 
 Designer handoff: run `scripts/build_frontend_handoff.py` to create the sibling
 `waffled-frontend` folder and zip. See `frontend-handoff.md` for the full contract.
+
+## 17 September extension-context repair
+
+The owner reported `Uncaught Error: Extension context invalidated` in bridge.js.
+Version 0.2.5 catches both synchronous exceptions and promise rejections, retires
+an invalidated bridge and displays a manual-reload hint when an old badge cannot
+connect. It never reloads MoEngage or discards unsaved edits. All 29 extension
+runtime cases pass, including reproductions of synchronous and asynchronous
+invalidation and the badge recovery hint. After updating, save the draft and
+reload the existing MoEngage tab once; old injected scripts cannot be patched
+in place. Real Chrome confirmation remains required.

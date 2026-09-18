@@ -58,16 +58,16 @@ existing sheet snapshots remain usable.
 
 ## Real MoEngage rehearsal
 
-Extension v0.2.4 includes an **approved sheet** dropdown. Connect Google on the
+Extension v0.2.5 includes an **approved sheet** dropdown. Connect Google on the
 website using the existing login, return to MoEngage, choose a sheet and click
 **load selected sheet**. The extension saves the workspace snapshot and sends its
 exact ID with subsequent checks. **More** loads another page of Google files.
 Reloading a sheet makes a new snapshot; old verdicts retain their original one.
 
 For an existing installation, use **connections → download extension**, extract
-v0.2.4 over the existing unpacked folder, then click its **Reload** button in
+v0.2.5 over the existing unpacked folder, then click its **Reload** button in
 `chrome://extensions`. Reload already-open MoEngage tabs once. The panel header
-must say **extension v0.2.4** and show the W logo followed by **affled**. If Chrome
+must say **extension v0.2.5** and show the W logo followed by **affled**. If Chrome
 still lists planB, inspect its installed folder/version and remove a duplicate old
 installation only after confirming which one you are replacing.
 
