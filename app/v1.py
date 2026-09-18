@@ -223,8 +223,9 @@ def register(app):
         with scoped_connection(user.id) as conn:
             checks = custom_checks.list_checks(conn, org_id)
         selected = next((c for c in checks if c["id"] == edit), {})
+        my_checks = [c for c in checks if c["created_by"] == user.id]
         return s.templates.TemplateResponse(request, "checks.html", {**s._nav(user, org_id), "active": "checks",
-                "checks": checks, "editing": selected, "fields": custom_checks.FIELDS,
+                "checks": checks, "my_checks": my_checks, "editing": selected, "fields": custom_checks.FIELDS,
                 "operators": custom_checks.OPERATORS, "channels": custom_checks.CHANNELS})
 
     @app.post("/checks/save")

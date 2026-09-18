@@ -69,8 +69,8 @@ class CheckDefinition(BaseModel):
 
 
 def list_checks(conn, org_id):
-    rows = conn.execute("SELECT id, version, definition FROM custom_check WHERE org_id=%s ORDER BY created_at, id", (org_id,)).fetchall()
-    return [dict(r["definition"], id=str(r["id"]), version=r["version"]) for r in rows]
+    rows = conn.execute("SELECT id, version, created_by, definition FROM custom_check WHERE org_id=%s ORDER BY created_at, id", (org_id,)).fetchall()
+    return [dict(r["definition"], id=str(r["id"]), version=r["version"], created_by=str(r["created_by"])) for r in rows]
 
 
 def save_check(conn, org_id, user_id, definition, check_id=None):

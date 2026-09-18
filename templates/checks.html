@@ -7,9 +7,10 @@
 <div class="grid-two">
 <div>
 {% if current_role == 'admin' %}
-<div class="card">
-  <h2>{{ 'edit check' if editing else 'create a custom check' }}</h2>
-  <form action="/checks/save" method="post">
+<div class="card" id="check-form-card">
+  <h2 id="check-form-heading">{{ 'edit check' if editing else 'create a custom check' }}</h2>
+  <p class="muted" id="reuse-hint" style="display:none;margin-bottom:10px"></p>
+  <form id="check-form" action="/checks/save" method="post">
     {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
     <label for="check-name">check name</label>
     <input id="check-name" name="name" minlength="3" maxlength="100" placeholder="every offer includes terms" value="{{ editing.name or '' }}" required>
@@ -28,23 +29,99 @@
       <div><label for="check-effect">when it fails</label><select id="check-effect" name="effect"><option value="block" {% if editing.effect != 'advise' %}selected{% endif %}>block approval</option><option value="advise" {% if editing.effect == 'advise' %}selected{% endif %}>show an advisory</option></select></div>
     </div>
     <label class="inline-label"><input type="checkbox" name="enabled" {% if not editing or editing.enabled %}checked{% endif %}> active for new runs</label>
-    <button type="submit">{{ 'save new version' if editing else 'add check' }} →</button>
-    {% if editing %}<a class="text-link" href="/checks">cancel</a>{% endif %}
+    <button type="submit" id="check-submit-btn">{{ 'save new version' if editing else 'add check' }} →</button>
+    <a class="text-link" id="check-cancel-link" href="/checks" {% if not editing %}style="display:none"{% endif %}>cancel</a>
   </form>
 </div>
 {% else %}<div class="card"><p>your organisation's admins manage custom checks. you can inspect the rules and run them on campaigns.</p></div>{% endif %}
 </div>
 <div>
-<div class="section-heading"><h2>workspace checks</h2><span class="chip low">{{ checks|length }}</span></div>
-{% for check in checks %}
-<div class="card">
+{% if current_role == 'admin' %}
+<div class="section-heading"><h2>your checks</h2><span class="chip low">{{ my_checks|length }}</span></div>
+{% for check in my_checks %}
+<div class="card" draggable="true" data-check="{{ check|tojson }}">
   <div class="section-heading"><h3>{{ check.name }}</h3><span class="chip {{ 'clean' if check.enabled else 'incomplete' }}">{{ 'active' if check.enabled else 'disabled' }}</span></div>
   <p class="muted">{{ fields[check.field] }} · {{ operators[check.operator] }}{% if check.value %} · <b>{{ check.value }}</b>{% endif %}</p>
   <p class="muted">{{ check.channels|join(', ') or 'all channels' }} · {{ check.effect }} · version {{ check.version }}</p>
-  {% if current_role == 'admin' %}<a class="text-link" href="/checks?edit={{ check.id }}">edit or disable →</a>{% endif %}
+  <a class="text-link" href="/checks?edit={{ check.id }}">edit or disable →</a>
+  <span class="text-link drag-handle" aria-hidden="true">⠿ drag to reuse</span>
+</div>
+{% else %}<div class="card empty-state"><div class="step-number">✓</div><h3>checks you create show up here</h3><p class="muted">checks you add will appear in this list, separate from the rest of the workspace.</p></div>{% endfor %}
+{% endif %}
+<div class="section-heading"><h2>workspace checks</h2><span class="chip low">{{ checks|length }}</span></div>
+{% for check in checks %}
+<div class="card" {% if current_role == 'admin' %}draggable="true" data-check="{{ check|tojson }}"{% endif %}>
+  <div class="section-heading"><h3>{{ check.name }}</h3><span class="chip {{ 'clean' if check.enabled else 'incomplete' }}">{{ 'active' if check.enabled else 'disabled' }}</span></div>
+  <p class="muted">{{ fields[check.field] }} · {{ operators[check.operator] }}{% if check.value %} · <b>{{ check.value }}</b>{% endif %}</p>
+  <p class="muted">{{ check.channels|join(', ') or 'all channels' }} · {{ check.effect }} · version {{ check.version }}</p>
+  {% if current_role == 'admin' %}<a class="text-link" href="/checks?edit={{ check.id }}">edit or disable →</a><span class="text-link drag-handle" aria-hidden="true">⠿ drag to reuse</span>{% endif %}
 </div>
 {% else %}<div class="card empty-state"><div class="step-number">✓</div><h3>make your standards repeatable</h3><p class="muted">start with an offer disclaimer, a required campaign prefix, a message length, or an exact match against approved sheet copy.</p></div>{% endfor %}
 <p class="muted">changes affect future runs. old verdicts keep their original rule definitions and results. missing fields are reported as could not verify.</p>
 </div>
 </div>
+{% if current_role == 'admin' %}
+<style>
+  .card[draggable="true"] { cursor: grab; }
+  .card[draggable="true"]:active { cursor: grabbing; }
+  .drag-handle { float: right; cursor: grab; user-select: none; }
+  #check-form-card.drag-over { outline: 2px dashed var(--accent); outline-offset: 4px; }
+</style>
+<script>
+(function () {
+  var form = document.getElementById("check-form");
+  var dropZone = document.getElementById("check-form-card");
+  if (!form || !dropZone) return;
+
+  document.querySelectorAll("[data-check]").forEach(function (card) {
+    card.addEventListener("dragstart", function (e) {
+      e.dataTransfer.setData("application/json", card.getAttribute("data-check"));
+      e.dataTransfer.effectAllowed = "copy";
+    });
+  });
+
+  dropZone.addEventListener("dragover", function (e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    dropZone.classList.add("drag-over");
+  });
+  dropZone.addEventListener("dragleave", function () {
+    dropZone.classList.remove("drag-over");
+  });
+  dropZone.addEventListener("drop", function (e) {
+    e.preventDefault();
+    dropZone.classList.remove("drag-over");
+    var raw = e.dataTransfer.getData("application/json");
+    if (!raw) return;
+    var check;
+    try { check = JSON.parse(raw); } catch (err) { return; }
+
+    // a drop always starts a fresh draft: never silently overwrite whichever
+    // check happened to be mid-edit.
+    var idField = form.querySelector("input[name=id]");
+    if (idField) idField.remove();
+
+    form.querySelector("#check-name").value = check.name || "";
+    form.querySelector("#check-field").value = check.field || "body";
+    form.querySelector("#check-operator").value = check.operator || "contains";
+    form.querySelector("#check-value").value = check.value || "";
+    form.querySelectorAll("input[name=channels]").forEach(function (box) {
+      box.checked = (check.channels || []).indexOf(box.value) !== -1;
+    });
+    form.querySelector("#check-severity").value = check.severity || "high";
+    form.querySelector("#check-effect").value = check.effect || "block";
+    var enabledBox = form.querySelector("input[name=enabled]");
+    if (enabledBox) enabledBox.checked = check.enabled !== false;
+
+    document.getElementById("check-form-heading").textContent = "create a custom check";
+    document.getElementById("check-submit-btn").textContent = "add check →";
+    document.getElementById("check-cancel-link").style.display = "none";
+    var hint = document.getElementById("reuse-hint");
+    hint.textContent = 'loaded "' + check.name + '" as a starting point — edit and save to add it as a new check.';
+    hint.style.display = "block";
+    form.querySelector("#check-name").focus();
+  });
+})();
+</script>
+{% endif %}
 {% endblock %}

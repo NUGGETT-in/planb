@@ -51,6 +51,7 @@ from app.deployment import storage_path
 
 RAW_DIR = storage_path("raw_uploads")
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parent.parent / "templates"))
+templates.env.filters["tojson"] = json.dumps
 
 
 @asynccontextmanager
