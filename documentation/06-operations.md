@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-355 tests across 22 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+359 tests across 22 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
@@ -101,7 +101,7 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
 | [`test_extension_v1.py`](../tests/test_extension_v1.py) | 1 | extension runtime lifecycle and website session |
-| [`test_v1.py`](../tests/test_v1.py) | 26 | Five-channel acceptance, custom rules, immutability, Google protocol errors, tenant isolation and browser session security |
+| [`test_v1.py`](../tests/test_v1.py) | 30 | Five-channel acceptance, custom rules, immutability, Google protocol errors, tenant isolation and browser session security |
 
 The database tests need the local supabase stack (`npx supabase start` -
 Docker) and the four `SUPABASE_*`/`DATABASE_URL` env vars from `.env.example`
@@ -469,3 +469,14 @@ Next: [07-acknowledgements.md](07-acknowledgements.md).
 | [`test_launch.py`](../tests/test_launch.py) | 17 | Hosted origin permissions, production config, persistence, recovery runtime and direct-RPC pilot gate. |
 
 See [the pilot launch runbook](10-launch.md) for durable storage, readiness, invitation-only configuration and production acceptance.
+
+### Workspace rule rollout
+
+Run `python scripts/setup_supabase.py` after pulling this release, before starting
+the app. The additive `20260922010000_workspace_check_controls.sql` migration adds
+workspace built-in overrides and reversible custom-rule removal. Existing checks
+stay enabled by default; no stored verdict or customer campaign is changed.
+Members can inspect the catalog; admins manage it. Test a custom rule with both
+passing and failing sample values, a missing field, and a nonmatching channel.
+Removing/disabling an applicable built-in must appear as not verified on the next
+campaign run; the old saved result must remain unchanged.

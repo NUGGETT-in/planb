@@ -77,7 +77,7 @@ def _describe(items: list) -> str:
 
 def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = False,
                brief: dict | None = None, input_kind: str = "campaign",
-               history: list[dict] | None = None) -> dict:
+               history: list[dict] | None = None, disabled_rules: dict | None = None) -> dict:
     """evaluate every applicable rule. `campaign` is the extraction result's fields
     plus metadata: {vendor, matched, fields: {...}}. network=False keeps the run
     offline; network-dependent rules then report could_not_verify.
@@ -141,6 +141,11 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
         # once and was blocked on fabricated cross-channel findings - "the
         # email has no subject line" on a campaign that was never an email.
         if rule_channels and channel not in rule_channels:
+            continue
+
+        if rule["id"] in (disabled_rules or {}):
+            not_verified.append({"rule_id": rule["id"],
+                "reason": "turned off for this workspace: " + disabled_rules[rule["id"]]})
             continue
 
         missing = [need for need in (rule.get("requires") or []) if dotted_get(fields, need) in (None, "", [])]

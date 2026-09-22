@@ -68,6 +68,11 @@
 </div>
 {% endif %}
 
+{% if run.context and run.context.builtin_settings %}
+<details class="card"><summary>workspace check settings used for this run</summary>
+{% for id, setting in run.context.builtin_settings.items() %}<p>{{ id.replace('_',' ') }} · {{ setting.state }} · setting version {{ setting.version }}</p>{% endfor %}
+<p class="muted">unlisted built-in checks used their default enabled setting. this saved result does not change with settings.</p></details>
+{% endif %}
 {% if run.context and run.context.custom_checks %}
 <div class="card"><div class="section-heading"><h2>your custom checks</h2><span class="muted">saved rule versions</span></div>
 <div class="table-wrap"><table><tr><th>check</th><th>version</th><th>result</th><th>evidence</th></tr>

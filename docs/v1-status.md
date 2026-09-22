@@ -116,3 +116,15 @@ See `team-local-setup.md` for teammate Google and SMTP steps and `standup-demo.m
 for the rehearsed presentation. Hosting and design are not the only remaining
 acceptance work: customer email delivery, teammate Google access, real Chrome
 capture/channel verification and a restore drill still need completion.
+
+## Workspace check management
+
+The custom-checks page now exposes the 26 built-in rules and workspace controls.
+Admins can disable or reversibly remove built-in/custom checks, restore removed
+checks as disabled, and preview a custom rule against sample input without saving.
+Saved campaign results retain their original settings and evidence. Applicable
+turned-off built-ins are explicitly not verified. See `workspace-checks.md`.
+This does not change the outstanding live Chrome/Google/email acceptance items.
+
+Validation: 400 pytest cases passed (679.42 seconds), with no failures or skips.
+Browser sample-rule previews passed and failed as expected without persistence.

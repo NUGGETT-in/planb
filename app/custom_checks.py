@@ -68,15 +68,15 @@ class CheckDefinition(BaseModel):
         return self
 
 
-def list_checks(conn, org_id):
-    rows = conn.execute("SELECT id, version, created_by, definition FROM custom_check WHERE org_id=%s ORDER BY created_at, id", (org_id,)).fetchall()
-    return [dict(r["definition"], id=str(r["id"]), version=r["version"], created_by=str(r["created_by"])) for r in rows]
+def list_checks(conn, org_id, include_archived=False):
+    rows = conn.execute("SELECT id, version, created_by, definition, archived FROM custom_check WHERE org_id=%s AND (%s OR NOT archived) ORDER BY created_at, id", (org_id, include_archived)).fetchall()
+    return [dict(r["definition"], id=str(r["id"]), version=r["version"], archived=r["archived"], created_by=str(r["created_by"])) for r in rows]
 
 
 def save_check(conn, org_id, user_id, definition, check_id=None):
     data = CheckDefinition.model_validate(definition).model_dump()
     if check_id:
-        row = conn.execute("UPDATE custom_check SET definition=%s, version=version+1 WHERE org_id=%s AND id=%s RETURNING id",
+        row = conn.execute("UPDATE custom_check SET definition=%s, version=version+1 WHERE org_id=%s AND id=%s AND NOT archived RETURNING id",
                            (Jsonb(data), org_id, check_id)).fetchone()
         if not row:
             raise ValueError("check not found in this organisation")
@@ -136,3 +136,38 @@ def evaluate(checks, fields, brief):
     fingerprint = hashlib.sha256(json.dumps(checks, sort_keys=True).encode()).hexdigest()[:16]
     return {"results": results, "findings": findings, "not_verified": unknown,
             "passed": sum(r["status"] == "passed" for r in results), "fingerprint": fingerprint}
+
+
+def builtin_settings(conn, org_id):
+    return {r["rule_id"]: {"state": r["state"], "version": r["version"]}
+            for r in conn.execute("SELECT rule_id,state,version FROM builtin_check_setting WHERE org_id=%s ORDER BY rule_id", (org_id,)).fetchall()}
+
+
+def builtin_catalog(conn, org_id):
+    from app.check_engine import load_rulepack
+    settings = builtin_settings(conn, org_id)
+    return [dict(rule, state=settings.get(rule["id"], {}).get("state", "enabled"))
+            for rule in load_rulepack()["rules"]]
+
+
+def change_state(conn, org_id, user_id, kind, check_id, state):
+    if state not in ("enabled", "disabled", "removed"):
+        raise ValueError("choose enable, disable or remove")
+    if kind == "builtin":
+        from app.check_engine import load_rulepack
+        if check_id not in {r["id"] for r in load_rulepack()["rules"]}:
+            raise ValueError("built-in check not found")
+        conn.execute("""INSERT INTO builtin_check_setting(org_id,rule_id,state,updated_by) VALUES (%s,%s,%s,%s)
+            ON CONFLICT (org_id,rule_id) DO UPDATE SET state=excluded.state, updated_by=excluded.updated_by,
+            version=builtin_check_setting.version+1, updated_at=now()""", (org_id,check_id,state,user_id))
+    elif kind == "custom":
+        import uuid
+        check_id = str(uuid.UUID(check_id))
+        row = conn.execute("""UPDATE custom_check SET archived=%s,
+            definition=jsonb_set(definition, '{enabled}', %s), version=version+1
+            WHERE org_id=%s AND id=%s RETURNING id""",
+            (state == "removed", Jsonb(state == "enabled"), org_id,check_id)).fetchone()
+        if not row:
+            raise ValueError("check not found in this organisation")
+    else:
+        raise ValueError("unknown check type")
