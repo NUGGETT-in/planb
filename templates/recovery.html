@@ -13,12 +13,19 @@ button{margin-top:20px;background:var(--accent);color:white;cursor:pointer}butto
 <a class="wordmark" aria-label="waffled" href="/login">{% include "brand-mark.html" %}<span aria-hidden="true">affled</span></a>
 <h1>recover your account</h1>
 <p id="intro">we'll send a link to reset your password.</p>
+{% if local_mailbox %}
+<p>this installation uses local authentication. reset emails appear in the
+<a href="http://127.0.0.1:54324" target="_blank" rel="noopener">local test inbox</a>,
+not your normal mailbox. use the inbox on the computer running Supabase.</p>
+{% endif %}
 <form id="request-form"><label for="email">email</label><input id="email" type="email" autocomplete="email" required>
 <button id="request-button" type="submit">send reset link</button></form>
 <form id="password-form" hidden><label for="password">new password</label><input id="password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
 <label for="confirm">confirm new password</label><input id="confirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
 <button id="password-button" type="submit">save new password</button></form>
 <p id="message" role="status" aria-live="polite"></p><a href="/login">back to sign in</a>
+<p>no email after a few minutes? check spam, then ask your workspace owner to
+check authentication email delivery. repeated requests may hit the email limit.</p>
 </main><script>
 const RECOVERY_CONFIG = { url: {{ supabase_url | tojson }}, key: {{ supabase_anon_key | tojson }} };
 {% include "recovery.js" %}

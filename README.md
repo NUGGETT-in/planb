@@ -3,14 +3,14 @@
 Renamed from planB on 10 September. The temporary website and extension identity
 uses orange, coral and pink. Existing `PLANB_*` configuration, browser session
 keys and saved history remain compatible. Start locally with `start-waffled.bat`;
-the old launcher still works. See [today's handoff](docs/waffled-handoff.md).
+the old launcher still works. See [current acceptance status](docs/v1-status.md).
 
-**Next milestone: invited pilot before 15 September.** See [deployment and launch gates](documentation/10-launch.md).
+**Next milestone: complete local acceptance, then invite the first pilot.** Hosting and final design are deferred. See [deployment and launch gates](documentation/10-launch.md).
 
 **Current V1:** accounts, brief imports, private Google Sheets integration,
 custom client checks, verdict history and a five-channel demo studio.
-See [the V1 demo guide](docs/v1-demo-guide.md) for the walkthrough and the remaining
-Google provider setup, and [the checklist](V1_CHECKLIST.md) for acceptance status.
+See [the standup demo](docs/standup-demo.md), [teammate setup and email troubleshooting](docs/team-local-setup.md),
+and [the checklist](V1_CHECKLIST.md). Private configuration and accounts are not copied by Git.
 For team review, use [the demo script, manual tests and launch gates](docs/demo-and-launch-guide.md).
 
 **A read-only QA layer for lifecycle messaging.** Marketing teams send millions of

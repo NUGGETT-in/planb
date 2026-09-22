@@ -1,9 +1,9 @@
 # waffled V1: local acceptance status
 
-Status observed on 16 September 2026. Local demonstration comes before hosting.
+Status observed on 22 September 2026. Local demonstration comes before hosting.
 Implementation and a passing synthetic demo do not establish live integration acceptance.
 
-Local validation: 379 pytest cases passed in the final full rerun on 16 September (440.64 seconds, no failures or skips). The separate extension runtime suite passes 26 cases, including account switching during sheet import. Local online preflight passed on 16 September with no configuration errors.
+Local validation: 396 pytest cases passed in the final full rerun (601.85 seconds, no failures or skips). The separate auth/extension JavaScript suite passes 36 cases, including 29 extension cases. Local online preflight passed on 21 September with no configuration errors.
 
 | Area | Implemented and verified | Remaining acceptance |
 | --- | --- | --- |
@@ -12,7 +12,7 @@ Local validation: 379 pytest cases passed in the final full rerun on 16 Septembe
 | Campaign checks | Five synthetic channel samples, mismatch/correction verdicts, visible missing evidence | Capture real saved MoEngage drafts for each pilot channel and confirm extracted fields |
 | Custom checks | Saved, versioned client checks; browser-verified pass/fail against an actual private Google snapshot and synthetic campaign captures | Repeat with a real saved MoEngage draft |
 | History | Old synthetic verdict stayed clean after the private Google brief changed; a new run used the changed brief and blocked | Repeat with real MoEngage capture evidence |
-| Chrome extension | v0.2.4 fixes same-campaign route clearing, preserves drafts captured before route notification, and repairs observers on page completion. Adds Google sheet selection and explicit snapshot IDs. Website-session reuse remains | Install v0.2.4 in real Chrome and repeat the reported missed-capture scenario; verify live campaign/workspace switching and logout |
+| Chrome extension | v0.2.4 fixes same-campaign route clearing, preserves drafts captured before route notification, and repairs observers on page completion. Adds Google sheet selection and explicit snapshot IDs. Website-session reuse remains | Install v0.2.5 in real Chrome and repeat the reported missed-capture scenario; verify live campaign/workspace switching and logout |
 | Data access | Tenant isolation; pilot workspace gate; migration ledger denies public API reads and writes; ledger fix merged with CI green | Operational restore acceptance |
 | Hosting | Deployment files and production validation exist | Intentionally deferred until local acceptance; then domain, HTTPS, email sender, persistence, monitoring and restore drill |
 
@@ -57,7 +57,7 @@ These are live Google acceptance results, not live MoEngage/Chrome capture proof
 
 ## What remains locally, excluding hosting
 
-1. Real Chrome acceptance of extension v0.2.4: repeatedly open saved drafts,
+1. Real Chrome acceptance of extension v0.2.5: repeatedly open saved drafts,
    switch editor steps and campaigns, pause/resume, change workspace, sign out,
    select a private sheet and confirm the saved run uses that snapshot.
 2. Verify each promised pilot channel using real saved draft evidence. In-app
@@ -89,3 +89,30 @@ runtime cases pass, including reproductions of synchronous and asynchronous
 invalidation and the badge recovery hint. After updating, save the draft and
 reload the existing MoEngage tab once; old injected scripts cannot be patched
 in place. Real Chrome confirmation remains required.
+
+## 21 September standup verification
+
+- Misha's latest local auth redirect fix is integrated with support for both
+  localhost and 127.0.0.1 callbacks, recovery and Google state query strings.
+- Created the requested Misha account in the shared development project. Verified
+  password login, cookie-session establishment, membership in the existing team,
+  and access to the home, connections, checks, history and demo pages. No password
+  or private environment configuration is committed.
+- A synthetic wrong-offer push check by Misha blocked, and its corrected 20% check
+  was clean. Both were saved in the shared workspace. These exercise the actual
+  API and database, but are not live MoEngage captures.
+- Google Cloud audience inspection found only the owner listed as a test user. Misha must be added under Google Auth Platform → Audience → Test users before her consent can work while the app is in Testing. Google requested fresh owner verification before this change could be saved.
+- Misha's Google picker endpoint is accessible. Her own Google grant is not yet
+  connected. Her computer's environment and Google consent must still be checked.
+- The owner reported missing reset emails. One fresh recovery request was accepted
+  by Supabase and the owner confirmed inbox receipt. Custom SMTP is off. Delivery
+  for the owner is verified; customer-wide email readiness and a newly completed
+  password-change/login round trip are not established by that receipt alone.
+- Recovery now explains local test-inbox delivery and email rate-limit/recipient
+  restrictions. Local online preflight passes. The auth/extension JavaScript
+  suite passes 36 cases; documentation drift checks pass 12 cases.
+
+See `team-local-setup.md` for teammate Google and SMTP steps and `standup-demo.md`
+for the rehearsed presentation. Hosting and design are not the only remaining
+acceptance work: customer email delivery, teammate Google access, real Chrome
+capture/channel verification and a restore drill still need completion.

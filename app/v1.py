@@ -47,6 +47,8 @@ def register(app):
         from app.auth import SUPABASE_URL, SUPABASE_ANON_KEY
         return s.templates.TemplateResponse(request, "recovery.html", {
             "supabase_url": SUPABASE_URL, "supabase_anon_key": SUPABASE_ANON_KEY,
+            "local_mailbox": s.os.environ.get("ENV") != "production" and
+                urlsplit(SUPABASE_URL).hostname in ("localhost", "127.0.0.1", "::1"),
         })
 
     def error(request, message, status=422):
