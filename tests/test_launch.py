@@ -229,3 +229,30 @@ def test_pilot_waiting_page_hides_workspace_creation(monkeypatch):
         response = client.get("/onboarding")
     assert "invited pilot teams" in response.text
     assert 'action="/onboarding"' not in response.text
+
+
+@pytest.mark.parametrize("url,env,mailbox", [
+    ("http://127.0.0.1:54321", "development", True),
+    ("https://example.supabase.co", "development", False),
+    ("http://127.0.0.1:54321", "production", False),
+])
+def test_recovery_explains_local_mail_delivery_only_in_development(monkeypatch, url, env, mailbox):
+    from app import auth, server
+    # This test covers presentation, not production deployment validation.
+    monkeypatch.setattr(deployment, "validate_production", lambda: None)
+    monkeypatch.setattr(auth, "SUPABASE_URL", url)
+    monkeypatch.setenv("ENV", env)
+    with TestClient(server.app) as client:
+        response = client.get("/auth/recovery")
+    assert response.status_code == 200
+    assert ('href="http://127.0.0.1:54324"' in response.text) == mailbox
+
+
+def test_local_auth_redirects_cover_supported_origins_and_google_state():
+    import tomllib
+    from pathlib import Path
+    config = tomllib.loads((Path(__file__).resolve().parents[1] / "supabase/config.toml").read_text())
+    allowed = config["auth"]["additional_redirect_urls"]
+    for origin in ("http://127.0.0.1:8321", "http://localhost:8321"):
+        for path in ("/auth/recovery", "/auth/callback", "/auth/callback?**"):
+            assert origin + path in allowed

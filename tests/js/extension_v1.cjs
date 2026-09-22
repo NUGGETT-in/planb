@@ -371,6 +371,49 @@ test('bridge injection is idempotent, ignores foreign messages and stops forward
   listeners[0]({ source: window, origin: MOE, data }); assert.equal(posted.length, 1);
 });
 
+for (const asynchronous of [false, true]) {
+  test(`invalidated bridge retires safely (${asynchronous ? 'rejection' : 'synchronous throw'})`, async () => {
+    const listeners = [], control = event(); let calls = 0;
+    const window = { addEventListener: (_, fn) => listeners.push(fn), postMessage() {} };
+    const ctx = vm.createContext({ window, location: { origin: MOE },
+      chrome: { runtime: { onMessage: control, sendMessage: () => {
+        calls++;
+        const error = new Error('Extension context invalidated.');
+        if (asynchronous) return Promise.reject(error);
+        throw error;
+      } } } });
+    vm.runInContext(source('bridge.js'), ctx);
+    const msg = {source:window,origin:MOE,data:{source:'planb-tap',url:draft('a').url,body:'{}'}};
+    assert.doesNotThrow(() => listeners[0](msg));
+    await new Promise(resolve => setImmediate(resolve));
+    await control.emit({type:'planb_capture_control',enabled:true});
+    listeners[0](msg);
+    assert.equal(calls,1, 'an invalidated bridge cannot resume or repeatedly send');
+  });
+}
+
+test('badge handles synchronous context invalidation with a visible manual-reload hint', async () => {
+  const made = [];
+  const element = () => {
+    const classes = new Set(), children = new Map();
+    const item = { handlers:{}, appendChild() {}, attachShadow:() => element(),
+      querySelector:(key) => { if (!children.has(key)) children.set(key,element()); return children.get(key); },
+      addEventListener:(key,fn) => { item.handlers[key]=fn; },
+      classList:{add:(key) => classes.add(key),remove:(key) => classes.delete(key),
+        toggle:(key,on) => on ? classes.add(key) : classes.delete(key)} };
+    made.push(item); return item;
+  };
+  const ctx = vm.createContext({window:{},document:{getElementById:() => null,createElement:element,body:element()},
+    chrome:{runtime:{getURL:(p) => p,onMessage:event(),sendMessage:() => {throw Error('Extension context invalidated.');}}},
+    setTimeout,clearTimeout});
+  vm.runInContext(source('badge.js'),ctx);
+  await new Promise(resolve => setImmediate(resolve));
+  const badge = made.find(item => item.handlers.click);
+  await badge.handlers.click();
+  assert.match(badge.title,/save your draft, then reload/);
+  assert.match(badge.querySelector('.pill').textContent,/reload this tab/);
+});
+
 test('manifest assets resolve and the panel contains no separate login form', () => {
   const manifest = JSON.parse(source('manifest.json'));
   assert.equal(manifest.side_panel, undefined);

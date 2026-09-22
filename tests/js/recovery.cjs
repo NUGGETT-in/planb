@@ -59,3 +59,13 @@ test('password success is preserved if sign-out is temporarily unavailable', asy
   await h.submit('password-form');
   assert(h.get('message').textContent.includes('password updated'));
 });
+
+test('email delivery restrictions and rate limits explain the next step without claiming delivery', async () => {
+  for (const [status, code, text] of [[403,'email_address_not_authorized','not configured'],
+    [429,'over_email_send_rate_limit','too many requests']]) {
+    const h = await setup('',async () => ({ok:false,status,json:async () => ({error_code:code})}));
+    h.get('email').value='person@example.test'; await h.submit('request-form');
+    assert(h.get('message').textContent.includes(text));
+    assert.equal(h.get('request-button').disabled,false);
+  }
+});

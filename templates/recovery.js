@@ -13,8 +13,17 @@
       credentials: "omit", redirect: "error", signal: AbortSignal.timeout(15000)
     });
     let data = {}; try { data = await response.json(); } catch (_) {}
-    if (!response.ok) throw Error(data.msg || data.error_description || data.message ||
-      "that request could not finish. try again.");
+    if (!response.ok) {
+      const code = data.error_code || data.code;
+      if (code === "over_email_send_rate_limit" || response.status === 429) {
+        throw Error("too many requests. wait before trying again; contact your workspace owner if email delivery remains unavailable.");
+      }
+      if (code === "email_address_not_authorized") {
+        throw Error("the email service is not configured to send to this address. ask your workspace owner to configure authentication email delivery.");
+      }
+      throw Error(data.msg || data.error_description || data.message ||
+        "that request could not finish. try again.");
+    }
     return data;
   };
   get("request-form").addEventListener("submit", async (event) => {
@@ -22,7 +31,7 @@
     try {
       const back = window.location.origin + "/auth/recovery";
       await request("recover?redirect_to=" + encodeURIComponent(back), { email: get("email").value.trim() });
-      message("if an account exists for that email, a reset link is on its way. check your inbox and spam folder.");
+      message("reset request accepted. if an account exists for that email, check your inbox and spam folder for the link. email delivery may take a few minutes.");
     } catch (error) { message(error.message); }
     finally { get("request-button").disabled = false; }
   });

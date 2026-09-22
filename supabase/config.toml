@@ -162,7 +162,16 @@ site_url = "http://127.0.0.1:8321"
 # app/v1.py runs on :8321 locally (see documentation/06-operations.md); recovery.js and
 # auth_callback.html build their redirect_to from window.location.origin, so this must match
 # exactly or supabase rejects the redirect and /auth/v1/recover never sends the email.
-additional_redirect_urls = ["http://127.0.0.1:8321", "http://127.0.0.1:8321/auth/callback", "http://127.0.0.1:8321/auth/recovery"]
+additional_redirect_urls = [
+  "http://127.0.0.1:8321",
+  "http://127.0.0.1:8321/auth/callback",
+  "http://127.0.0.1:8321/auth/callback?**",
+  "http://127.0.0.1:8321/auth/recovery",
+  "http://localhost:8321",
+  "http://localhost:8321/auth/callback",
+  "http://localhost:8321/auth/callback?**",
+  "http://localhost:8321/auth/recovery",
+]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
 # JWT issuer URL. If not set, defaults to auth.external_url.

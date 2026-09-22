@@ -84,17 +84,16 @@
   // content scripts cannot open the side panel directly; the worker does it,
   // gated the same as everything else it accepts, on a click a human made.
   // this never arms capture - it only ever opens the panel a human then acts in.
-  wrap.addEventListener("click", () => {
-    // the extension was reloaded (common while it is being worked on) is the
-    // one way this can fail silently: the tab still has the old content
-    // script, whose connection to the worker is gone, and nothing on screen
-    // says so unless this is logged. never claims the click did nothing when
-    // it might just be unreachable - the console says which.
-    chrome.runtime.sendMessage({ type: "planb_open_panel" }).catch((error) => {
-      console.warn("waffled: could not reach the extension -",
-                   error && error.message,
-                   "- if the extension was just reloaded, reload this page once.");
-    });
+  wrap.addEventListener("click", async () => {
+    try {
+      await chrome.runtime.sendMessage({ type: "planb_open_panel" });
+    } catch (_) {
+      setArmed(false);
+      clearTimeout(collapseTimer);
+      pill.textContent = "save your draft, then reload this tab";
+      wrap.title = "waffled could not connect. save your draft, then reload this tab once";
+      wrap.classList.add("detected");
+    }
   });
 
   chrome.runtime.onMessage.addListener((msg) => {
@@ -111,7 +110,7 @@
 
   // ask what this tab's real state already is - a fresh page load must not
   // sit dim for a tab that was armed before it loaded.
-  chrome.runtime.sendMessage({ type: "planb_badge_state" })
+  Promise.resolve().then(() => chrome.runtime.sendMessage({ type: "planb_badge_state" }))
     .then((resp) => { if (resp && resp.armed) setArmed(true); })
     .catch(() => {});
 

@@ -49,9 +49,15 @@ def main(argv=None):
             failures.append("Google provider is disabled or unavailable; live Sheets acceptance is pending")
     acceptance = "real email, private Sheets, Chrome/MoEngage and restore acceptance are still required"
     if args.json:
+        from urllib.parse import urlsplit
+        local_auth = urlsplit(os.environ.get("SUPABASE_URL", "")).hostname in ("127.0.0.1", "localhost", "::1")
         print(json.dumps({"target": "local" if args.local else "production",
                           "configuration_ready": not failures, "online_checks_run": args.online,
-                          "errors": failures, "acceptance_required": acceptance}, indent=2))
+                          "errors": failures, "acceptance_required": acceptance,
+                          "auth_backend": "local" if local_auth else "hosted",
+                          "email_delivery": "local test inbox, not a real mailbox" if local_auth else
+                              "check Supabase Auth SMTP and provider delivery logs; HTTP success does not prove delivery",
+                          "setup_guide": "docs/team-local-setup.md"}, indent=2))
     else:
         for message in failures:
             print("NOT READY: " + message)

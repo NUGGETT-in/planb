@@ -2,7 +2,14 @@
 
 # waffled V1 checklist
 
-**Latest, 10 September:** the waffled identity and extension 0.2.3 are implemented;
+**Latest, 21 September:** use [current acceptance status](docs/v1-status.md),
+[teammate setup](docs/team-local-setup.md) and [tonight's walkthrough](docs/standup-demo.md).
+Extension v0.2.5 includes the context-invalidation repair. Owner Google/private
+Sheets acceptance and fresh teammate password/check/history tests are verified.
+The owner confirmed a fresh recovery email arrived. Customer SMTP, teammate
+Google consent and live Chrome/channel acceptance remain outstanding.
+
+**Historical, 10 September:** the waffled identity and extension 0.2.3 were implemented;
 all **362 pytest cases passed**. Browser checks verified existing-account sign-in,
 wrong/corrected push offers, custom-rule evidence and history, plus mobile layouts.
 See [the current handoff](docs/waffled-handoff.md) for deployment inputs and live
@@ -21,8 +28,8 @@ history and finding acknowledgements. The local demo server is on port 8321.
 | Step | Implementation | Verification |
 | --- | --- | --- |
 | Create an email/password account | Supabase signup, confirmation when enabled, sign-in, organisation setup | Existing auth tests and real browser sign-in |
-| Connect Google | Explicit read-only consent, account/state validation, encrypted personal access token, disconnect | Protocol/error tests; live Google setup still required |
-| Select a private spreadsheet | Recent sheets list, pagination, direct sheet link, XLSX export preserving tabs | Mocked Google export and full import-to-database test |
+| Connect Google | Explicit read-only consent, account/state validation, encrypted personal access token, disconnect | Real owner login/consent verified; teammate consent pending |
+| Select a private spreadsheet | Recent sheets list, pagination, direct sheet link, XLSX export preserving tabs | Real private five-tab import, reimport and disconnect verified |
 | Analyse the brief | CSV/TSV/XLSX parsing, header aliases, channel tabs, ambiguous-row detection, brief checks | Existing parser and comparison tests |
 | Build campaigns in MoEngage | Automatic MoEngage-only extension capture, website session reuse, and HAR upload for push, SMS, email, WhatsApp and in-app | Runtime tests and real backend integration with synthetic captures; live Chrome/MoEngage walkthrough still required |
 | Cross-check campaign vs sheet | Content, offer, audience, subject and supported send-time comparisons; explicit missing evidence | Five-channel wrong-offer/correction tests |
@@ -47,11 +54,12 @@ history and finding acknowledgements. The local demo server is on port 8321.
    still has its original rule and verdict.
 8. Show **history**, filter by channel/verdict, and open both runs.
 
-## Live Google setup still needed
+## Teammate Google setup still needed
 
-The configured Supabase project's Google provider was disabled during verification.
-This requires the owner's Google OAuth client configuration. No credentials are
-invented or embedded in the application. Follow `docs/v1-demo-guide.md`
+The shared project's Google provider is enabled and owner consent/imports were
+verified. Each teammate still needs the matching private configuration, access
+to the testing OAuth audience, and their own consent. No credentials are
+embedded in the application. Follow `docs/team-local-setup.md`
 or the **connections** page. The demo studio and uploaded-sheet path work while
 Google configuration is pending.
 
