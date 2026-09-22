@@ -132,8 +132,11 @@ def _process(conn: Connection, org_id: str, user_id: str, data: bytes, filename:
     # this is the only honest source of an audience size - and with no history
     # the findings still stand, each saying it could not be sized rather than
     # reporting a zero that reads as "free". see app/pricing.py.
+    from app.custom_checks import builtin_settings
+    settings = builtin_settings(conn, org_id)
+    disabled = {rid: value["state"] for rid, value in settings.items() if value["state"] != "enabled"}
     verdict = run_checks(extracted, network=network, brief=brief,
-                         history=list_history(conn, org_id))
+                         history=list_history(conn, org_id), disabled_rules=disabled)
     from app.custom_checks import evaluate, list_checks
     from app.check_engine import roll_up
     custom = evaluate(list_checks(conn, org_id), extracted.get("fields", {}), brief)
@@ -144,6 +147,7 @@ def _process(conn: Connection, org_id: str, user_id: str, data: bytes, filename:
     verdict["verdict"] = roll_up(verdict["findings"], passed)
     verdict["context"] = {
         "custom_checks": custom["results"], "custom_fingerprint": custom["fingerprint"],
+        "builtin_settings": settings,
         "brief_id": (snapshot or {}).get("brief_id", ""),
         "brief_hash": (snapshot or {}).get("content_hash", ""),
         "brief_filename": (snapshot or {}).get("filename", ""),

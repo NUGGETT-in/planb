@@ -216,19 +216,71 @@ def register(app):
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 
+    def render_checks(request, user, org_id, edit="", draft=None, preview=None):
+        with scoped_connection(user.id) as conn:
+            all_checks = custom_checks.list_checks(conn, org_id, include_archived=True)
+            catalog = custom_checks.builtin_catalog(conn, org_id)
+        checks = [c for c in all_checks if not c["archived"]]
+        selected = draft if draft is not None else next((c for c in checks if c["id"] == edit), {})
+        return s.templates.TemplateResponse(request, "checks.html", {**s._nav(user, org_id), "active": "checks",
+            "checks": checks, "my_checks": [c for c in checks if c["created_by"] == user.id],
+            "archived_checks": [c for c in all_checks if c["archived"]], "builtins": catalog,
+            "editing": selected, "fields": custom_checks.FIELDS, "operators": custom_checks.OPERATORS,
+            "channels": custom_checks.CHANNELS, "preview": preview})
+
     @app.get("/checks")
     def checks_page(request: Request, edit: str = "", user: CurrentUser | None = Depends(web_user)):
         routed = s._require_web(request, user)
         if isinstance(routed, RedirectResponse):
             return routed
         user, org_id = routed
-        with scoped_connection(user.id) as conn:
-            checks = custom_checks.list_checks(conn, org_id)
-        selected = next((c for c in checks if c["id"] == edit), {})
-        my_checks = [c for c in checks if c["created_by"] == user.id]
-        return s.templates.TemplateResponse(request, "checks.html", {**s._nav(user, org_id), "active": "checks",
-                "checks": checks, "my_checks": my_checks, "editing": selected, "fields": custom_checks.FIELDS,
-                "operators": custom_checks.OPERATORS, "channels": custom_checks.CHANNELS})
+        return render_checks(request, user, org_id, edit)
+
+    @app.post("/checks/state")
+    async def checks_state(request: Request, user: CurrentUser | None = Depends(web_user)):
+        routed = s._require_web(request, user)
+        if isinstance(routed, RedirectResponse):
+            return routed
+        user, org_id = routed
+        admin(user, org_id)
+        form = await request.form()
+        try:
+            with scoped_connection(user.id) as conn:
+                custom_checks.change_state(conn, org_id, user.id, form.get("kind"), form.get("id"), form.get("state"))
+        except (ValueError, TypeError) as exc:
+            return error(request, str(exc))
+        return RedirectResponse("/checks", status_code=303)
+
+    @app.post("/checks/test")
+    async def checks_test(request: Request, user: CurrentUser | None = Depends(web_user)):
+        routed = s._require_web(request, user)
+        if isinstance(routed, RedirectResponse):
+            return routed
+        user, org_id = routed
+        admin(user, org_id)
+        form = await request.form()
+        try:
+            data = {k: form.get(k, "") for k in ("name", "field", "operator", "value", "severity", "effect")}
+            data.update(channels=form.getlist("channels"), enabled=form.get("enabled") == "on")
+            data = custom_checks.CheckDefinition.model_validate(data).model_dump()
+            sample, expected = str(form.get("sample", "")), str(form.get("sample_expected", ""))
+            if max(len(sample), len(expected)) > 10000:
+                raise ValueError("sample text must be at most 10000 characters")
+            channel = form.get("sample_channel", "push")
+            if channel not in custom_checks.CHANNELS:
+                raise ValueError("choose a supported test channel")
+            fields = {"channel": channel}
+            if form.get("sample_missing") != "on":
+                fields[data["field"]] = sample
+            result = custom_checks.evaluate([dict(data, enabled=True, id="preview", version=1)], fields,
+                {"expectations": {data["field"]: expected}})["results"]
+            preview = dict(result[0] if result else {"status": "not applicable", "reason": "this rule does not apply to the test channel"},
+                sample=sample, sample_expected=expected, sample_channel=channel, sample_missing=form.get("sample_missing") == "on")
+            if form.get("id"):
+                data["id"] = str(uuid.UUID(form["id"]))
+            return render_checks(request, user, org_id, draft=data, preview=preview)
+        except ValueError as exc:
+            return error(request, str(exc))
 
     @app.post("/checks/save")
     async def checks_save(request: Request, user: CurrentUser | None = Depends(web_user)):

@@ -348,3 +348,71 @@ def test_extension_import_and_check_keep_selected_snapshot_when_latest_changes(c
         raise ValueError("google access expired. reconnect")
     monkeypatch.setattr(gs, "access_token", expired)
     assert client.post("/api/google/sheets/import", data={"sheet_id": "a" * 25}).status_code == 422
+
+
+def test_builtin_controls_change_future_runs_and_preserve_history(client, org):
+    from app.check_engine import load_rulepack
+    page = client.get("/checks").text
+    assert all(r["id"].replace("_", " ") in page for r in load_rulepack()["rules"])
+    client.post("/demo/brief")
+    def run():
+        response = client.post("/demo/check", data={"channel": "push"}, follow_redirects=False)
+        return response.headers["location"].split("/")[-1]
+    before = run()
+    original = client.get("/api/runs/" + before).json()
+    assert any(f["rule_id"] == "brief_offer_matches" for f in original["findings"])
+    for state in ("disabled", "removed"):
+        response = client.post("/checks/state", data={"kind": "builtin", "id": "brief_offer_matches", "state": state}, follow_redirects=False)
+        assert response.status_code == 303
+        current = client.get("/api/runs/" + run()).json()
+        assert not any(f["rule_id"] == "brief_offer_matches" for f in current["findings"])
+        assert any(n["rule_id"] == "brief_offer_matches" and state in n["reason"] for n in current["not_verified"])
+        assert current["context"]["builtin_settings"]["brief_offer_matches"]["state"] == state
+    assert client.get("/api/runs/" + before).json() == original
+    client.post("/checks/state", data={"kind":"builtin", "id":"brief_offer_matches", "state":"enabled"})
+    assert any(f["rule_id"] == "brief_offer_matches" for f in client.get("/api/runs/" + run()).json()["findings"])
+    assert client.post("/checks/state", data={"kind":"builtin", "id":"invented", "state":"disabled"}).status_code == 422
+
+
+def test_custom_remove_restore_and_preview_do_not_save(client, org):
+    payload = {"name":"terms rule", "field":"body", "operator":"contains", "value":"Terms", "severity":"high", "effect":"block", "enabled":"on"}
+    for sample, extra, status in [("hello Terms", {}, "passed"), ("hello", {}, "failed"), ("", {"sample_missing":"on"}, "could not verify")]:
+        response = client.post("/checks/test", data={**payload, "sample":sample, **extra})
+        assert response.status_code == 200, response.text
+        assert "test result: " + status in response.text
+        assert not client.get("/api/custom-checks").json()["checks"]
+    rid = client.post("/api/custom-checks", json={**payload, "enabled":True}).json()["id"]
+    assert client.post("/checks/state", data={"kind":"custom", "id":rid, "state":"removed"}).status_code == 200
+    assert not client.get("/api/custom-checks").json()["checks"]
+    assert "terms rule" in client.get("/checks").text
+    assert client.post("/api/custom-checks", json={**payload, "id":rid, "enabled":True}).status_code == 422
+    client.post("/checks/state", data={"kind":"custom", "id":rid, "state":"disabled"})
+    restored = client.get("/api/custom-checks").json()["checks"][0]
+    assert restored["version"] == 3 and not restored["enabled"]
+    assert not cc.evaluate([restored], {"body":"hello"}, None)["results"]
+
+
+def test_check_controls_enforce_membership_admin_and_csrf(client, org, monkeypatch):
+    from app.db import scoped_connection
+    from psycopg.errors import InsufficientPrivilege
+    with scoped_connection(org["user_id"]) as conn:
+        cc.change_state(conn, org["org_id"], org["user_id"], "builtin", "campaign_named", "disabled")
+    outsider = str(uuid.uuid4())
+    with scoped_connection(outsider) as conn:
+        assert not cc.builtin_settings(conn, org["org_id"])
+    with pytest.raises(InsufficientPrivilege), scoped_connection(outsider) as conn:
+        cc.change_state(conn, org["org_id"], outsider, "builtin", "body_present", "disabled")
+    client.headers.pop("Authorization")
+    assert client.post("/checks/state", data={}, headers={"Origin":"https://evil.example"}).status_code == 403
+    monkeypatch.setattr(server, "list_memberships", lambda uid: [{"id":org["org_id"], "name":"workspace", "role":"member"}])
+    for path in ("/checks/state", "/checks/test"):
+        assert client.post(path, data={}).status_code == 403
+    assert 'action="/checks/state"' not in client.get("/checks").text
+
+
+def test_all_builtin_checks_off_never_reports_clean():
+    from app.check_engine import load_rulepack
+    disabled = {r["id"]:"disabled" for r in load_rulepack()["rules"]}
+    result = run_checks({"matched":True,"fields":{"channel":"push","campaign_name":"test","body":"hello"}}, disabled_rules=disabled)
+    assert result["verdict"] == "incomplete" and result["checks_run"] == 0
+    assert result["not_verified"] and all("turned off" in n["reason"] for n in result["not_verified"])

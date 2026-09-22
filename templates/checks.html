@@ -1,17 +1,37 @@
 {% extends "base.html" %}
-{% block title %}custom checks · waffled{% endblock %}
+{% block title %}checks · waffled{% endblock %}
 {% block content %}
+{% macro controls(kind, id, state) %}
+{% if current_role == 'admin' %}<form action="/checks/state" method="post" class="check-controls">
+<input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="id" value="{{ id }}">
+{% if state == 'enabled' %}<button name="state" value="disabled">turn off</button>
+{% elif state == 'removed' %}<button name="state" value="disabled">restore as disabled</button>
+{% else %}<button name="state" value="enabled">turn on</button>{% endif %}
+{% if state != 'removed' %}<button name="state" value="removed">remove</button>{% endif %}
+</form>{% endif %}
+{% endmacro %}
+
 <div class="eyebrow">YOUR CAMPAIGN STANDARDS</div>
 <h1>your rules. checked every time.</h1>
-<p class="sub">add the checks your team needs. active rules run automatically on every new campaign check, including checks from the extension.</p>
+<p class="sub">review built-in checks and add your own. workspace settings apply to new campaign runs from the website and extension. sheet-quality diagnostics still use the standard built-in checks.</p>
+<p><a href="#builtin-catalog">built-in checks</a> · <a href="#check-form-card">create or test a rule</a> · <a href="#removed-checks">removed checks</a></p>
+<div class="card" id="builtin-catalog"><h2>built-in campaign checks <span class="chip low">{{ builtins|length }}</span></h2>
+<p class="muted">checks run when their channel and conditions apply. network checks need live link testing enabled. turned-off checks appear as not verified on applicable runs. removed checks can be restored below. old verdicts never change.</p>
+{% for check in builtins if check.state != 'removed' %}<details class="builtin-check">
+<summary>{{ check.id.replace('_',' ') }} · {{ 'on' if check.state == 'enabled' else 'off' }} · {{ check.severity }} · {{ 'advisory' if check.determinism == 'advisory' else 'blocks on failure' }}</summary>
+<p>{{ check.finding }}</p><p class="muted">channels: {{ check.get('applies_to', {}).get('channels', [])|join(', ') or 'all channels' }} · rule version {{ check.version }}</p>
+<p class="muted">required evidence: {{ check.get('requires', [])|join(', ') or check.logic.get('path', 'campaign fields') }}</p>
+{% if check.get('when') %}<p>only when {{ check.when.path }} equals {{ check.when.equals }}</p>{% endif %}
+<details><summary>rule definition</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">{{ check.logic|tojson(indent=2) }}</pre></details>
+{{ controls('builtin', check.id, check.state) }}</details>{% endfor %}</div>
 <div class="grid-two">
 <div>
 {% if current_role == 'admin' %}
 <div class="card" id="check-form-card">
-  <h2 id="check-form-heading">{{ 'edit check' if editing else 'create a custom check' }}</h2>
+  <h2 id="check-form-heading">{{ 'edit check' if editing.id else 'create a custom check' }}</h2>
   <p class="muted" id="reuse-hint" style="display:none;margin-bottom:10px"></p>
   <form id="check-form" action="/checks/save" method="post">
-    {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
+    {% if editing.id %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
     <label for="check-name">check name</label>
     <input id="check-name" name="name" minlength="3" maxlength="100" placeholder="every offer includes terms" value="{{ editing.name or '' }}" required>
     <div class="grid-two compact">
@@ -29,8 +49,17 @@
       <div><label for="check-effect">when it fails</label><select id="check-effect" name="effect"><option value="block" {% if editing.effect != 'advise' %}selected{% endif %}>block approval</option><option value="advise" {% if editing.effect == 'advise' %}selected{% endif %}>show an advisory</option></select></div>
     </div>
     <label class="inline-label"><input type="checkbox" name="enabled" {% if not editing or editing.enabled %}checked{% endif %}> active for new runs</label>
-    <button type="submit" id="check-submit-btn">{{ 'save new version' if editing else 'add check' }} →</button>
-    <a class="text-link" id="check-cancel-link" href="/checks" {% if not editing %}style="display:none"{% endif %}>cancel</a>
+    <fieldset class="card" style="margin-top:16px"><legend>try this rule before saving</legend>
+<p class="muted">test sample input without saving anything. the test evaluates the draft even when its active checkbox is off.</p>
+<label for="sample-channel">test channel</label><select id="sample-channel" name="sample_channel">{% for channel in channels %}<option {% if preview and preview.sample_channel == channel %}selected{% endif %}>{{ channel }}</option>{% endfor %}</select>
+<label for="rule-sample">sample field value</label><textarea id="rule-sample" name="sample" maxlength="10000">{{ preview.sample if preview else '' }}</textarea>
+<label class="inline-label"><input type="checkbox" name="sample_missing" {% if preview and preview.sample_missing %}checked{% endif %}>simulate missing captured field</label>
+<label for="sample-expected">sample approved sheet value (for sheet matching)</label><textarea id="sample-expected" name="sample_expected" maxlength="10000">{{ preview.sample_expected if preview else '' }}</textarea>
+<button type="submit" formaction="/checks/test#rule-test-result">test draft rule</button>
+{% if preview %}<div role="status" id="rule-test-result"><strong>test result: {{ preview.status.replace('_',' ') }}</strong><p>{{ preview.reason or ('actual: ' ~ preview.actual ~ ' · expected: ' ~ preview.expected) }}</p><p class="muted">sample only. no changes have been saved.</p></div>{% endif %}
+</fieldset>
+    <button type="submit" id="check-submit-btn">{{ 'save new version' if editing.id else 'add check' }} →</button>
+    <a class="text-link" id="check-cancel-link" href="/checks" {% if not editing.id %}style="display:none"{% endif %}>cancel</a>
   </form>
 </div>
 {% else %}<div class="card"><p>your organisation's admins manage custom checks. you can inspect the rules and run them on campaigns.</p></div>{% endif %}
@@ -39,27 +68,31 @@
 {% if current_role == 'admin' %}
 <div class="section-heading"><h2>your checks</h2><span class="chip low">{{ my_checks|length }}</span></div>
 {% for check in my_checks %}
-<div class="card" draggable="true" data-check="{{ check|tojson }}">
+<div class="card" draggable="true" data-check="{{ check|tojson|forceescape }}">
   <div class="section-heading"><h3>{{ check.name }}</h3><span class="chip {{ 'clean' if check.enabled else 'incomplete' }}">{{ 'active' if check.enabled else 'disabled' }}</span></div>
   <p class="muted">{{ fields[check.field] }} · {{ operators[check.operator] }}{% if check.value %} · <b>{{ check.value }}</b>{% endif %}</p>
   <p class="muted">{{ check.channels|join(', ') or 'all channels' }} · {{ check.effect }} · version {{ check.version }}</p>
-  <a class="text-link" href="/checks?edit={{ check.id }}">edit or disable →</a>
+  <a class="text-link" href="/checks?edit={{ check.id }}">edit rule →</a>{{ controls("custom", check.id, "enabled" if check.enabled else "disabled") }}
   <span class="text-link drag-handle" aria-hidden="true">⠿ drag to reuse</span>
 </div>
 {% else %}<div class="card empty-state"><div class="step-number">✓</div><h3>checks you create show up here</h3><p class="muted">checks you add will appear in this list, separate from the rest of the workspace.</p></div>{% endfor %}
 {% endif %}
 <div class="section-heading"><h2>workspace checks</h2><span class="chip low">{{ checks|length }}</span></div>
 {% for check in checks %}
-<div class="card" {% if current_role == 'admin' %}draggable="true" data-check="{{ check|tojson }}"{% endif %}>
+<div class="card" {% if current_role == 'admin' %}draggable="true" data-check="{{ check|tojson|forceescape }}"{% endif %}>
   <div class="section-heading"><h3>{{ check.name }}</h3><span class="chip {{ 'clean' if check.enabled else 'incomplete' }}">{{ 'active' if check.enabled else 'disabled' }}</span></div>
   <p class="muted">{{ fields[check.field] }} · {{ operators[check.operator] }}{% if check.value %} · <b>{{ check.value }}</b>{% endif %}</p>
   <p class="muted">{{ check.channels|join(', ') or 'all channels' }} · {{ check.effect }} · version {{ check.version }}</p>
-  {% if current_role == 'admin' %}<a class="text-link" href="/checks?edit={{ check.id }}">edit or disable →</a><span class="text-link drag-handle" aria-hidden="true">⠿ drag to reuse</span>{% endif %}
+  {% if current_role == 'admin' %}<a class="text-link" href="/checks?edit={{ check.id }}">edit rule →</a>{{ controls("custom", check.id, "enabled" if check.enabled else "disabled") }}<span class="text-link drag-handle" aria-hidden="true">⠿ drag to reuse</span>{% endif %}
 </div>
 {% else %}<div class="card empty-state"><div class="step-number">✓</div><h3>make your standards repeatable</h3><p class="muted">start with an offer disclaimer, a required campaign prefix, a message length, or an exact match against approved sheet copy.</p></div>{% endfor %}
 <p class="muted">changes affect future runs. old verdicts keep their original rule definitions and results. missing fields are reported as could not verify.</p>
 </div>
 </div>
+<details class="card" id="removed-checks"><summary>removed checks</summary><p class="muted">restore as disabled, then turn on when ready. historical findings remain visible.</p>
+{% for check in builtins if check.state == 'removed' %}<h3>{{ check.id.replace('_',' ') }}</h3>{{ controls('builtin', check.id, 'removed') }}{% endfor %}
+{% for check in archived_checks %}<h3>{{ check.name }}</h3><p>{{ fields[check.field] }} · {{ operators[check.operator] }} · {{ check.value }}</p>{{ controls('custom', check.id, 'removed') }}{% endfor %}</details>
+<style>.builtin-check { padding:12px 0; border-bottom:1px solid #ddd; } .builtin-check summary { cursor:pointer; } .check-controls { display:flex; gap:8px; margin:12px 0; } .check-controls button { padding:6px 12px; }</style>
 {% if current_role == 'admin' %}
 <style>
   .card[draggable="true"] { cursor: grab; }
@@ -117,7 +150,7 @@
     document.getElementById("check-submit-btn").textContent = "add check →";
     document.getElementById("check-cancel-link").style.display = "none";
     var hint = document.getElementById("reuse-hint");
-    hint.textContent = 'loaded "' + check.name + '" as a starting point — edit and save to add it as a new check.';
+    hint.textContent = 'loaded "' + check.name + '" as a starting point. edit and save to add it as a new check.';
     hint.style.display = "block";
     form.querySelector("#check-name").focus();
   });

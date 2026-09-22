@@ -154,3 +154,14 @@ The onboarding pack one folder up (`../09-prd.md`, `../10-build-plan.md`) is the
 source of truth for the product and wins over everything in this repo.
 
 Extension v0.2.1 reuses website sign-in, captures automatically and opens only on MoEngage tabs. Download it from **connections**; see [extension setup](docs/extension-howto.md).
+
+### Manage workspace checks
+
+Open **custom checks** to inspect every built-in rule and its channel, severity,
+conditions and definition. Admins can turn checks off, remove them from the active
+catalog, or restore them as disabled. Create your own field/text/length/sheet rule
+and use **test draft rule** with sample input before saving. These settings apply
+to new campaign runs from the website and extension; previous verdicts are retained.
+After pulling, run `python scripts/setup_supabase.py` before restarting the app.
+
+See [workspace check controls](docs/workspace-checks.md) for the full walkthrough.
