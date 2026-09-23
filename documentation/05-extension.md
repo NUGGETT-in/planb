@@ -69,9 +69,11 @@ user click; the extension never opens a tab during startup or automatic capture.
 
 ## Verdicts and custom checks
 
-`/api/check` accepts the same synthetic HAR as a manual upload, runs extraction,
-compares the matching sheet row, applies built-in and organisation custom checks,
-and stores the immutable result. The panel renders all findings, intentional
+`/api/check` runs extraction on the panel's synthetic HAR, compares the
+matching sheet row, applies built-in and organisation custom checks, and
+stores the immutable result. It is the only door into the pipeline now: the
+website's manual "upload a HAR file" form was retired once automatic capture
+made it redundant (pavan, 23 sep 2026). The panel renders all findings, intentional
 acknowledgements, missing-evidence coverage, matched brief and custom pass count.
 Identical brief failure reasons are grouped; different reasons remain distinct.
 A clean result with unverified checks does not claim permission to send.

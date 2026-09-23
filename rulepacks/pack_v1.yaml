@@ -2,7 +2,7 @@
 # every rule: id, version, severity, determinism, optional applies_to.channels,
 # optional requires (dotted field paths that must exist), logic (a fixed type the
 # engine implements), finding (the one-sentence message, lowercase).
-version: 7
+version: 8
 rules:
   - id: campaign_named
     version: 1
@@ -111,14 +111,24 @@ rules:
     logic: { type: length_max, path: subject, max: 65 }
     finding: "the push title is {len} characters; android truncates around {max}."
 
+  # v2: checked `body`, which a whatsapp draft never populates - whatsapp
+  # content lives in the approved template (template_body), the same reason
+  # body_present and unresolved_tokens_subject exclude whatsapp above. against
+  # a real capture that meant this rule was not_verified on every single
+  # whatsapp campaign, silently never checking length at all. it now reads
+  # template_body, the same field the link harvester already trusts for
+  # whatsapp content. known limit: template_body still carries meta's own
+  # unfilled {{1}}-style placeholders, so a template near the boundary can
+  # measure shorter here than the message meta actually sends once a
+  # recipient's variable values are substituted in.
   - id: whatsapp_length
-    version: 1
+    version: 2
     severity: medium
     determinism: strict
     applies_to: { channels: [whatsapp] }
-    requires: [body]
-    logic: { type: length_max, path: body, max: 1024 }
-    finding: "the whatsapp body is {len} characters, over the template limit of {max}."
+    requires: [template_body]
+    logic: { type: length_max, path: template_body, max: 1024 }
+    finding: "the whatsapp template body is {len} characters, over the template limit of {max}."
 
   - id: links_resolve
     version: 2

@@ -41,8 +41,11 @@ the extension. Google/XLSX import requires channel-named tabs.
 
 If live Chrome capture fails, use /demo and explicitly call it a synthetic
 workflow demonstration, or open the previously saved runs in history. Do not
-claim a synthetic result proves the current live integration. The app remains
-usable with manually uploaded captures as another explicitly identified path.
+claim a synthetic result proves the current live integration. The website's
+manual "upload a HAR file" form was retired once automatic capture shipped, so
+it is no longer a fallback path here - a failed live capture has no site-side
+workaround, and the honest response is to say so and fall back to /demo or
+history.
 
 Useful saved owner-workspace evidence from the private-sheet rehearsal:
 

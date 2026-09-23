@@ -29,9 +29,9 @@ To create a custom rule:
 Custom rules support presence, contains/does-not-contain, equality, length bounds
 and sheet matching. They are structured rules, not arbitrary executable code.
 Saved custom checks can also be dragged into the form as a starting point for a
-new rule. Website uploads, demo checks and extension checks use the same campaign
-pipeline and workspace settings. Sheet-quality diagnostics retain the standard
-built-in pack, independently of campaign-check preferences.
+new rule. Extension checks, demo checks and a recheck of an archived capture all
+use the same campaign pipeline and workspace settings. Sheet-quality diagnostics
+retain the standard built-in pack, independently of campaign-check preferences.
 
 After pulling this release, run `python scripts/setup_supabase.py` before restarting
 waffled. This additive migration preserves existing rules and verdicts.

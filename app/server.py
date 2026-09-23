@@ -14,9 +14,11 @@ human in a browser tab carries the same session as cookies instead
 Authorization header. see app/auth.py for why the two paths exist and how a
 cookie session refreshes itself.
 
-two entry points do the same check work:
-  POST /check      browser form -> redirect to the verdict page
-  POST /api/check  json in/out, for scripts and the extension
+one entry point does the check work now: POST /api/check, json in/out, for
+the extension's automatic capture and for scripts. the manual "upload a HAR
+file" browser form (POST /check) was retired (pavan, 23 sep 2026): the
+extension's automatic capture is the intended way in, and a second, weaker
+door in the same product was worth cutting rather than maintaining.
 """
 
 import json
@@ -506,31 +508,6 @@ def index(request: Request, user: CurrentUser | None = Depends(web_user)):
         "active": "check", "recent": recent, "snapshot": snapshot, "custom_count": custom_count,
         **_nav(user, org_id),
     })
-
-
-@app.post("/check")
-async def check_form(
-    request: Request,
-    user: CurrentUser | None = Depends(web_user),
-    file: UploadFile = File(...),
-    vendor: str = Form("moengage"),
-    network: str = Form(""),
-):
-    routed = _require_web(request, user)
-    if isinstance(routed, RedirectResponse):
-        return routed
-    user, org_id = routed
-    data = await file.read()
-    try:
-        with scoped_connection(user.id) as conn:
-            run_id = _process(conn, org_id, user.id, data, file.filename or "upload.har",
-                              vendor, bool(network))
-    except ValueError as error:
-        # a human on the form gets a page, not raw json
-        return templates.TemplateResponse(request, "error.html", {
-            "message": "the file could not be checked.", "detail": str(error),
-        }, status_code=422)
-    return RedirectResponse(url=f"/runs/{run_id}", status_code=303)
 
 
 @app.get("/runs/{run_id}")

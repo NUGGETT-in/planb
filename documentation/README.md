@@ -35,9 +35,11 @@ python -m venv .venv-win
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-Then open `http://127.0.0.1:8321`, upload a `.har` saved from a campaign screen,
-and read the verdict. See [06-operations.md](06-operations.md) for the full
-setup, environment variables, and troubleshooting.
+Then open `http://127.0.0.1:8321`, sign in, and install the browser extension
+from `/connections`: open a saved campaign in MoEngage, capture starts
+automatically, and the panel runs the checks. See
+[06-operations.md](06-operations.md) for the full setup, environment
+variables, and troubleshooting.
 
 ## How this relates to the other docs in the repo
 

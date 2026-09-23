@@ -129,6 +129,27 @@ def test_missing_selected_whatsapp_metadata_is_unverified(selected_id):
     assert "wa_template_active" in {r["rule_id"] for r in run_checks(extracted)["not_verified"]}
 
 
+def test_whatsapp_length_reads_the_template_not_the_empty_draft_body():
+    # pack v7's whatsapp_length required `body`, which a whatsapp draft never
+    # populates - whatsapp content lives in the template, the same reason
+    # body_present excludes whatsapp above. the rule was not_verified on
+    # every real whatsapp capture instead of ever running. pack v8 reads
+    # template_body, the field the link harvester already trusts.
+    extracted = extract_campaign(parse_har(MOENGAGE_WA_FIXTURE), vendor="moengage")
+    verdict = run_checks(extracted)
+    assert "whatsapp_length" not in {n["rule_id"] for n in verdict["not_verified"]}
+    assert "whatsapp_length" not in {f["rule_id"] for f in verdict["findings"]}
+
+    har = json.loads(MOENGAGE_WA_FIXTURE)
+    template = har["log"]["entries"][2]
+    body = json.loads(template["response"]["content"]["text"])
+    body["data"]["meta_data"]["content"]["body"] = "x" * 1025
+    template["response"]["content"]["text"] = json.dumps(body)
+    extracted = extract_campaign(parse_har(json.dumps(har).encode()), "moengage")
+    findings = {f["rule_id"] for f in run_checks(extracted)["findings"]}
+    assert "whatsapp_length" in findings
+
+
 def test_a_whatsapp_templates_button_url_is_not_invisible_to_deeplink_checks():
     """meta_data.content on the real captured template_meta response carries
     header and buttons alongside body, verified present in the fixture (empty
@@ -302,23 +323,27 @@ def _client(tmp_path, monkeypatch, org):
 
 
 def test_website_end_to_end(tmp_path, monkeypatch, org):
+    # the manual "upload a HAR file" browser form (POST /check) was retired
+    # (pavan, 23 sep 2026): the extension's automatic capture, which posts to
+    # /api/check exactly like this, is the only way a capture enters the
+    # system now. this test drives that door and checks the human-readable
+    # verdict page it produces, since the extension only ever sees json.
     client = _client(tmp_path, monkeypatch, org)
 
     page = client.get("/")
     assert page.status_code == 200 and "run a check" in page.text
 
-    # the form flow: upload -> redirect -> a human-readable verdict page.
-    posted = client.post("/check", files={"file": ("demo.har", FIXTURE, "application/json")},
-                         data={"vendor": "demo"}, follow_redirects=False)
-    assert posted.status_code == 303
-    run_url = posted.headers["location"]
+    posted = client.post("/api/check", files={"file": ("demo.har", FIXTURE, "application/json")},
+                         data={"vendor": "demo"})
+    assert posted.status_code == 200
+    run_url = f"/runs/{posted.json()['run_id']}"
     result_page = client.get(run_url)
     assert result_page.status_code == 200
     assert "blocked findings" in result_page.text     # the verdict chip
     assert "unresolved tokens subject" in result_page.text
     assert "could not verify" in result_page.text     # the honesty section renders
 
-    # raw before parse: the upload was archived even though checks found problems.
+    # raw before parse: the capture was archived even though checks found problems.
     assert len(list((tmp_path / "raw").iterdir())) == 1
 
     # the run shows up in history and on the home page's recent list.
@@ -341,7 +366,7 @@ def test_api_check_returns_json(tmp_path, monkeypatch, org):
 
 def test_surface_refuses_garbage(tmp_path, monkeypatch, org):
     client = _client(tmp_path, monkeypatch, org)
-    bad = client.post("/check", files={"file": ("x.har", b"not a har", "application/json")},
+    bad = client.post("/api/check", files={"file": ("x.har", b"not a har", "application/json")},
                       data={"vendor": "demo"})
     assert bad.status_code == 422
     missing = client.get("/runs/nope")

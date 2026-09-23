@@ -387,7 +387,7 @@ Rules that ended in `not_verified` are not counted, because they did not run.
 
 ## The rulepack
 
-[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 7` and holds 26
+[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 8` and holds 26
 rules. The filename is the pack's identity; the `version` field inside is what
 gets stored with every run.
 
@@ -443,7 +443,7 @@ a number they will not repeat to their boss.
 | 10 | `unresolved_tokens_subject` | high | strict | email, push | subject | `regex_absent` |
 | 11 | `sms_length` | medium | strict | sms | body | `length_max` 160 |
 | 12 | `push_title_length` | medium | strict | push | subject | `length_max` 65 |
-| 13 | `whatsapp_length` | medium | strict | whatsapp | body | `length_max` 1024 |
+| 13 | `whatsapp_length` | medium | strict | whatsapp | template_body | `length_max` 1024 |
 | 14 | `links_resolve` | high | strict | all | links | `links_resolve` |
 | 15 | `link_tokens_unresolved` | high | strict | all | links | `urls_without_tokens` |
 | 16 | `deeplink_lands_on_content` | medium | **advisory** | all | links | `deeplinks_land` |
@@ -468,6 +468,23 @@ Body-and-subject rules 3 and 10 exclude WhatsApp on purpose: WhatsApp content
 lives in the approved template, not in the campaign draft, so requiring a draft
 body there would be a false finding. That exclusion is asserted directly in
 [`test_whatsapp_verdict_catches_paused_template_and_bypassed_opt_in`](../tests/test_pipeline.py).
+
+Rule 13 (`whatsapp_length`, pack version 8) used to require the same draft
+`body` field rule 3 deliberately excludes, which meant it was never
+`not_verified` for the right, deliberate reason like rule 3 — it just always
+failed to find `body` on a real whatsapp capture and reported `not_verified`
+on every single run, silently checking nothing. It now reads `template_body`,
+the field the link harvester already trusts for whatsapp content, so the
+length check actually runs. That field still carries Meta's own unfilled
+`{{1}}`-style placeholders, so it can measure a little shorter than the
+message Meta actually sends once a recipient's variable values are
+substituted in — a known limit, not a silent one. This is also why no
+equivalent fix was made for `unresolved_tokens` on WhatsApp: pointing that
+rule at `template_body` would flag Meta's own placeholder syntax as an
+unresolved personalisation token on every single template, which is exactly
+the false-positive class [08-briefs.md](08-briefs.md) describes for the
+199-row WhatsApp case. `not_verified` on `body` remains the honest answer
+there.
 
 Rules 15 and 18 were born from a real field-test campaign in August 2026, and
 their comments in the YAML say so. Rule 15 catches promotional copy riding the

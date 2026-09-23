@@ -74,18 +74,18 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-359 tests across 22 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+358 tests across 22 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
 
 | File | Tests | Covers |
 |---|---|---|
-| [`test_pipeline.py`](../tests/test_pipeline.py) | 31 | HAR parsing, both rulesets, the engine contract, the site end to end, the SMS and email rules |
+| [`test_pipeline.py`](../tests/test_pipeline.py) | 32 | HAR parsing, both rulesets, the engine contract, the site end to end, the SMS and email rules |
 | [`test_collector.py`](../tests/test_collector.py) | 13 | Pagination, nesting normalisation, enrichment, waste arithmetic, audit assembly |
 | [`test_report.py`](../tests/test_report.py) | 10 | Totals, cost ranking, required sections, escaping, the naming rule, the screen-only back toolbar, no pdf link |
 | [`test_report_ingest.py`](../tests/test_report_ingest.py) | 7 | Signature auth, zip and gzip unpacking, tolerant CSV headers, the directory bridge |
-| [`test_server.py`](../tests/test_server.py) | 19 | Every route answers, human errors get pages, API errors stay JSON, the channel is named, the team page survives an invite, the audit report's back link and the retired pdf route |
+| [`test_server.py`](../tests/test_server.py) | 17 | Every route answers, human errors get pages, API errors stay JSON, the channel is named, the team page survives an invite, the audit report's back link and the retired pdf route |
 | [`test_extension_contract.py`](../tests/test_extension_contract.py) | 6 | The synthetic HAR shape, across classic push, rich push, SMS, email, and in-app |
 | [`test_summary.py`](../tests/test_summary.py) | 5 | The campaign review list: grouping, compliance switches, clipping, invented rows |
 | [`test_docs.py`](../tests/test_docs.py) | 12 | The drift guard: docs quote the real versions, the rule table row by row, test counts, module line counts, routes, tables, takes, and every module |
@@ -224,7 +224,7 @@ See [03-check-pipeline.md](03-check-pipeline.md) for the formats.
 
 | File | Controls |
 |---|---|
-| [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run (currently version 7, 26 rules) |
+| [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run (currently version 8, 26 rules) |
 | [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 10) |
 | [`../rulesets/demo.json`](../rulesets/demo.json) | The synthetic test vendor |
 | [`../rates.yaml`](../rates.yaml) | Per-channel rupee rates for the waste arithmetic |

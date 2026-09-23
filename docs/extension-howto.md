@@ -27,7 +27,8 @@ There is no extension login form and no extension password to set.
    fresh install, and the badge announces a captured draft.
 3. Click the waffled badge or toolbar icon. The panel opens **only on MoEngage**.
 4. Click **run the checks**. The panel submits the captured draft to the same
-   pipeline as HAR uploads, including sheet comparisons and custom checks.
+   check pipeline the website's api uses, including sheet comparisons and
+   custom checks.
 5. Review the verdict, findings, coverage and matched sheet. Open the full
    report to select a brief row, review custom results or revisit history.
 6. Save edits in MoEngage, reload the campaign and run again. Each run is saved.

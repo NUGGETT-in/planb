@@ -24,11 +24,11 @@ platforms themselves have no incentive to look.
 
 Two things, sharing one engine.
 
-**Pre-send checking.** A marketer hands over a capture of their campaign draft
-(a HAR file, or a click in the browser extension). waffled parses the campaign
-out of it, runs a fixed rule suite, and returns a verdict: do not send, send but
-read this, or clear. Every finding names the rule, the severity, and the
-evidence.
+**Pre-send checking.** A marketer opens their campaign draft with the waffled
+browser extension installed; it captures the draft automatically and checks it
+on a click. waffled parses the campaign out of it, runs a fixed rule suite, and
+returns a verdict: do not send, send but read this, or clear. Every finding
+names the rule, the severity, and the evidence.
 
 **The paid audit.** waffled pulls historical send statistics from the vendor's
 documented read-only APIs, computes what the observed failures actually cost in
@@ -154,8 +154,8 @@ intent itself, so it never blocks a send.
 
 ## Who uses it
 
-- **The marketer** uses the extension side panel or the upload form, sees a
-  verdict, and gets a "fix in: the content step" hint pointing at the dashboard
+- **The marketer** uses the extension side panel, sees a verdict, and gets a
+  "fix in: the content step" hint pointing at the dashboard
   screen to open. The findings are a checklist: anything deliberate can be
   unticked, which sinks it to the bottom and greys it out without removing it,
   and the judgement is remembered the next time that campaign is checked. Below

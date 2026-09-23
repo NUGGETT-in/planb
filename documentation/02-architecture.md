@@ -89,7 +89,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 1192 | FastAPI app, 57 routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 1169 | FastAPI app, 56 routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 274 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
 | [`db.py`](../app/db.py) | 84 | The connection pool. Validates idle connections before checkout. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |
@@ -109,10 +109,10 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 | [`demo.py`](../app/demo.py) | 38 | Synthetic approved brief and wrong/corrected captures for five channels. |
 | [`v1.py`](../app/v1.py) | 406 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |
 
-## Request flow: a HAR upload
+## Request flow: a capture reaches the pipeline
 
-`POST /check` and `POST /api/check` both funnel through one function,
-[`_process`](../app/server.py), so the browser form and the API cannot drift:
+`POST /api/check` funnels through one function,
+[`_process`](../app/server.py):
 
 1. **Size guard.** Over 100 MB is refused with a plain message.
 2. **Archive.** The bytes are written to `raw_uploads/{timestamp}_{uuid}.har`
@@ -123,11 +123,14 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 5. **Check.** `run_checks(extracted, network=...)` produces the verdict.
 6. **Persist.** `save_capture` then `save_check_run`, returning a run id.
 
-The two entry points differ only in how they present the result and the failure.
-The form redirects (303) to `/runs/{id}` and renders errors as an HTML page; the
-API returns JSON and raises `HTTPException(422)`. That split is deliberate and
-tested: a human on a form should never see raw JSON, and a script should never
-have to scrape HTML.
+`/api/check` returns JSON and raises `HTTPException(422)` on bad input, which is
+what the extension's automatic capture posts to, and what a script can post to
+directly. The manual "upload a HAR file" browser form (`POST /check`) that used
+to share this function was retired (pavan, 23 sep 2026): once automatic capture
+existed, a second, weaker door into the same pipeline - a human hand-exporting a
+HAR from devtools and choosing a file - was worth cutting rather than
+maintaining. `_process` is unchanged and still shared: the demo flow and
+`/runs/{run_id}/recheck` call it too, both from [`v1.py`](../app/v1.py).
 
 ## Routes
 
@@ -145,8 +148,7 @@ have to scrape HTML.
 | GET | `/auth/callback` | **Public.** Where Google returns, by way of Supabase. Renders a page and nothing else: the tokens arrive in the URL fragment, which a browser never transmits, so this route cannot see them even in principle. |
 | POST | `/team/role` | Promoting or demoting a teammate. Separate from inviting on purpose: letting someone in and changing what they can do are different intentions, and used to ride one button. The database refuses to leave an org with no admin. |
 | GET | `/invite/{token}` | **Public.** What an invited person opens before they have an account. Names the organisation, the invited address and the role, via the `invite_by_token` security-definer function - never the org's id or any of its data. |
-| GET | `/` | Upload form plus the five most recent runs. |
-| POST | `/check` | Form upload. Redirects to the verdict page. |
+| GET | `/` | The five most recent runs, and how to set up the extension. |
 | GET | `/runs/{run_id}` | One verdict, rendered for a human. |
 | GET | `/briefs` | The brief sheet in force, what each row asks for, and earlier snapshots. |
 | POST | `/briefs` | Browser form: load a sheet, answered as the page rather than json. |
@@ -389,8 +391,8 @@ either the capture was from the wrong screen or the ruleset has no matcher yet.
 
 ### The synthetic HAR contract
 
-The extension builds a HAR by hand and posts it to the same `/api/check` as a
-manual upload. [`test_extension_contract.py`](../tests/test_extension_contract.py)
+The extension builds a HAR by hand and posts it to `/api/check`, the same
+endpoint a script would use. [`test_extension_contract.py`](../tests/test_extension_contract.py)
 reconstructs `panel.js`'s `toHar()` output in Python and runs it through the real
 pipeline. If either side drifts, that test fails before a user notices. See
 [05-extension.md](05-extension.md).
@@ -434,10 +436,11 @@ so `enrich_records` consumes either without knowing which it got.
 
 ## Design decisions worth knowing
 
-**One pipeline, several front doors.** Manual upload, API, and extension all
-reach the same `_process`. The server cannot tell an extension capture from a
-browser export. That is what keeps the determinism promise true across input
-methods.
+**One pipeline, several front doors.** The extension, scripts, the demo flow
+and a recheck all reach the same `_process`, so the server cannot tell one
+caller's capture from another's. That is what kept the determinism promise
+true across input methods even back when a manual upload form was one of the
+doors, and it still holds with that door gone.
 
 **Failure is data, not an exception.** The collector, enricher, and report
 ingester all return `{"ok": bool, "detail": str, ...}` rather than raising. A
