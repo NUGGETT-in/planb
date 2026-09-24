@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-358 tests across 22 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+360 tests across 22 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
@@ -101,7 +101,7 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
 | [`test_extension_v1.py`](../tests/test_extension_v1.py) | 1 | extension runtime lifecycle and website session |
-| [`test_v1.py`](../tests/test_v1.py) | 30 | Five-channel acceptance, custom rules, immutability, Google protocol errors, tenant isolation and browser session security |
+| [`test_v1.py`](../tests/test_v1.py) | 32 | Five-channel acceptance, custom rules and campaign scoping, immutability, Google protocol errors, tenant isolation and browser session security |
 
 The database tests need the local supabase stack (`npx supabase start` -
 Docker) and the four `SUPABASE_*`/`DATABASE_URL` env vars from `.env.example`

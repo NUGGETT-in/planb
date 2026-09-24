@@ -25,6 +25,8 @@ class CheckDefinition(BaseModel):
     operator: str
     value: str = Field(default="", max_length=1000)
     channels: list[str] = Field(default_factory=list, max_length=5)
+    # optional: only run on campaigns whose name contains this text. blank runs everywhere.
+    campaign: str = Field(default="", max_length=200)
     severity: str = "high"
     effect: str = "block"
     enabled: bool = True
@@ -95,6 +97,10 @@ def evaluate(checks, fields, brief):
         channel = str(fields.get("channel", "")).lower()
         if check["channels"] and channel and channel not in check["channels"]:
             continue
+        scope = " ".join(str(check.get("campaign") or "").casefold().split())
+        name = fields.get("campaign_name")
+        if scope and name and scope not in " ".join(str(name).casefold().split()):
+            continue
         rid = f"custom_{check['id']}_v{check['version']}"
         result = {"rule_id": rid, "name": check["name"], "version": check["version"],
                   "definition": check, "status": "passed"}
@@ -104,6 +110,8 @@ def evaluate(checks, fields, brief):
         reason = ""
         if not channel and check["channels"]:
             reason = "channel was not captured, so applicability is unknown"
+        elif scope and not name:
+            reason = "campaign name was not captured, so applicability is unknown"
         elif actual is None:
             reason = f"{check['field']} was not captured"
         elif op == "matches_brief":

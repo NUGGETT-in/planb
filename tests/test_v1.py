@@ -416,3 +416,23 @@ def test_all_builtin_checks_off_never_reports_clean():
     result = run_checks({"matched":True,"fields":{"channel":"push","campaign_name":"test","body":"hello"}}, disabled_rules=disabled)
     assert result["verdict"] == "incomplete" and result["checks_run"] == 0
     assert result["not_verified"] and all("turned off" in n["reason"] for n in result["not_verified"])
+
+
+def test_custom_check_campaign_scope():
+    check = dict(cc.CheckDefinition.model_validate({"name": "diwali terms", "field": "body", "operator": "contains",
+        "value": "T&C", "campaign": "Diwali  Sale"}).model_dump(), id="x", version=1)
+    run = lambda fields: cc.evaluate([check], fields, None)["results"]
+    assert run({"channel": "push", "campaign_name": "diwali sale - day 2", "body": "50% off T&C"})[0]["status"] == "passed"
+    assert run({"channel": "push", "campaign_name": "weekend drop", "body": "50% off"}) == []
+    assert run({"channel": "push", "body": "50% off"})[0]["status"] == "could_not_verify"
+    legacy = {k: v for k, v in check.items() if k != "campaign"}
+    assert cc.evaluate([legacy], {"channel": "sms", "body": "T&C"}, None)["results"][0]["status"] == "passed"
+
+
+def test_checks_page_groups_rules_into_folders(client, org):
+    payload = {"name": "diwali terms", "field": "body", "operator": "contains", "value": "T&C",
+               "channels": ["push"], "campaign": "Diwali Sale"}
+    assert client.post("/api/custom-checks", json=payload).status_code == 200
+    page = client.get("/checks").text
+    assert 'data-view="channel:push"' in page and 'data-view="campaign:diwali sale"' in page
+    assert 'data-campaign="diwali sale"' in page

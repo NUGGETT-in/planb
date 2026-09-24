@@ -1,10 +1,12 @@
 # rulepack v1: the platform-agnostic first checks. rules are content, not code.
 # every rule: id, version, severity, determinism, optional applies_to.channels,
 # optional requires (dotted field paths that must exist), logic (a fixed type the
-# engine implements), finding (the one-sentence message, lowercase).
+# engine implements), finding (the one-sentence message, lowercase), plain (what
+# the rule checks, in one jargon-free sentence, shown on the checks page).
 version: 8
 rules:
   - id: campaign_named
+    plain: "every campaign has a name, so it is easy to find later."
     version: 1
     severity: low
     determinism: strict
@@ -12,6 +14,7 @@ rules:
     finding: "the campaign has no name. unnamed campaigns are impossible to find later."
 
   - id: subject_present
+    plain: "every email has a subject line."
     version: 1
     severity: high
     determinism: strict
@@ -24,6 +27,7 @@ rules:
   # the rich-push false positive all over again. it returns when widget-walking
   # exists.
   - id: body_present
+    plain: "the message is not empty."
     version: 3
     severity: high
     determinism: strict
@@ -32,6 +36,7 @@ rules:
     finding: "the message body is empty."
 
   - id: wa_template_chosen
+    plain: "a whatsapp template is attached, because whatsapp messages cannot send without one."
     version: 1
     severity: high
     determinism: strict
@@ -40,6 +45,7 @@ rules:
     finding: "no whatsapp template is attached. the campaign cannot send without one."
 
   - id: wa_template_active
+    plain: "the whatsapp template is approved and active, so the message actually gets delivered."
     version: 1
     severity: high
     determinism: strict
@@ -49,6 +55,7 @@ rules:
     finding: "the whatsapp template is '{value}', not active. meta pauses or rejects templates without warning, and a campaign on an inactive template silently fails."
 
   - id: opt_in_not_bypassed
+    plain: "the message only goes to people who agreed to get whatsapp messages."
     version: 1
     severity: high
     determinism: strict
@@ -58,6 +65,7 @@ rules:
     finding: "this campaign is set to ignore users' opt-in preference. that is a compliance breach waiting to be screenshotted."
 
   - id: dnd_not_bypassed
+    plain: "the message respects people's do-not-disturb hours."
     version: 1
     severity: medium
     determinism: strict
@@ -66,6 +74,7 @@ rules:
     finding: "this campaign bypasses do-not-disturb hours. deliberate sometimes, but worth a second look every time."
 
   - id: fc_not_ignored
+    plain: "people are not sent more messages than their daily limit allows."
     version: 1
     severity: medium
     determinism: strict
@@ -74,6 +83,7 @@ rules:
     finding: "this campaign ignores the frequency cap, so recipients can be messaged past their daily limit."
 
   - id: unresolved_tokens
+    plain: "personal details in the message, like a first name, are filled in and not left as placeholders."
     version: 1
     applies_to: { inputs: [campaign] }
     severity: high
@@ -84,6 +94,7 @@ rules:
     cost: { model: wasted_sends, why: "a message that reads hi {{first_name}} was paid for and did not do its job" }
 
   - id: unresolved_tokens_subject
+    plain: "personal details in the subject or title are filled in and not left as placeholders."
     version: 2
     severity: high
     determinism: strict
@@ -94,6 +105,7 @@ rules:
     cost: { model: wasted_sends, why: "a raw token in the subject is the whole reason the message is not opened" }
 
   - id: sms_length
+    plain: "the sms fits in 160 characters, so it is charged as one message."
     version: 1
     severity: medium
     determinism: strict
@@ -103,6 +115,7 @@ rules:
     finding: "the sms body is {len} characters; over 160 it bills as multiple segments, multiplying the cost."
 
   - id: push_title_length
+    plain: "the push title is short enough to show in full on phones."
     version: 1
     severity: medium
     determinism: strict
@@ -122,6 +135,7 @@ rules:
   # measure shorter here than the message meta actually sends once a
   # recipient's variable values are substituted in.
   - id: whatsapp_length
+    plain: "the whatsapp message stays within whatsapp's 1024 character limit."
     version: 2
     severity: medium
     determinism: strict
@@ -131,6 +145,7 @@ rules:
     finding: "the whatsapp template body is {len} characters, over the template limit of {max}."
 
   - id: links_resolve
+    plain: "every link in the message opens a working page."
     version: 2
     severity: high
     determinism: strict
@@ -144,6 +159,7 @@ rules:
   # every single person who taps it. offline and deterministic: no network needed
   # to see that {{...}} is still sitting in the path.
   - id: link_tokens_unresolved
+    plain: "links do not contain unfilled personal details that would break them."
     version: 1
     applies_to: { inputs: [campaign] }
     severity: high
@@ -160,6 +176,7 @@ rules:
   # advisory: a redirect to the homepage can be a deliberate campaign landing
   # choice, so this is evidence to read rather than a block.
   - id: deeplink_lands_on_content
+    plain: "links take people to the exact page they point to, not somewhere else like the homepage."
     version: 1
     severity: medium
     determinism: advisory
@@ -171,6 +188,7 @@ rules:
   # transactional route. trai treats that as route abuse - carriers block sender
   # ids for it. advisory: the words are evidence, not proof of intent.
   - id: sms_promo_on_trans_route
+    plain: "an sms sent as transactional does not use promotional wording, which carriers can block."
     version: 1
     severity: medium
     determinism: advisory
@@ -185,6 +203,7 @@ rules:
   # (aug 2026). an empty preview means the inbox shows the first line of raw
   # html instead - wasted real estate on every single open.
   - id: email_preview_text_present
+    plain: "the email has preview text, the short line people see next to the subject in their inbox."
     version: 1
     severity: low
     determinism: advisory
@@ -193,6 +212,7 @@ rules:
     finding: "the preview text is empty. inboxes will show whatever text comes first in the body instead - that line is free advertising space going unused."
 
   - id: email_subject_length
+    plain: "the email subject is short enough to show in full on phones."
     version: 1
     severity: low
     determinism: advisory
@@ -204,6 +224,7 @@ rules:
   # from the same campaign: one emoji dropped the per-segment limit from 160 to
   # 70 characters, so the message billed as two segments instead of one.
   - id: sms_unicode_cost
+    plain: "the sms avoids emojis and special characters that make it cost more to send."
     version: 1
     severity: medium
     determinism: advisory
@@ -224,6 +245,7 @@ rules:
   # reading the findings.
 
   - id: brief_channel_matches
+    plain: "the campaign goes out on the channel the brief asked for."
     version: 1
     applies_to: { inputs: [campaign] }
     severity: high
@@ -232,6 +254,7 @@ rules:
     finding: "the brief asked for this on {expected}, and it is built as {actual}."
 
   - id: brief_segment_matches
+    plain: "the campaign goes to the audience the brief asked for."
     version: 1
     applies_to: { inputs: [campaign] }
     severity: high
@@ -242,6 +265,7 @@ rules:
   # the one that catches money. "40% off" in the brief and "30% off" in the
   # campaign is the mistake nobody spots by reading, and it ships to everyone.
   - id: brief_offer_matches
+    plain: "the offer numbers, like discounts and prices, match the brief."
     version: 1
     applies_to: { inputs: [campaign] }
     severity: high
@@ -260,6 +284,7 @@ rules:
   # column reading final, approved, locked or signed off) and exact matching
   # comes back for that row.
   - id: brief_subject_matches
+    plain: "the subject or title matches the brief."
     version: 2
     applies_to: { inputs: [campaign] }
     severity: medium
@@ -273,6 +298,7 @@ rules:
     finding: "the subject is not the one the brief asked for: {detail}. brief: {expected}. campaign: {actual}."
 
   - id: brief_copy_matches
+    plain: "the message text matches the brief."
     version: 2
     applies_to: { inputs: [campaign] }
     severity: medium
@@ -286,6 +312,7 @@ rules:
     finding: "the copy is not the message the brief asked for: {detail}."
 
   - id: brief_send_time_matches
+    plain: "the send time matches the brief."
     version: 1
     applies_to: { inputs: [campaign] }
     severity: medium

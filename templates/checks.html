@@ -4,34 +4,111 @@
 {% macro controls(kind, id, state) %}
 {% if current_role == 'admin' %}<form action="/checks/state" method="post" class="check-controls">
 <input type="hidden" name="kind" value="{{ kind }}"><input type="hidden" name="id" value="{{ id }}">
-{% if state == 'enabled' %}<button name="state" value="disabled">turn off</button>
-{% elif state == 'removed' %}<button name="state" value="disabled">restore as disabled</button>
-{% else %}<button name="state" value="enabled">turn on</button>{% endif %}
-{% if state != 'removed' %}<button name="state" value="removed">remove</button>{% endif %}
+{% if state == 'enabled' %}<button name="state" value="disabled" class="secondary small">turn off</button>
+{% elif state == 'removed' %}<button name="state" value="disabled" class="secondary small">restore</button>
+{% else %}<button name="state" value="enabled" class="small">turn on</button>{% endif %}
+{% if state != 'removed' %}<button name="state" value="removed" class="secondary small">remove</button>{% endif %}
 </form>{% endif %}
 {% endmacro %}
+{% macro channel_chips(list) %}{% for c in list %}<span class="tag">{{ 'in-app' if c == 'inapp' else c }}</span>{% else %}<span class="tag all">all channels</span>{% endfor %}{% endmacro %}
+{% macro sentence(c) -%}
+{%- set f = {'campaign_name':'the campaign name','subject':'the subject or title','body':'the message','links':'the links','target_audience':'the audience','send_time':'the send time','sms_sender':'the sms sender name','email_from':'the email sender address','template_name':'the template name'}.get(c.field, 'the ' ~ fields[c.field]) -%}
+{%- set pl = c.field == 'links' -%}
+{%- set is_ = 'are' if pl else 'is' -%}
+{%- set what = {'required': f ~ ' ' ~ is_ ~ ' filled in', 'contains': f ~ (' include' if pl else ' includes') ~ ' “' ~ c.value ~ '”', 'not_contains': f ~ (' do not' if pl else ' does not') ~ ' include “' ~ c.value ~ '”', 'equals': f ~ ' ' ~ is_ ~ ' exactly “' ~ c.value ~ '”', 'max_length': f ~ ' ' ~ is_ ~ ' ' ~ c.value ~ ' characters or fewer', 'min_length': f ~ ' ' ~ is_ ~ ' at least ' ~ c.value ~ ' characters', 'matches_brief': f ~ (' match' if pl else ' matches') ~ ' the brief'}[c.operator] -%}
+{%- set chs = c.channels|map('replace','inapp','in-app')|list -%}
+{{ what }}{% if chs or c.campaign %} on {% if chs %}{{ (chs[:-1]|join(', ') ~ ' and ' ~ chs[-1]) if chs|length > 1 else chs[0] }} {% endif %}campaigns{% if c.campaign %} named like “{{ c.campaign }}”{% endif %}{% endif %}.
+{%- endmacro %}
+{% set campaigns = checks|map(attribute='campaign')|select|map('lower')|unique|sort|list %}
 
 <div class="eyebrow">YOUR CAMPAIGN STANDARDS</div>
 <h1>your rules. checked every time.</h1>
-<p class="sub">review built-in checks and add your own. workspace settings apply to new campaign runs from the website and extension. sheet-quality diagnostics still use the standard built-in checks.</p>
-<p><a href="#builtin-catalog">built-in checks</a> · <a href="#check-form-card">create or test a rule</a> · <a href="#removed-checks">removed checks</a></p>
-<div class="card" id="builtin-catalog"><h2>built-in campaign checks <span class="chip low">{{ builtins|length }}</span></h2>
-<p class="muted">checks run when their channel and conditions apply. network checks need live link testing enabled. turned-off checks appear as not verified on applicable runs. removed checks can be restored below. old verdicts never change.</p>
-{% for check in builtins if check.state != 'removed' %}<details class="builtin-check">
-<summary>{{ check.id.replace('_',' ') }} · {{ 'on' if check.state == 'enabled' else 'off' }} · {{ check.severity }} · {{ 'advisory' if check.determinism == 'advisory' else 'blocks on failure' }}</summary>
-<p>{{ check.finding }}</p><p class="muted">channels: {{ check.get('applies_to', {}).get('channels', [])|join(', ') or 'all channels' }} · rule version {{ check.version }}</p>
-<p class="muted">required evidence: {{ check.get('requires', [])|join(', ') or check.logic.get('path', 'campaign fields') }}</p>
-{% if check.get('when') %}<p>only when {{ check.when.path }} equals {{ check.when.equals }}</p>{% endif %}
-<details><summary>rule definition</summary><pre style="white-space:pre-wrap;overflow-wrap:anywhere">{{ check.logic|tojson(indent=2) }}</pre></details>
-{{ controls('builtin', check.id, check.state) }}</details>{% endfor %}</div>
-<div class="grid-two">
-<div>
+<p class="sub">every rule your campaigns are checked against, sorted by channel and campaign. changes apply to new checks only. past results stay as they were.</p>
+
+<div class="rules-browser">
+<aside class="rule-tree" aria-label="rule folders">
+  <div class="tree-title">rules</div>
+  <ul role="tree">
+    <li><button type="button" class="node" data-view="all"><span class="ico">▤</span>all rules<span class="count"></span></button></li>
+    <li><button type="button" class="node" data-view="general"><span class="ico">▤</span>every channel<span class="count"></span></button></li>
+    <li class="branch open"><button type="button" class="node branch-toggle" aria-expanded="true"><span class="caret">▸</span><span class="ico folder"></span>channels</button>
+      <ul>{% for channel in channels %}<li><button type="button" class="node" data-view="channel:{{ channel }}"><span class="ico folder"></span>{{ 'in-app' if channel == 'inapp' else channel }}<span class="count"></span></button></li>{% endfor %}</ul></li>
+    <li class="branch open"><button type="button" class="node branch-toggle" aria-expanded="true"><span class="caret">▸</span><span class="ico folder"></span>campaigns</button>
+      <ul>{% for name in campaigns %}<li><button type="button" class="node" data-view="campaign:{{ name }}" title="{{ name }}"><span class="ico folder"></span><span class="label">{{ name }}</span><span class="count"></span></button></li>
+      {% else %}<li class="tree-empty">no campaign-specific rules yet</li>{% endfor %}</ul></li>
+    <li class="tree-sep"></li>
+    {% if current_role == 'admin' %}<li><button type="button" class="node" data-view="mine"><span class="ico">★</span>created by me<span class="count"></span></button></li>{% endif %}
+    <li><button type="button" class="node" data-view="off"><span class="ico">○</span>turned off<span class="count"></span></button></li>
+    <li><button type="button" class="node" data-view="removed"><span class="ico">⌫</span>removed<span class="count"></span></button></li>
+  </ul>
+</aside>
+
+<section class="rule-pane" aria-live="polite">
+  <div class="pane-head">
+    <div>
+      <div class="crumb" id="pane-crumb">rules</div>
+      <h2 id="pane-title">all rules</h2>
+      <p class="muted" id="pane-sub">every active rule in this workspace.</p>
+    </div>
+    {% if current_role == 'admin' %}<button type="button" class="small" id="new-rule-here">+ new rule here</button>{% endif %}
+  </div>
+  <div class="pane-tools">
+    <input type="search" id="rule-search" placeholder="search rules" aria-label="search rules">
+    <div class="seg" role="group" aria-label="rule type">
+      <button type="button" data-kind="" class="on">all</button><button type="button" data-kind="builtin">built-in</button><button type="button" data-kind="custom">custom</button>
+    </div>
+    <label class="inline-label" id="include-shared-wrap"><input type="checkbox" id="include-shared"> include every-channel rules</label>
+  </div>
+
+  <h3 class="group-label" data-group="custom">custom rules <span class="chip low group-count"></span></h3>
+  <div class="rule-list" data-group="custom">
+  {% for check in checks %}
+  <details class="rule" data-kind="custom" data-state="{{ 'enabled' if check.enabled else 'disabled' }}" data-channels="{{ check.channels|join(' ') }}" data-campaign="{{ (check.campaign or '')|lower }}" data-mine="{{ 'y' if check.created_by == user.id else '' }}" data-search="{{ (check.name ~ ' ' ~ sentence(check))|lower }}" {% if current_role == 'admin' %}draggable="true" data-check="{{ check|tojson|forceescape }}"{% endif %}>
+    <summary><span class="dot {{ 'on' if check.enabled else 'off' }}" title="{{ 'active' if check.enabled else 'turned off' }}"></span><span class="rule-name">{{ sentence(check) }}</span>
+      <span class="rule-meta">{% if check.campaign %}<span class="tag camp">{{ check.campaign }}</span>{% endif %}{{ channel_chips(check.channels) }}<span class="chip {{ check.severity }}">{{ check.severity }}</span><span class="tag">{{ 'stops the send' if check.effect == 'block' else 'warning only' }}</span></span></summary>
+    <div class="rule-body">
+      <p class="muted">named “{{ check.name }}”{% if check.created_by == user.id %} by you{% endif %}. if it fails, {{ 'the campaign is blocked from approval' if check.effect == 'block' else 'you get a warning but can still approve' }}.</p>
+      {% if current_role == 'admin' %}<div class="rule-actions"><a class="text-link" href="/checks?edit={{ check.id }}#check-form-card">edit rule →</a><button type="button" class="linkish reuse">duplicate as new</button><span class="muted drag-handle" aria-hidden="true">⠿ or drag into the form</span></div>{{ controls("custom", check.id, "enabled" if check.enabled else "disabled") }}{% endif %}
+    </div>
+  </details>
+  {% endfor %}
+  {% for check in archived_checks %}
+  <details class="rule" data-kind="custom" data-state="removed" data-channels="{{ check.channels|join(' ') }}" data-campaign="{{ (check.campaign or '')|lower }}" data-search="{{ (check.name ~ ' ' ~ sentence(check))|lower }}">
+    <summary><span class="dot removed"></span><span class="rule-name">{{ sentence(check) }}</span><span class="rule-meta">{% if check.campaign %}<span class="tag camp">{{ check.campaign }}</span>{% endif %}{{ channel_chips(check.channels) }}</span></summary>
+    <div class="rule-body"><p class="muted">named “{{ check.name }}”. restore it to bring it back switched off, then turn it on when you are ready.</p>{{ controls('custom', check.id, 'removed') }}</div>
+  </details>
+  {% endfor %}
+  </div>
+
+  <h3 class="group-label" data-group="builtin">built-in rules <span class="chip low group-count"></span></h3>
+  <div class="rule-list" data-group="builtin">
+  {% for check in builtins %}
+  {% set chans = check.get('applies_to', {}).get('channels', []) %}
+  <details class="rule" data-kind="builtin" data-state="{{ check.state }}" data-channels="{{ chans|join(' ') }}" data-campaign="" data-search="{{ ((check.plain or '') ~ ' ' ~ check.id.replace('_',' '))|lower }}">
+    <summary><span class="dot {{ 'on' if check.state == 'enabled' else ('removed' if check.state == 'removed' else 'off') }}"></span><span class="rule-name">{{ check.plain or check.id.replace('_',' ') }}</span>
+      <span class="rule-meta">{{ channel_chips(chans) }}<span class="chip {{ check.severity }}">{{ check.severity }}</span><span class="tag">{{ 'warning only' if check.determinism == 'advisory' else 'stops the send' }}</span></span></summary>
+    <div class="rule-body">
+      <p class="muted">if it fails, {{ 'you get a warning but can still approve' if check.determinism == 'advisory' else 'the campaign is blocked from approval' }}.</p>
+      <details class="def"><summary>technical details</summary><p class="muted">rule id: {{ check.id.replace('_',' ') }} · version {{ check.version }} · reads {{ check.get('requires', [])|join(', ') or check.logic.get('path', 'campaign fields') }}{% if check.get('when') %} · only when {{ check.when.path }} is {{ check.when.equals }}{% endif %}</p><pre>{{ check.logic|tojson(indent=2) }}</pre></details>
+      {{ controls('builtin', check.id, check.state) }}
+    </div>
+  </details>
+  {% endfor %}
+  </div>
+
+  <div class="card empty-state" id="pane-empty" hidden><div class="step-number">✓</div><h3 id="empty-title">nothing in this folder yet</h3><p class="muted" id="empty-sub">rules you scope here will show up in this folder.</p></div>
+  <p class="muted pane-foot">link checks only run when live link testing is on. if we cannot see something a rule needs, it shows as not checked rather than passed.</p>
+</section>
+</div>
+
 {% if current_role == 'admin' %}
 <div class="card" id="check-form-card">
   <h2 id="check-form-heading">{{ 'edit check' if editing.id else 'create a custom check' }}</h2>
   <p class="muted" id="reuse-hint" style="display:none;margin-bottom:10px"></p>
   <form id="check-form" action="/checks/save" method="post">
     {% if editing.id %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
+    <div class="grid-two">
+    <div>
     <label for="check-name">check name</label>
     <input id="check-name" name="name" minlength="3" maxlength="100" placeholder="every offer includes terms" value="{{ editing.name or '' }}" required>
     <div class="grid-two compact">
@@ -41,16 +118,24 @@
     <label for="check-value">expected text or length</label>
     <input id="check-value" name="value" maxlength="1000" value="{{ editing.value or '' }}" placeholder="Terms apply">
     <p class="muted">leave blank for “must be present” or “must match the sheet”. text matching ignores case and spacing.</p>
-    <label>channels</label>
-    <div class="choices">{% for channel in channels %}<label><input type="checkbox" name="channels" value="{{ channel }}" {% if channel in (editing.channels or []) %}checked{% endif %}> {{ 'in-app' if channel == 'inapp' else channel }}</label>{% endfor %}</div>
-    <p class="muted">leave all unchecked to apply to every channel.</p>
     <div class="grid-two compact">
       <div><label for="check-severity">severity</label><select id="check-severity" name="severity">{% for item in ['high','medium','low'] %}<option {% if editing.severity == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></div>
       <div><label for="check-effect">when it fails</label><select id="check-effect" name="effect"><option value="block" {% if editing.effect != 'advise' %}selected{% endif %}>block approval</option><option value="advise" {% if editing.effect == 'advise' %}selected{% endif %}>show an advisory</option></select></div>
     </div>
+    </div>
+    <div>
+    <label>channels</label>
+    <div class="choices">{% for channel in channels %}<label><input type="checkbox" name="channels" value="{{ channel }}" {% if channel in (editing.channels or []) %}checked{% endif %}> {{ 'in-app' if channel == 'inapp' else channel }}</label>{% endfor %}</div>
+    <p class="muted">leave all unchecked to apply to every channel.</p>
+    <label for="check-campaign">specific campaign (optional)</label>
+    <input id="check-campaign" name="campaign" maxlength="200" list="campaign-scopes" value="{{ editing.campaign or '' }}" placeholder="diwali sale">
+    <datalist id="campaign-scopes">{% for name in campaigns %}<option value="{{ name }}">{% endfor %}</datalist>
+    <p class="muted">the rule only runs on campaigns whose name contains this text. leave blank to run on every campaign.</p>
     <label class="inline-label"><input type="checkbox" name="enabled" {% if not editing or editing.enabled %}checked{% endif %}> active for new runs</label>
+    </div>
+    </div>
     <fieldset class="card" style="margin-top:16px"><legend>try this rule before saving</legend>
-<p class="muted">test sample input without saving anything. the test evaluates the draft even when its active checkbox is off.</p>
+<p class="muted">test sample input without saving anything. the test evaluates the draft even when its active checkbox is off, and assumes a campaign this rule is scoped to.</p>
 <label for="sample-channel">test channel</label><select id="sample-channel" name="sample_channel">{% for channel in channels %}<option {% if preview and preview.sample_channel == channel %}selected{% endif %}>{{ channel }}</option>{% endfor %}</select>
 <label for="rule-sample">sample field value</label><textarea id="rule-sample" name="sample" maxlength="10000">{{ preview.sample if preview else '' }}</textarea>
 <label class="inline-label"><input type="checkbox" name="sample_missing" {% if preview and preview.sample_missing %}checked{% endif %}>simulate missing captured field</label>
@@ -63,81 +148,193 @@
   </form>
 </div>
 {% else %}<div class="card"><p>your organisation's admins manage custom checks. you can inspect the rules and run them on campaigns.</p></div>{% endif %}
-</div>
-<div>
-{% if current_role == 'admin' %}
-<div class="section-heading"><h2>your checks</h2><span class="chip low">{{ my_checks|length }}</span></div>
-{% for check in my_checks %}
-<div class="card" draggable="true" data-check="{{ check|tojson|forceescape }}">
-  <div class="section-heading"><h3>{{ check.name }}</h3><span class="chip {{ 'clean' if check.enabled else 'incomplete' }}">{{ 'active' if check.enabled else 'disabled' }}</span></div>
-  <p class="muted">{{ fields[check.field] }} · {{ operators[check.operator] }}{% if check.value %} · <b>{{ check.value }}</b>{% endif %}</p>
-  <p class="muted">{{ check.channels|join(', ') or 'all channels' }} · {{ check.effect }} · version {{ check.version }}</p>
-  <a class="text-link" href="/checks?edit={{ check.id }}">edit rule →</a>{{ controls("custom", check.id, "enabled" if check.enabled else "disabled") }}
-  <span class="text-link drag-handle" aria-hidden="true">⠿ drag to reuse</span>
-</div>
-{% else %}<div class="card empty-state"><div class="step-number">✓</div><h3>checks you create show up here</h3><p class="muted">checks you add will appear in this list, separate from the rest of the workspace.</p></div>{% endfor %}
-{% endif %}
-<div class="section-heading"><h2>workspace checks</h2><span class="chip low">{{ checks|length }}</span></div>
-{% for check in checks %}
-<div class="card" {% if current_role == 'admin' %}draggable="true" data-check="{{ check|tojson|forceescape }}"{% endif %}>
-  <div class="section-heading"><h3>{{ check.name }}</h3><span class="chip {{ 'clean' if check.enabled else 'incomplete' }}">{{ 'active' if check.enabled else 'disabled' }}</span></div>
-  <p class="muted">{{ fields[check.field] }} · {{ operators[check.operator] }}{% if check.value %} · <b>{{ check.value }}</b>{% endif %}</p>
-  <p class="muted">{{ check.channels|join(', ') or 'all channels' }} · {{ check.effect }} · version {{ check.version }}</p>
-  {% if current_role == 'admin' %}<a class="text-link" href="/checks?edit={{ check.id }}">edit rule →</a>{{ controls("custom", check.id, "enabled" if check.enabled else "disabled") }}<span class="text-link drag-handle" aria-hidden="true">⠿ drag to reuse</span>{% endif %}
-</div>
-{% else %}<div class="card empty-state"><div class="step-number">✓</div><h3>make your standards repeatable</h3><p class="muted">start with an offer disclaimer, a required campaign prefix, a message length, or an exact match against approved sheet copy.</p></div>{% endfor %}
-<p class="muted">changes affect future runs. old verdicts keep their original rule definitions and results. missing fields are reported as could not verify.</p>
-</div>
-</div>
-<details class="card" id="removed-checks"><summary>removed checks</summary><p class="muted">restore as disabled, then turn on when ready. historical findings remain visible.</p>
-{% for check in builtins if check.state == 'removed' %}<h3>{{ check.id.replace('_',' ') }}</h3>{{ controls('builtin', check.id, 'removed') }}{% endfor %}
-{% for check in archived_checks %}<h3>{{ check.name }}</h3><p>{{ fields[check.field] }} · {{ operators[check.operator] }} · {{ check.value }}</p>{{ controls('custom', check.id, 'removed') }}{% endfor %}</details>
-<style>.builtin-check { padding:12px 0; border-bottom:1px solid #ddd; } .builtin-check summary { cursor:pointer; } .check-controls { display:flex; gap:8px; margin:12px 0; } .check-controls button { padding:6px 12px; }</style>
-{% if current_role == 'admin' %}
+
 <style>
-  .card[draggable="true"] { cursor: grab; }
-  .card[draggable="true"]:active { cursor: grabbing; }
-  .drag-handle { float: right; cursor: grab; user-select: none; }
-  #check-form-card.drag-over { outline: 2px dashed var(--accent); outline-offset: 4px; }
+  .rules-browser { display:grid; grid-template-columns:250px minmax(0,1fr); gap:22px; align-items:start; margin-bottom:22px; }
+  .rule-tree { position:sticky; top:16px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px 10px; font-size:13.5px; }
+  .rule-tree ul { list-style:none; padding:0; }
+  .rule-tree ul ul { padding-left:16px; margin-left:12px; border-left:1px dashed var(--line); }
+  .tree-title { font-size:10px; font-weight:750; letter-spacing:2px; color:var(--gray); text-transform:uppercase; padding:2px 8px 8px; }
+  .rule-tree .node { display:flex; align-items:center; gap:8px; width:100%; margin:1px 0; padding:6px 8px; background:none; border:0; border-radius:7px; color:var(--ink); font-weight:500; font-size:13.5px; text-align:left; }
+  .rule-tree .node:hover { background:var(--accent-soft); filter:none; }
+  .rule-tree .node.current { background:var(--accent-soft); color:var(--accent); font-weight:700; }
+  .rule-tree .node .label { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rule-tree .count { margin-left:auto; font-size:11px; font-weight:700; color:var(--gray); }
+  .rule-tree .ico { width:16px; flex:none; text-align:center; color:var(--gray); font-size:12px; }
+  .rule-tree .ico.folder { height:11px; border:1.5px solid currentColor; border-radius:2px 3px 3px 3px; position:relative; margin-top:2px; }
+  .rule-tree .ico.folder::before { content:""; position:absolute; left:-1.5px; top:-4px; width:7px; height:3px; border:1.5px solid currentColor; border-bottom:0; border-radius:2px 2px 0 0; }
+  .rule-tree .current .ico { color:var(--accent); }
+  .caret { width:10px; flex:none; font-size:10px; color:var(--gray); transition:transform .15s; }
+  .branch.open > .node .caret { transform:rotate(90deg); }
+  .branch:not(.open) > ul { display:none; }
+  .branch-toggle { font-weight:650 !important; }
+  .tree-empty { padding:5px 8px; color:var(--gray); font-size:12px; }
+  .tree-sep { border-top:1px solid var(--line); margin:8px 4px; }
+  .rule-pane { min-width:0; }
+  .pane-head { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
+  .pane-head .small { margin-top:0; white-space:nowrap; }
+  .crumb { font-size:12px; color:var(--gray); }
+  .pane-tools { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:16px 0 20px; }
+  .pane-tools input[type=search] { flex:1 1 200px; width:auto !important; padding:8px 12px !important; }
+  .seg { display:inline-flex; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:var(--card); }
+  .seg button { margin:0; border-radius:0; background:none; color:var(--gray); padding:7px 12px; font-size:12.5px; }
+  .seg button.on { background:var(--accent-soft); color:var(--accent); }
+  .pane-tools .inline-label { margin:0; font-size:12.5px; color:var(--gray); }
+  .group-label { font-size:12px; letter-spacing:.4px; color:var(--gray); font-weight:700; margin:18px 0 8px; display:flex; gap:8px; align-items:center; }
+  .rule-list { background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .rule { border-bottom:1px solid var(--line); }
+  .rule:last-child { border-bottom:0; }
+  .rule > summary { list-style:none; display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 16px; cursor:pointer; }
+  .rule > summary::-webkit-details-marker { display:none; }
+  .rule > summary:hover { background:#fafafa; }
+  .rule[open] > summary { background:var(--accent-soft); }
+  .rule-name { font-weight:600; flex:1 1 180px; min-width:0; }
+  .rule-meta { display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+  .dot { width:8px; height:8px; border-radius:50%; flex:none; }
+  .dot.on { background:var(--green); } .dot.off { background:#c9c9c9; } .dot.removed { background:transparent; border:1.5px solid #c9c9c9; }
+  .rule[data-state="disabled"] .rule-name, .rule[data-state="removed"] .rule-name { color:var(--gray); }
+  .tag { font-size:11px; font-weight:600; padding:1px 8px; border-radius:20px; border:1px solid var(--line); color:var(--gray); white-space:nowrap; }
+  .tag.camp { border-color:var(--accent); color:var(--accent); }
+  .tag.all { border-style:dashed; }
+  .rule-body { padding:4px 16px 14px 34px; font-size:14px; }
+  .rule-actions { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  .rule-actions .text-link { margin:10px 0 0; } .rule-actions .linkish, .rule-actions .drag-handle { margin-top:10px; }
+  .check-controls { display:flex; gap:8px; margin:12px 0 0; }
+  .check-controls button { margin:0; }
+  .def summary { cursor:pointer; font-size:12.5px; color:var(--gray); margin-top:8px; }
+  .def pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:12px; background:#f7f7f7; padding:10px; border-radius:8px; margin-top:6px; }
+  .pane-foot { margin-top:14px; }
+  .rule[hidden], .group-label[hidden], .rule-list[hidden] { display:none; }
+  .rule[draggable="true"] > summary { cursor:grab; }
+  #check-form-card.drag-over { outline:2px dashed var(--accent); outline-offset:4px; }
+  @media(max-width:800px) { .rules-browser { grid-template-columns:1fr; } .rule-tree { position:static; } .pane-head { flex-direction:column; } }
 </style>
 <script>
 (function () {
+  var nodes = [].slice.call(document.querySelectorAll(".rule-tree .node[data-view]"));
+  var rows = [].slice.call(document.querySelectorAll(".rule"));
+  var search = document.getElementById("rule-search");
+  var shared = document.getElementById("include-shared");
+  var sharedWrap = document.getElementById("include-shared-wrap");
+  var kind = "", view = "all";
+  var label = function (c) { return c === "inapp" ? "in-app" : c; };
+  var chans = function (r) { return (r.dataset.channels || "").split(" ").filter(Boolean); };
+
+  // which rules live in a folder. removed rules only ever show in "removed".
+  function inView(r, v, withShared) {
+    var state = r.dataset.state;
+    if (v === "removed") return state === "removed";
+    if (state === "removed") return false;
+    var c = chans(r);
+    if (v === "all") return true;
+    if (v === "off") return state === "disabled";
+    if (v === "mine") return r.dataset.mine === "y";
+    if (v === "general") return !c.length && !r.dataset.campaign;
+    if (v.indexOf("channel:") === 0) { var ch = v.slice(8); return c.indexOf(ch) !== -1 || (withShared && !c.length); }
+    if (v.indexOf("campaign:") === 0) return r.dataset.campaign === v.slice(9);
+    return false;
+  }
+  function describe(v) {
+    if (v.indexOf("channel:") === 0) { var ch = label(v.slice(8)); return ["rules / channels", ch, "rules scoped to " + ch + " campaigns."]; }
+    if (v.indexOf("campaign:") === 0) { var cn = v.slice(9); return ["rules / campaigns", cn, "rules that only run on campaigns named like “" + cn + "”."]; }
+    return {
+      all: ["rules", "all rules", "every rule in this workspace, built-in and custom."],
+      general: ["rules", "every channel", "rules that run on every campaign, whatever the channel."],
+      mine: ["rules", "created by me", "custom rules you added."],
+      off: ["rules", "turned off", "these rules are paused. runs will show them as not checked until you turn them back on."],
+      removed: ["rules", "removed", "rules you removed. past results are kept. restore one to bring it back switched off."]
+    }[v] || ["rules", v, ""];
+  }
+  function render() {
+    var q = (search.value || "").trim().toLowerCase();
+    var isChannel = view.indexOf("channel:") === 0;
+    sharedWrap.hidden = !isChannel;
+    var shown = { custom: 0, builtin: 0 };
+    rows.forEach(function (r) {
+      var ok = inView(r, view, shared.checked) && (!kind || r.dataset.kind === kind) && (!q || (r.dataset.search || "").indexOf(q) !== -1);
+      r.hidden = !ok;
+      if (ok) shown[r.dataset.kind]++;
+    });
+    ["custom", "builtin"].forEach(function (g) {
+      document.querySelectorAll('[data-group="' + g + '"]').forEach(function (el) { el.hidden = !shown[g]; });
+      document.querySelector('.group-label[data-group="' + g + '"] .group-count').textContent = shown[g];
+    });
+    var d = describe(view);
+    document.getElementById("pane-crumb").textContent = d[0];
+    document.getElementById("pane-title").textContent = d[1];
+    document.getElementById("pane-sub").textContent = d[2];
+    var empty = !shown.custom && !shown.builtin;
+    document.getElementById("pane-empty").hidden = !empty;
+    if (empty) document.getElementById("empty-title").textContent = q ? "no rules match “" + q + "”" : "nothing in this folder yet";
+    nodes.forEach(function (n) {
+      var on = n.dataset.view === view;
+      n.classList.toggle("current", on);
+      n.setAttribute("aria-current", on ? "true" : "false");
+    });
+    var btn = document.getElementById("new-rule-here");
+    if (btn) btn.hidden = view === "removed" || view === "off";
+  }
+  function counts() {
+    nodes.forEach(function (n) {
+      var c = rows.filter(function (r) { return inView(r, n.dataset.view, false); }).length;
+      n.querySelector(".count").textContent = c || "";
+    });
+  }
+  function select(v, remember) {
+    if (!nodes.some(function (n) { return n.dataset.view === v; })) v = "all";
+    view = v;
+    if (remember) {
+      try { sessionStorage.setItem("checks-view", v); } catch (e) {}
+      history.replaceState(null, "", "#view=" + encodeURIComponent(v));
+    }
+    render();
+  }
+
+  nodes.forEach(function (n) { n.addEventListener("click", function () { select(n.dataset.view, true); }); });
+  document.querySelectorAll(".branch-toggle").forEach(function (t) {
+    t.addEventListener("click", function () {
+      var li = t.parentElement, open = !li.classList.contains("open");
+      li.classList.toggle("open", open);
+      t.setAttribute("aria-expanded", open);
+    });
+  });
+  document.querySelectorAll(".seg button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      kind = b.dataset.kind;
+      document.querySelectorAll(".seg button").forEach(function (x) { x.classList.toggle("on", x === b); });
+      render();
+    });
+  });
+  search.addEventListener("input", render);
+  shared.addEventListener("change", render);
+
+  var fromHash = /^#view=/.test(location.hash) ? decodeURIComponent(location.hash.slice(6)) : null;
+  var stored = null;
+  try { stored = sessionStorage.getItem("checks-view"); } catch (e) {}
+  counts();
+  select(fromHash || stored || "all", !!fromHash);
+
+  // --- admin: load a rule into the form, or start one scoped to this folder
   var form = document.getElementById("check-form");
   var dropZone = document.getElementById("check-form-card");
   if (!form || !dropZone) return;
 
-  document.querySelectorAll("[data-check]").forEach(function (card) {
-    card.addEventListener("dragstart", function (e) {
-      e.dataTransfer.setData("application/json", card.getAttribute("data-check"));
-      e.dataTransfer.effectAllowed = "copy";
-    });
-  });
-
-  dropZone.addEventListener("dragover", function (e) {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "copy";
-    dropZone.classList.add("drag-over");
-  });
-  dropZone.addEventListener("dragleave", function () {
-    dropZone.classList.remove("drag-over");
-  });
-  dropZone.addEventListener("drop", function (e) {
-    e.preventDefault();
-    dropZone.classList.remove("drag-over");
-    var raw = e.dataTransfer.getData("application/json");
-    if (!raw) return;
-    var check;
-    try { check = JSON.parse(raw); } catch (err) { return; }
-
-    // a drop always starts a fresh draft: never silently overwrite whichever
-    // check happened to be mid-edit.
+  function freshDraft(hint) {
+    // a new draft never silently overwrites whichever check was mid-edit.
     var idField = form.querySelector("input[name=id]");
     if (idField) idField.remove();
-
+    document.getElementById("check-form-heading").textContent = "create a custom check";
+    document.getElementById("check-submit-btn").textContent = "add check →";
+    document.getElementById("check-cancel-link").style.display = "none";
+    var h = document.getElementById("reuse-hint");
+    h.textContent = hint; h.style.display = hint ? "block" : "none";
+  }
+  function load(check) {
     form.querySelector("#check-name").value = check.name || "";
     form.querySelector("#check-field").value = check.field || "body";
     form.querySelector("#check-operator").value = check.operator || "contains";
     form.querySelector("#check-value").value = check.value || "";
+    form.querySelector("#check-campaign").value = check.campaign || "";
     form.querySelectorAll("input[name=channels]").forEach(function (box) {
       box.checked = (check.channels || []).indexOf(box.value) !== -1;
     });
@@ -145,16 +342,44 @@
     form.querySelector("#check-effect").value = check.effect || "block";
     var enabledBox = form.querySelector("input[name=enabled]");
     if (enabledBox) enabledBox.checked = check.enabled !== false;
+    freshDraft('loaded "' + check.name + '" as a starting point. edit and save to add it as a new check.');
+  }
+  function focusForm() {
+    dropZone.scrollIntoView({ behavior: "smooth", block: "start" });
+    form.querySelector("#check-name").focus({ preventScroll: true });
+  }
 
-    document.getElementById("check-form-heading").textContent = "create a custom check";
-    document.getElementById("check-submit-btn").textContent = "add check →";
-    document.getElementById("check-cancel-link").style.display = "none";
-    var hint = document.getElementById("reuse-hint");
-    hint.textContent = 'loaded "' + check.name + '" as a starting point. edit and save to add it as a new check.';
-    hint.style.display = "block";
+  document.getElementById("new-rule-here").addEventListener("click", function () {
+    var ch = view.indexOf("channel:") === 0 ? view.slice(8) : null;
+    var cn = view.indexOf("campaign:") === 0 ? view.slice(9) : "";
+    form.reset();
+    form.querySelector("#check-name").value = "";
+    form.querySelector("#check-value").value = "";
+    form.querySelector("#check-campaign").value = cn;
+    form.querySelectorAll("input[name=channels]").forEach(function (box) { box.checked = box.value === ch; });
+    freshDraft(ch ? "new rule for " + label(ch) + " campaigns." : cn ? "new rule for campaigns named like “" + cn + "”." : "");
+    focusForm();
+  });
+
+  document.querySelectorAll("[data-check]").forEach(function (row) {
+    var check = JSON.parse(row.getAttribute("data-check"));
+    row.addEventListener("dragstart", function (e) {
+      e.dataTransfer.setData("application/json", row.getAttribute("data-check"));
+      e.dataTransfer.effectAllowed = "copy";
+    });
+    var dup = row.querySelector(".reuse");
+    if (dup) dup.addEventListener("click", function () { load(check); focusForm(); });
+  });
+  dropZone.addEventListener("dragover", function (e) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; dropZone.classList.add("drag-over"); });
+  dropZone.addEventListener("dragleave", function () { dropZone.classList.remove("drag-over"); });
+  dropZone.addEventListener("drop", function (e) {
+    e.preventDefault();
+    dropZone.classList.remove("drag-over");
+    var raw = e.dataTransfer.getData("application/json");
+    if (!raw) return;
+    try { load(JSON.parse(raw)); } catch (err) { return; }
     form.querySelector("#check-name").focus();
   });
 })();
 </script>
-{% endif %}
 {% endblock %}

@@ -260,7 +260,7 @@ def register(app):
         admin(user, org_id)
         form = await request.form()
         try:
-            data = {k: form.get(k, "") for k in ("name", "field", "operator", "value", "severity", "effect")}
+            data = {k: form.get(k, "") for k in ("name", "field", "operator", "value", "severity", "effect", "campaign")}
             data.update(channels=form.getlist("channels"), enabled=form.get("enabled") == "on")
             data = custom_checks.CheckDefinition.model_validate(data).model_dump()
             sample, expected = str(form.get("sample", "")), str(form.get("sample_expected", ""))
@@ -272,6 +272,9 @@ def register(app):
             fields = {"channel": channel}
             if form.get("sample_missing") != "on":
                 fields[data["field"]] = sample
+            if data["campaign"] and data["field"] != "campaign_name":
+                # the test assumes a campaign this rule is scoped to
+                fields["campaign_name"] = data["campaign"]
             result = custom_checks.evaluate([dict(data, enabled=True, id="preview", version=1)], fields,
                 {"expectations": {data["field"]: expected}})["results"]
             preview = dict(result[0] if result else {"status": "not applicable", "reason": "this rule does not apply to the test channel"},
@@ -292,7 +295,7 @@ def register(app):
         form = await request.form()
         try:
             check_id = str(uuid.UUID(form["id"])) if form.get("id") else None
-            data = {k: form.get(k, "") for k in ("name", "field", "operator", "value", "severity", "effect")}
+            data = {k: form.get(k, "") for k in ("name", "field", "operator", "value", "severity", "effect", "campaign")}
             data.update(channels=form.getlist("channels"), enabled=form.get("enabled") == "on")
             with scoped_connection(user.id) as conn:
                 custom_checks.save_check(conn, org_id, user.id, data, check_id)
