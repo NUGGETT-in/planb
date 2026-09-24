@@ -89,7 +89,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 1168 | FastAPI app, 56 routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 1187 | FastAPI app, 57 routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 274 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
 | [`db.py`](../app/db.py) | 84 | The connection pool. Validates idle connections before checkout. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |
@@ -107,6 +107,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 | [`custom_checks.py`](../app/custom_checks.py) | 181 | Validated, versioned client rules, organisation storage and deterministic evaluation. |
 | [`google_sheets.py`](../app/google_sheets.py) | 124 | Encrypted personal Google grants; official read-only spreadsheet listing and export. |
 | [`demo.py`](../app/demo.py) | 38 | Synthetic approved brief and wrong/corrected captures for five channels. |
+| [`welcome.py`](../app/welcome.py) | 83 | The first-run checklist on `/welcome`: each step's state is read from what the organisation has, never from a click. |
 | [`v1.py`](../app/v1.py) | 409 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |
 
 ## Request flow: a capture reaches the pipeline
@@ -141,14 +142,15 @@ maintaining. `_process` is unchanged and still shared: the demo flow and
 | POST | `/auth/session` | Turns the tokens the login page got back into an httpOnly cookie session. |
 | POST | `/auth/logout` | Clears the cookie session. |
 | GET | `/onboarding` | Name an organisation, for a signed-in user who does not belong to one yet. |
-| POST | `/onboarding` | Creates that organisation and makes the caller its admin. |
+| POST | `/onboarding` | Creates that organisation and makes the caller its admin, then lands them on `/welcome`. |
+| GET | `/welcome` | The getting-started checklist for a new workspace: brief, extension, first check, then optional custom checks and teammates. Each step ticks from real data. |
 | POST | `/switch-org` | The nav's org switcher: re-checks membership, then remembers the choice in a cookie. |
 | GET | `/team` | The org's name, the caller's role, who else is in it, and - for an admin - the invite form and every invite sent. |
 | POST | `/team/invite` | The page version of `/api/org/invite`: same function, answered as the page just submitted rather than json. Returns the invite link, and whether the email went. |
 | GET | `/auth/callback` | **Public.** Where Google returns, by way of Supabase. Renders a page and nothing else: the tokens arrive in the URL fragment, which a browser never transmits, so this route cannot see them even in principle. |
 | POST | `/team/role` | Promoting or demoting a teammate. Separate from inviting on purpose: letting someone in and changing what they can do are different intentions, and used to ride one button. The database refuses to leave an org with no admin. |
 | GET | `/invite/{token}` | **Public.** What an invited person opens before they have an account. Names the organisation, the invited address and the role, via the `invite_by_token` security-definer function - never the org's id or any of its data. |
-| GET | `/` | The five most recent runs, and how to set up the extension. |
+| GET | `/` | The five most recent runs, how to set up the extension, and a link back to `/welcome` until setup is done. |
 | GET | `/runs/{run_id}` | One verdict, rendered for a human. |
 | GET | `/briefs` | The brief sheet in force, what each row asks for, and earlier snapshots. |
 | POST | `/briefs` | Browser form: load a sheet, answered as the page rather than json. |

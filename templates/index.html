@@ -1,5 +1,8 @@
 {% extends "base.html" %}
 {% block content %}
+{% if setup and not setup.ready %}
+<div class="notice">finish setting up: {{ setup.done }} of {{ setup.total }} steps done. <a class="text-link" style="margin:0 0 0 8px" href="/welcome">continue setup →</a></div>
+{% endif %}
 <div class="eyebrow">CAMPAIGN CONFIDENCE, BEFORE THE SEND</div>
 <div class="hero">
 <h1>a second look.<br>before your next send.</h1>

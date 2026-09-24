@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}get started · waffled{% endblock %}
+{% block content %}
+<style>
+  .progress { height:8px; border-radius:8px; background:var(--line); overflow:hidden; margin:14px 0 6px; max-width:420px; }
+  .progress span { display:block; height:100%; background:var(--accent); border-radius:8px; }
+  .steps { list-style:none; padding:0; margin:0 0 28px; }
+  .setup-step { display:flex; gap:18px; align-items:flex-start; }
+  .setup-step .step-number { flex:none; margin:0; }
+  .setup-step.done .step-number { background:var(--green-soft); color:var(--green); }
+  .setup-step.done h3 { color:var(--gray); }
+  .setup-step.current { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent); }
+  .setup-step .stepbody { flex:1; min-width:0; }
+  .setup-step p { font-size:13px; color:var(--gray); margin-top:6px; }
+  .setup-step .btn, .setup-step .text-link { margin-top:12px; }
+  .tag { font-size:10.5px; font-weight:700; padding:2px 9px; border-radius:20px; background:#eee; color:var(--gray); margin-left:8px; vertical-align:middle; }
+  .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  @media(max-width:640px) { .setup-step { gap:13px; } }
+</style>
+<div class="eyebrow">WELCOME TO WAFFLED</div>
+<div class="hero">
+  {% if setup.ready %}
+  <h1>you are all set.</h1>
+  <p class="sub">your brief is loaded and your first check is in. every campaign you check from here lands in {{ current_org_name or 'your workspace' }}'s history.</p>
+  {% else %}
+  <h1>let's get your first campaign checked.</h1>
+  <p class="sub">a few steps and waffled will compare every moengage campaign against your brief before it goes out. it only reads. it never sends, edits or pauses anything.</p>
+  {% endif %}
+  <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="{{ setup.total }}" aria-valuenow="{{ setup.done }}" aria-label="setup progress"><span style="width:{{ setup.percent }}%"></span></div>
+  <span class="muted">{{ setup.done }} of {{ setup.total }} steps done</span>
+</div>
+
+<ol class="steps">
+{% for step in setup.steps %}
+  {% set is_current = step.key == setup.current %}
+  <li class="card setup-step {{ 'done' if step.done }} {{ 'current' if is_current }}" id="step-{{ step.key }}">
+    <span class="step-number" aria-hidden="true">{{ '✓' if step.done else '%02d' % loop.index }}</span>
+    <div class="stepbody">
+      <h3>{{ step.title }}{% if step.optional %}<span class="tag">optional</span>{% endif %}<span class="sr-only">{{ ' (done)' if step.done else '' }}</span></h3>
+      <p>{{ step.body }}</p>
+      {% set external = step.href.startswith('http') %}
+      {% if is_current %}
+      <a class="btn" href="{{ step.href }}"{% if external %} target="_blank" rel="noopener"{% endif %}>{{ step.cta }} {{ '↗' if external else '→' }}</a>
+      {% else %}
+      <a class="text-link" href="{{ step.href }}"{% if external %} target="_blank" rel="noopener"{% endif %}>{{ step.cta }} {{ '↗' if external else '→' }}</a>
+      {% endif %}
+      {% if step.key == 'extension' and not step.done %}
+      <ol class="instructions">
+        <li>extract the zip. in chrome, open <code>chrome://extensions</code>, turn on developer mode and choose "load unpacked".</li>
+        <li>stay signed in to this site in the same chrome profile. the extension connects on its own.</li>
+      </ol>
+      {% endif %}
+    </div>
+  </li>
+{% endfor %}
+</ol>
+
+<div class="grid-two">
+  <div class="card">
+    <h2>{{ 'rehearse again' if has_demo else 'not ready for real campaigns yet' }}</h2>
+    <p class="muted">the demo studio runs sample campaigns through the real checks, across five channels, without touching moengage.</p>
+    <a class="text-link" href="/demo">try the demo studio →</a>
+  </div>
+  <div class="card">
+    <h2>go to your workspace</h2>
+    <p class="muted">you can come back to this page any time from the home screen until setup is finished.</p>
+    <a class="text-link" href="/">{{ 'go to run a check' if setup.ready else 'skip for now' }} →</a>
+  </div>
+</div>
+{% endblock %}

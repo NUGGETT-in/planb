@@ -291,7 +291,7 @@ def onboarding_submit(user: CurrentUser | None = Depends(web_user), org_name: st
         if not conn.execute("SELECT workspace_creation_allowed() AS allowed").fetchone()["allowed"]:
             raise HTTPException(403, "ask your pilot workspace admin for an invitation")
         conn.execute("SELECT create_organization(%s)", (name,))
-    return RedirectResponse(url="/", status_code=303)
+    return RedirectResponse(url="/welcome", status_code=303)
 
 
 def _require_web(request: Request, user: CurrentUser | None) -> tuple[CurrentUser, str] | RedirectResponse:
@@ -498,14 +498,33 @@ def index(request: Request, user: CurrentUser | None = Depends(web_user)):
     if isinstance(routed, RedirectResponse):
         return routed
     user, org_id = routed
+    nav = _nav(user, org_id)
+    from app.welcome import setup_steps, workspace_facts
     with scoped_connection(user.id) as conn:
         recent = list_runs(conn, org_id, limit=5)
         snapshot = latest_brief(conn, org_id, "moengage")
         from app.custom_checks import list_checks
         custom_count = sum(c["enabled"] for c in list_checks(conn, org_id))
+        setup = setup_steps(workspace_facts(conn, org_id, nav["current_role"] == "admin"))
     return templates.TemplateResponse(request, "index.html", {
         "active": "check", "recent": recent, "snapshot": snapshot, "custom_count": custom_count,
-        **_nav(user, org_id),
+        "setup": setup, **nav,
+    })
+
+
+@app.get("/welcome")
+def welcome(request: Request, user: CurrentUser | None = Depends(web_user)):
+    """the getting-started checklist a new workspace lands on. see app/welcome.py."""
+    routed = _require_web(request, user)
+    if isinstance(routed, RedirectResponse):
+        return routed
+    user, org_id = routed
+    nav = _nav(user, org_id)
+    from app.welcome import setup_steps, workspace_facts
+    with scoped_connection(user.id) as conn:
+        facts = workspace_facts(conn, org_id, nav["current_role"] == "admin")
+    return templates.TemplateResponse(request, "welcome.html", {
+        "active": "", "setup": setup_steps(facts), "has_demo": facts["has_demo"], **nav,
     })
 
 
