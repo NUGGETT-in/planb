@@ -1,7 +1,31 @@
 {
   "vendor": "moengage",
-  "version": 10,
+  "version": 11,
   "host_contains": "moengage.com",
+  "personalisation": {
+    "_note": "moengage personalisation is jinja. roots are the objects its docs list (UserAttribute, EventAttribute, ProductSet, Recommendation, ContentApi, loop) plus ContentBlock; names are matched by prefix because real email captures carry system placeholders such as UserAttributeSentDate. attribute_roots are the ones that can be null: moengage documents that a message containing a null value is not sent, so they need a |default(...) fallback. MOE_NOT_SEND is moengage's deliberate suppress marker. names a message defines with {% set %} or {% for %} (auxiliary data is read that way) are always valid.",
+    "syntax": "jinja",
+    "roots": [
+      "UserAttribute",
+      "EventAttribute",
+      "ProductSet",
+      "Recommendation",
+      "ContentApi",
+      "ContentAPI",
+      "ContentBlock",
+      "loop"
+    ],
+    "attribute_roots": [
+      "UserAttribute",
+      "EventAttribute"
+    ],
+    "fallback_filters": [
+      "default"
+    ],
+    "suppress_markers": [
+      "MOE_NOT_SEND"
+    ]
+  },
   "matchers": [
     {
       "url_pattern": "*/draft/campaigns/get/*",

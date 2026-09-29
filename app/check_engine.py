@@ -17,7 +17,9 @@ the yaml, never eval'd):
   regex_absent      - a pattern must not appear in a field (e.g. unresolved tokens)
   length_max        - a field must fit the channel's limit
   links_resolve     - every url in a field must answer on the network
-  urls_without_tokens - no url may still carry an unresolved personalisation token
+  urls_without_tokens - no url may still carry a placeholder that cannot be filled in
+  template_tokens   - personalisation placeholders read with the vendor's own
+                      template grammar: broken / unrecognised / no fallback
   deeplinks_land    - every url must land on the page it points at, and render
   matches_brief     - a field must match what the campaign's brief asked for
 """
@@ -31,7 +33,8 @@ import yaml
 
 from app import deeplinks
 from app.brief import compare as brief_compare
-from app.extraction import dotted_get
+from app.extraction import dotted_get, load_ruleset
+from app.personalisation import analyse as analyse_placeholders
 
 RULEPACKS_DIR = Path(__file__).resolve().parent.parent / "rulepacks"
 
@@ -98,6 +101,11 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
     not_verified: list[dict] = []
     ran_clean = 0
     link_cache: dict = {}
+
+    # the vendor's template grammar, if its ruleset describes one. without it
+    # a valid moengage placeholder and a leftover one look identical, which is
+    # how every personalised campaign used to come back blocked.
+    grammar = _personalisation_grammar(campaign.get("vendor"))
 
     # a matched capture with no derivable channel (a moengage campaign type
     # this product's ruleset does not map yet, e.g. rcs or a meta channel)
@@ -171,7 +179,7 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
                 continue  # rule does not apply to this campaign
 
         outcome = _evaluate(rule, fields, network=network, link_cache=link_cache,
-                            brief=brief)
+                            brief=brief, grammar=grammar)
         if outcome is None:
             ran_clean += 1
         elif outcome.get("could_not_verify"):
@@ -221,9 +229,19 @@ def _price(rule: dict, finding: dict, channel: str, sizing: dict, rates: dict) -
         finding["cost_unknown"] = valued["why_not"]
 
 
+def _personalisation_grammar(vendor) -> dict | None:
+    if not vendor:
+        return None
+    try:
+        return load_ruleset(str(vendor)).get("personalisation") or None
+    except (ValueError, OSError):
+        return None
+
+
 def _evaluate(rule: dict, fields: dict, network: bool,
               link_cache: dict | None = None,
-              brief: dict | None = None) -> dict | None:
+              brief: dict | None = None,
+              grammar: dict | None = None) -> dict | None:
     """run one rule. returns None when it passes, a finding dict when it fails, or
     {could_not_verify, reason} when it cannot run."""
     logic = rule.get("logic", {}) or {}
@@ -253,6 +271,29 @@ def _evaluate(rule: dict, fields: dict, network: bool,
                 {"field": logic["path"], "matches": sorted(set(hits))[:10]},
             )
         return None
+
+    if kind == "template_tokens":
+        paths = logic.get("paths") or [logic["path"]]
+        # every path read as one text, so a name bound by {% set %} in the body
+        # still counts as defined when the same name appears in a link.
+        text = "\n".join(str(v) if not isinstance(v, list) else "\n".join(map(str, v))
+                         for v in (dotted_get(fields, path) for path in paths) if v)
+        report = logic.get("report", "broken")
+        found = analyse_placeholders(text, grammar)
+        if report != "broken" and grammar is None:
+            if found["placeholders"]:
+                return {"could_not_verify": True,
+                        "reason": "this platform's placeholder syntax is not described in its "
+                                  "ruleset, so placeholders cannot be judged valid or not."}
+            return None
+        hits = found[report]
+        if not hits:
+            return None
+        return make(
+            rule.get("finding", "{n} placeholders need attention.")
+            .replace("{n}", str(len(hits))).replace("{first}", hits[0]),
+            {"fields": paths, "matches": hits[:10]},
+        )
 
     if kind == "length_max":
         value = str(dotted_get(fields, logic["path"]) or "")
@@ -318,7 +359,16 @@ def _evaluate(rule: dict, fields: dict, network: bool,
         # offline and deterministic: a token that never resolved is still sitting
         # in the url, so the link is broken for every recipient at once.
         if kind == "urls_without_tokens":
-            broken = [c for c in classified if c["tokens"]]
+            # with a grammar, a well-formed platform placeholder in a url is
+            # personalisation that resolves at send time. only placeholders the
+            # platform cannot fill in - another platform's syntax, or broken
+            # braces - leave the link dead for everyone.
+            def unfillable(tokens):
+                if grammar is None:
+                    return list(tokens)
+                return [t for t in tokens if analyse_placeholders(t, grammar)["broken"]]
+            broken = [dict(c, tokens=unfillable(c["tokens"])) for c in classified]
+            broken = [c for c in broken if c["tokens"]]
             if not broken:
                 return None
             return make(

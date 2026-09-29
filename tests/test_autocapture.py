@@ -177,7 +177,7 @@ def test_an_evicting_capture_still_produces_a_normal_verdict():
     """eviction must leave a buffer the engine is happy with, not a stub."""
     buffer = absorb([], draft_entry("campaign a", "aaa111"))
     buffer = absorb(buffer, draft_entry("campaign b", "bbb222",
-                                        body="hi {{first_name}}"))
+                                        body="hi {{UserAttribute['First Name']"))  # unclosed
     extracted = extract_campaign(parse_har(to_har(buffer)), "moengage")
     verdict = run_checks(extracted, network=False)
     assert verdict["verdict"] == "blocked_findings"

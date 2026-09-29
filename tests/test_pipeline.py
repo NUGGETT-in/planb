@@ -175,18 +175,34 @@ def test_a_whatsapp_templates_button_url_is_not_invisible_to_deeplink_checks():
     extracted = extract_campaign(parse_har(json.dumps(har).encode()), "moengage")
     assert "https://acme.in/track/{{1}}" in extracted["fields"]["links"]
 
+    # {{1}} on a button url is meta's own dynamic-url suffix, filled per
+    # message - valid whatsapp, not a broken link. this test used to assert it
+    # was flagged, which was the placeholder false positive (30 sep 2026).
     verdict = run_checks(extracted, network=False)
-    ids = {f["rule_id"] for f in verdict["findings"]}
-    assert "link_tokens_unresolved" in ids
+    assert "link_tokens_unresolved" not in {f["rule_id"] for f in verdict["findings"]}
+
+    # the point of the test stands: a button url is visible to the link rules.
+    # a placeholder in another platform's syntax is genuinely unfillable.
+    body["data"]["meta_data"]["content"]["buttons"]["call_to_action"][0]["url"] = \
+        "https://acme.in/track/%%order_id%%"
+    template["response"]["content"]["text"] = json.dumps(body)
+    extracted = extract_campaign(parse_har(json.dumps(har).encode()), "moengage")
+    verdict = run_checks(extracted, network=False)
+    assert "link_tokens_unresolved" in {f["rule_id"] for f in verdict["findings"]}
 
 
 def test_moengage_draft_gets_a_real_verdict():
     extracted = extract_campaign(parse_har(MOENGAGE_FIXTURE), vendor="moengage")
     verdict = run_checks(extracted)
     ids = [f["rule_id"] for f in verdict["findings"]]
-    assert "unresolved_tokens_subject" in ids  # the {{first_name}} in the push title
+    # the synthetic fixture's title says {{first_name}}: well-formed, but not a
+    # name moengage knows (that is {{UserAttribute['First Name']}}). since the
+    # 30 sep 2026 placeholder fix that is a loud warning, not a block - a
+    # draft is supposed to hold placeholders, and v1 blocked valid ones too.
+    assert "unrecognised_tokens" in ids
+    assert "unresolved_tokens_subject" not in ids
     assert "push_title_length" not in ids  # title fits
-    assert verdict["verdict"] == "blocked_findings"
+    assert verdict["verdict"] == "blocked_findings"  # still blocked: dnd bypass
 
 
 def test_dotted_get_walks_dicts_and_lists():
@@ -259,8 +275,10 @@ def test_an_unrecognised_channel_still_gets_the_universal_checks():
     """the fix must not go too far the other way: a campaign with no
     recognised channel still deserves the checks that apply to every
     channel, such as a broken link or an unresolved token."""
-    fields = {"campaign_name": "", "channel": "", "body": "buy now {{missing}}",
-              "links": ["https://acme.in/p/{{id}}"]}
+    # placeholders moengage cannot fill in at all: another platform's syntax.
+    # (a well-formed {{name}} is the advisory unrecognised_tokens rule now.)
+    fields = {"campaign_name": "", "channel": "", "body": "buy now %%missing%%",
+              "links": ["https://acme.in/p/%%id%%"]}
     verdict = run_checks({"vendor": "moengage", "matched": True, "fields": fields})
     finding_ids = {f["rule_id"] for f in verdict["findings"]}
     assert {"campaign_named", "unresolved_tokens", "link_tokens_unresolved"} <= finding_ids
