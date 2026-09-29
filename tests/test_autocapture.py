@@ -261,7 +261,11 @@ def test_the_tap_is_only_ever_injected_into_moengage_tabs():
         assert not host.match(refused), refused
 
 
-def test_the_manifest_asks_for_nothing_new():
+def test_the_manifest_permissions_are_exactly_these():
+    """renamed 30 sep 2026 from test_the_manifest_asks_for_nothing_new: v1
+    added the cookies permission (website session reuse), so the old name
+    was no longer true. adding a permission still fails this test until
+    someone updates the list here on purpose."""
     manifest = json.loads((EXT / "manifest.json").read_text(encoding="utf-8"))
     assert sorted(manifest["permissions"]) == ["cookies", "scripting", "sidePanel", "storage"]
     assert sorted(manifest["host_permissions"]) == [
@@ -448,3 +452,28 @@ def test_link_checks_are_on_by_default_and_an_explicit_off_is_kept():
     html = (EXT / "panel.html").read_text(encoding="utf-8")
     assert 'el("livelinks").checked = got.livelinks === undefined ? true : !!got.livelinks;' in panel
     assert 'id="livelinks" checked' in html
+
+
+def test_a_capture_only_ever_leaves_the_browser_on_the_run_click():
+    """the consent line that still stands after capture became automatic on
+    install (pavan, 9 sep 2026): observing is automatic, SENDING is a
+    per-run click. nothing tested it until 30 sep 2026 - the test that used
+    to cover consent pinned the old capture default and was retired with it.
+
+    exactly one place in the extension posts a capture to the server, and it
+    sits inside the run button's own click handler. nothing presses that
+    button programmatically."""
+    sources = {path.name: path.read_text(encoding="utf-8") for path in EXT.glob("*.js")}
+    senders = sorted(name for name, text in sources.items() if "/api/check" in text)
+    assert senders == ["panel.js"], senders
+
+    panel = sources["panel.js"]
+    assert panel.count("/api/check") == 1
+    handler = panel.index('el("run").addEventListener("click"')
+    next_listener = panel.index("\nel(", handler + 1)
+    assert handler < panel.index("/api/check") < next_listener, \
+        "the capture upload must live inside the run button's click handler"
+
+    for name, text in sources.items():
+        assert not re.search(r'el\("run"\)\.(click|dispatchEvent)\(', text), name
+        assert "dispatchEvent(new MouseEvent" not in text, name
