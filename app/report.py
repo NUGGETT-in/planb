@@ -42,6 +42,10 @@ def compute_totals(audit: dict) -> dict:
     annual = sum(int(f.get("annual_waste_paise", 0) or 0) for f in findings)
     return {
         "annual_waste_paise": annual,
+        # people who never got the message. reported separately from money
+        # because it is true on every channel, while money is only true where
+        # the provider bills a failed send.
+        "failed_sends": sum(int(f.get("failed_sends", 0) or 0) for f in findings),
         "monthly_waste_paise": annual // 12,
         "critical": sum(1 for f in findings if f.get("severity") == "high"),
         "important": sum(1 for f in findings if f.get("severity") == "medium"),
@@ -141,7 +145,8 @@ def render_report(audit: dict, prepared_by: str = "waffled",
 <div class="meta">{customer} · {period} · {prepared_line}{e(audit.get('prepared_on', date.today().isoformat()))}</div>
 
 <div class="cards">
-  <div class="card"><div class="n">{rupees(totals['annual_waste_paise'])}</div><div class="l">wasted per year at current course, from the findings below</div></div>
+  <div class="card"><div class="n">{totals['failed_sends']:,}</div><div class="l">messages that never reached anyone, in the collected window</div></div>
+  <div class="card"><div class="n">{rupees(totals['annual_waste_paise'])}</div><div class="l">a year spent on failed sends, counted only where the provider bills them</div></div>
   <div class="card"><div class="n">{totals['critical']}</div><div class="l">critical findings, each one send away from a public incident</div></div>
   <div class="card"><div class="n">{e(str(scope.get('campaigns_checked', 0)))} + {e(str(scope.get('flows_checked', 0)))}</div><div class="l">campaigns and live flows examined, read-only</div></div>
 </div>

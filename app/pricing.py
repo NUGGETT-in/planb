@@ -117,8 +117,13 @@ def value_finding(rule: dict, finding: dict, channel: str, sizing: dict,
     if messages <= 0:
         return {"paise": 0, "math": "", "why_not": "no measurable extra cost at this length"}
 
-    from app.audit import rate_for
-    rate = rate_for(channel, rates)
+    from app.audit import known_rate
+    rate = known_rate(channel, rates)
+    if rate is None:
+        # an in-app message or a connector has no known per-message price. the
+        # finding stands; a guessed rate would make its figure indefensible.
+        return {"paise": 0, "math": "",
+                "why_not": f"no per-message rate is known for {channel or 'this channel'} messages"}
     paise = messages * rate
 
     if model == "extra_segments":

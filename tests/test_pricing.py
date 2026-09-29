@@ -177,3 +177,15 @@ def test_an_acknowledged_finding_stops_counting_towards_the_saving():
     assert after["saving_paise"] == 0
     # but it is still on screen, greyed and sunk, never removed.
     assert len(after["findings"]) == len(before["findings"])
+
+
+def test_a_channel_with_no_known_rate_is_not_priced_at_a_guess():
+    """in-app messages and connectors have no per-message price. until 30 sep
+    2026 they were silently priced at a default 10 paise."""
+    history = [{"channel": "inapp", "metrics": {"sent": 50000}}]
+    verdict = run_checks({"vendor": "moengage", "fields": {
+        "channel": "inapp", "campaign_name": "x", "body": "Hi %%name%%"}}, history=history)
+    priced = [f for f in verdict["findings"] if f["estimated_saving_paise"]]
+    assert not priced
+    unknown = [f for f in verdict["findings"] if f.get("cost_unknown")]
+    assert unknown and "no per-message rate is known" in unknown[0]["cost_unknown"]
