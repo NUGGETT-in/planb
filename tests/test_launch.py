@@ -256,3 +256,22 @@ def test_local_auth_redirects_cover_supported_origins_and_google_state():
     for origin in ("http://127.0.0.1:8321", "http://localhost:8321"):
         for path in ("/auth/recovery", "/auth/callback", "/auth/callback?**"):
             assert origin + path in allowed
+
+
+@pytest.mark.parametrize("path", ["/login", "/auth/recovery"])
+def test_rendered_auth_scripts_are_valid_javascript_and_escape_script_tags(monkeypatch, path):
+    import re
+    from app import auth, server, v1
+    node = shutil.which("node")
+    assert node, "node is required to verify rendered login scripts"
+    monkeypatch.setattr(v1, "google_enabled", lambda: True)
+    monkeypatch.setattr(auth, "SUPABASE_ANON_KEY", 'test-key</script><script>bad()</script>"&')
+    with TestClient(server.app) as client:
+        response = client.get(path)
+    assert response.status_code == 200
+    scripts = re.findall(r"<script[^>]*>(.*?)</script>", response.text, re.S)
+    assert len(scripts) == 1
+    result = subprocess.run([node, "-e", "new (require('node:vm').Script)(require('node:fs').readFileSync(0,'utf8'))"],
+                            input=scripts[0], capture_output=True, text=True, timeout=10)
+    assert result.returncode == 0, result.stderr
+    assert "<script>bad()" not in response.text

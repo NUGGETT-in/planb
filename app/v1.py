@@ -13,7 +13,7 @@ import httpx
 from fastapi import Depends, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 
-from app import custom_checks, demo, google_sheets
+from app import custom_checks, demo, google_sheets, rule_drafting
 from app.auth import CurrentUser, require_org, require_user, web_user
 from app.db import scoped_connection
 
@@ -216,7 +216,7 @@ def register(app):
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 
-    def render_checks(request, user, org_id, edit="", draft=None, preview=None):
+    def render_checks(request, user, org_id, edit="", draft=None, preview=None, assistant=None):
         with scoped_connection(user.id) as conn:
             all_checks = custom_checks.list_checks(conn, org_id, include_archived=True)
             catalog = custom_checks.builtin_catalog(conn, org_id)
@@ -226,7 +226,8 @@ def register(app):
             "checks": checks, "my_checks": [c for c in checks if c["created_by"] == user.id],
             "archived_checks": [c for c in all_checks if c["archived"]], "builtins": catalog,
             "editing": selected, "fields": custom_checks.FIELDS, "operators": custom_checks.OPERATORS,
-            "channels": custom_checks.CHANNELS, "preview": preview})
+            "channels": custom_checks.CHANNELS, "preview": preview, "assistant": assistant,
+            "draft_privacy": rule_drafting.privacy_label()})
 
     @app.get("/checks")
     def checks_page(request: Request, edit: str = "", user: CurrentUser | None = Depends(web_user)):
@@ -235,6 +236,21 @@ def register(app):
             return routed
         user, org_id = routed
         return render_checks(request, user, org_id, edit)
+
+    @app.post("/checks/draft")
+    def checks_draft(request: Request, description: str = Form(..., min_length=5, max_length=2000),
+                     user: CurrentUser | None = Depends(web_user)):
+        routed = s._require_web(request, user)
+        if isinstance(routed, RedirectResponse):
+            return routed
+        user, org_id = routed
+        admin(user, org_id)
+        try:
+            answer = rule_drafting.draft_rule(description)
+        except ValueError as exc:
+            answer = {"status": "error", "message": str(exc), "rule": None}
+        answer["description"] = description
+        return render_checks(request, user, org_id, draft=answer.get("rule"), assistant=answer)
 
     @app.post("/checks/state")
     async def checks_state(request: Request, user: CurrentUser | None = Depends(web_user)):
