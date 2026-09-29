@@ -159,8 +159,11 @@ Extension v0.2.1 reuses website sign-in, captures automatically and opens only o
 
 Open **custom checks** to inspect every built-in rule and its channel, severity,
 conditions and definition. Admins can turn checks off, remove them from the active
-catalog, or restore them as disabled. Create your own field/text/length/sheet rule
-and use **test draft rule** with sample input before saving. These settings apply
+catalog, or restore them as disabled. Describe a custom check in plain language,
+review the assistant's interpretation, then **confirm and add rule**. Optional
+manual details and **test draft rule** remain available. The assistant needs a
+server-side model configuration; see [setup](documentation/06-operations.md#plain-language-rule-drafting).
+These settings apply
 to new campaign runs from the website and extension; previous verdicts are retained.
 After pulling, run `python scripts/setup_supabase.py` before restarting the app.
 

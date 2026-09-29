@@ -89,7 +89,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 1187 | FastAPI app, 57 routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 1187 | FastAPI app, 58 routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 274 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
 | [`db.py`](../app/db.py) | 84 | The connection pool. Validates idle connections before checkout. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |
@@ -108,7 +108,8 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 | [`google_sheets.py`](../app/google_sheets.py) | 124 | Encrypted personal Google grants; official read-only spreadsheet listing and export. |
 | [`demo.py`](../app/demo.py) | 38 | Synthetic approved brief and wrong/corrected captures for five channels. |
 | [`welcome.py`](../app/welcome.py) | 83 | The first-run checklist on `/welcome`: each step's state is read from what the organisation has, never from a click. |
-| [`v1.py`](../app/v1.py) | 409 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |
+| [`rule_drafting.py`](../app/rule_drafting.py) | 144 | Local or hosted LLM drafting with bounded schema validation; no persistence or verdict evaluation. |
+| [`v1.py`](../app/v1.py) | 425 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |
 
 ## Request flow: a capture reaches the pipeline
 
@@ -180,6 +181,7 @@ maintaining. `_process` is unchanged and still shared: the demo flow and
 | POST | `/connections/google/disconnect` | Remove this person's saved Google grant. |
 | POST | `/connections/google/import` | Export a private sheet and save a checked immutable brief. |
 | GET | `/checks` | View rules or edit an organisation-owned custom check. |
+| POST | `/checks/draft` | Admin-only plain-language interpretation. Returns an unsaved validated draft or clarification. |
 | POST | `/checks/save` | Admin create or edit a versioned custom rule. |
 | GET | `/api/custom-checks` | Read custom rules; admins may create or edit a rule. |
 | POST | `/api/custom-checks` | Read custom rules; admins may create or edit a rule. |

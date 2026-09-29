@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-369 tests across 23 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+383 tests across 24 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
@@ -101,6 +101,7 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
 | [`test_extension_v1.py`](../tests/test_extension_v1.py) | 1 | extension runtime lifecycle and website session |
+| [`test_rule_drafting.py`](../tests/test_rule_drafting.py) | 13 | Model schema, provider boundaries, failures, admin/CSRF and review-before-save. |
 | [`test_v1.py`](../tests/test_v1.py) | 32 | Five-channel acceptance, custom rules and campaign scoping, immutability, Google protocol errors, tenant isolation and browser session security |
 | [`test_welcome.py`](../tests/test_welcome.py) | 9 | The first-run checklist: steps tick from real workspace data, the extension step waits for a real capture, optional steps never block ready, a member is not asked to invite |
 
@@ -467,7 +468,7 @@ From [`../CLAUDE.md`](../CLAUDE.md), and it holds:
 
 Next: [07-acknowledgements.md](07-acknowledgements.md).
 
-| [`test_launch.py`](../tests/test_launch.py) | 17 | Hosted origin permissions, production config, persistence, recovery runtime and direct-RPC pilot gate. |
+| [`test_launch.py`](../tests/test_launch.py) | 18 | Hosted origin permissions, production config, persistence, recovery runtime and direct-RPC pilot gate. |
 
 See [the pilot launch runbook](10-launch.md) for durable storage, readiness, invitation-only configuration and production acceptance.
 
@@ -481,3 +482,66 @@ Members can inspect the catalog; admins manage it. Test a custom rule with both
 passing and failing sample values, a missing field, and a nonmatching channel.
 Removing/disabling an applicable built-in must appear as not verified on the next
 campaign run; the old saved result must remain unchanged.
+
+
+## Plain-language rule drafting
+
+Admins open **checks**, describe one requirement in the top text box, and select
+**show me the rule**. The assistant returns an unsaved interpretation. Review its
+field, condition, channel/campaign scope and failure effect, then **confirm and
+add rule**. Optional manual details and sample testing remain available. Existing
+rules are edited manually; drafting always proposes a new rule.
+
+The selected default is a hosted OpenAI-compatible chat endpoint. Configure these
+private `.env` entries, then restart waffled:
+
+```dotenv
+WAFFLED_RULE_LLM_PROVIDER=openai-compatible
+WAFFLED_RULE_LLM_URL=https://your-provider.example/v1
+WAFFLED_RULE_LLM_MODEL=your-chosen-model
+WAFFLED_RULE_LLM_KEY=your-private-api-key
+```
+
+Use the provider's documented API base, excluding `/chat/completions`.
+The provider must support chat completions with JSON output, `temperature` and
+`max_tokens`. Never commit the key. Hosted provider pricing and data policies
+apply. A teammate running their own server needs a privately supplied key and
+configuration; Git deliberately does not carry credentials. Until configured,
+the assistant explains the missing setup and manual creation still works.
+
+An optional local alternative is Ollama: install from
+https://ollama.com/download/windows (or the matching platform), run
+`ollama pull qwen3:4b` once, and keep Ollama running on the app server computer.
+Set provider to `ollama`, URL to `http://127.0.0.1:11434` and model to `qwen3:4b`.
+The first request may take longer while loading. There is no per-request API fee;
+the computer supplies memory and compute. See `.env.example` for both options.
+
+Only the typed description is sent to the provider, with a fixed schema. Sheets,
+captures, stored rule collections and account credentials are excluded. Avoid
+pasting sensitive data into descriptions. There is no model access to tools, code
+execution, database writes or MoEngage. The normal versioned save endpoint is
+used only after confirmation. Campaign evaluation remains deterministic.
+
+Supported requests use presence, literal text inclusion/exclusion/equality,
+character limits or sheet matching on existing campaign fields. One requirement
+per draft; semantic judgments, compound conditions and new calculation logic
+are not supported. The model is instructed to ask for clarification or explain
+unsupported requests; review remains essential because schema validity cannot
+prove that the model understood the sentence correctly. Invalid responses,
+connection failures and busy service conditions save nothing and leave manual
+setup available. Requests are bounded to 2,000 characters, two simultaneous
+model calls, a 60-second read timeout per attempt and a 64 KiB response. A 502/503/504 response is retried once after one second; quota, authentication and timeout failures are not automatically retried.
+
+After setting a provider/key, run
+`python scripts/check_rule_assistant.py --live` to check six synthetic requirements
+against the real model. It reports interpretations against expected fields and
+operators, makes no database writes, and may incur provider charges. Without
+`--live`, it checks configuration only. Unit tests mock the provider and cannot
+establish a particular model's interpretation quality.
+
+The initial selected hosted model is `gemini-3.1-flash-lite`, using
+`https://generativelanguage.googleapis.com/v1beta/openai` as the API base.
+Its request uses minimal reasoning effort. Create the key in Google AI Studio
+and store it only in `.env` as `WAFFLED_RULE_LLM_KEY`. On Google's free tier,
+use synthetic requirements: free-tier content can be used for product improvement.
+Check current pricing, quotas and data terms before customer use.
