@@ -20,6 +20,14 @@ reason. a browser-backed renderer can be added behind this same contract later.
 nothing here writes anywhere. a link check is a GET of a url the campaign is
 about to send to a few hundred thousand people, which is the same request any
 one of those recipients is about to make.
+
+with one exception, which is why KIND_ACTION exists. a GET is supposed to be
+safe, and some links are not: plenty of unsubscribe and opt-out links act on a
+plain visit, and so do some logout and account-delete links. opening one of
+those from a server could unsubscribe a real person, which the read-only rule
+forbids. a link that looks like an action is never opened; the rules report it
+as not checked, with the reason. added 30 sep 2026, when link checking was
+switched on by default in the extension.
 """
 
 import re
@@ -36,6 +44,13 @@ KIND_WEB = "web"
 KIND_APP = "app"
 KIND_CONTACT = "contact"
 KIND_MALFORMED = "malformed"
+KIND_ACTION = "action"
+
+# links whose visit can change something for a real person. kept narrow on
+# purpose: an order-confirmation page is a page, not an action.
+_ACTION = re.compile(
+    r"unsub|opt[-_]?out|one[-_]?click|log[-_]?out|sign[-_]?out"
+    r"|(?:^|[/_?&=-])(?:delete|deactivate)(?:[/_?&=.-]|$)", re.I)
 
 # personalisation tokens, in the spellings the rulepack already knows about plus
 # the two other common ones. a token surviving into a url is the interesting
@@ -128,7 +143,10 @@ def classify_url(raw) -> dict:
         kind = KIND_MALFORMED
     elif scheme in WEB_SCHEMES:
         # a web url still needs a host to be reachable
-        kind = KIND_WEB if urlsplit(url).netloc else KIND_MALFORMED
+        parts = urlsplit(url)
+        kind = KIND_WEB if parts.netloc else KIND_MALFORMED
+        if kind == KIND_WEB and _ACTION.search(parts.path + "?" + parts.query):
+            kind = KIND_ACTION
     elif scheme in CONTACT_SCHEMES:
         kind = KIND_CONTACT
     else:

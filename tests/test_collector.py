@@ -132,22 +132,54 @@ def test_rates_load_and_default():
     assert rate_for("carrier-pigeon", rates) == rates["default"]
 
 
+def _record(campaign_id, channel, sent, failed, name=None):
+    return {"vendor": "moengage", "campaign_id": campaign_id, "name": name or campaign_id,
+            "channel": channel, "window_start": "2026-08-01", "window_end": "2026-08-14",
+            "metrics": {"sent": sent, "failed": failed}}
+
+
 def test_waste_math_shows_its_arithmetic():
-    records = [
-        {"vendor": "moengage", "campaign_id": "a", "name": "diwali blast", "channel": "whatsapp",
-         "window_start": "2026-08-01", "window_end": "2026-08-14",
-         "metrics": {"sent": 100000, "failed": 5000}},
-        {"vendor": "moengage", "campaign_id": "b", "name": "clean one", "channel": "email",
-         "window_start": "2026-08-01", "window_end": "2026-08-14",
-         "metrics": {"sent": 50000, "failed": 0}},
-    ]
-    findings = waste_findings(records)
+    findings = waste_findings([_record("a", "sms", 100000, 5000, "diwali blast"),
+                               _record("b", "email", 50000, 0, "clean one")])
     assert len(findings) == 1  # zero-failure channels produce no finding
     f = findings[0]
-    # 5000 x 86 paise = ₹4,300 over 14 days -> x 365/14 a year
-    assert "5,000 failed sends x ₹0.86 per whatsapp" in f["cost_math"]
-    assert f["annual_waste_paise"] == int(5000 * 86 * 365 / 14)
+    # 5000 x 25 paise = ₹1,250 over 14 days -> x 365/14 a year
+    assert "5,000 failed sends x ₹0.25 per sms" in f["cost_math"]
+    assert "if this window is typical" in f["cost_math"]
+    assert f["annual_waste_paise"] == int(5000 * 25 * 365 / 14)
+    assert f["failed_sends"] == 5000
     assert "diwali blast" in f["evidence"]
+
+
+def test_a_channel_that_does_not_bill_failures_reports_reach_not_money():
+    """meta charges for delivered whatsapp messages only. the first audit
+    priced whatsapp failures at 86 paise each anyway."""
+    f = waste_findings([_record("a", "whatsapp", 100000, 5000)])[0]
+    assert f["annual_waste_paise"] == 0
+    assert f["failed_sends"] == 5000
+    assert "no rupee figure" in f["cost_math"]
+    assert "delivered" in f["cost_math"]
+
+
+def test_a_channel_with_no_known_rate_gets_no_rupee_figure():
+    """found in our own audit, 30 sep 2026: 11.8m failures on a connector
+    channel, priced at a default 10 paise nobody had checked, were the whole
+    of a 3.08 crore headline. no known rate, no figure."""
+    for channel in ("connector", "unknown", "inapp"):
+        f = waste_findings([_record("a", channel, 11809298, 11808645)])[0]
+        assert f["annual_waste_paise"] == 0, channel
+        assert f["failed_sends"] == 11808645
+        assert "no per-message rate is known" in f["cost_math"]
+        # still loud: nearly every send failed, which is a reach disaster.
+        assert f["severity"] == "high"
+
+
+def test_known_rate_never_falls_back_to_a_guess():
+    from app.audit import known_rate
+    rates = load_rates()
+    assert known_rate("sms", rates) == 25
+    assert known_rate("connector", rates) is None
+    assert known_rate("", rates) is None
 
 
 def test_audit_assembles_from_stores(org):
@@ -170,7 +202,11 @@ def test_audit_assembles_from_stores(org):
     # the report renders from it without error and carries the real figure
     from app.report import render_report
     html_out = render_report(audit)
-    assert "5,000 failed sends" in html_out
+    assert "5,000 whatsapp sends failed to deliver" in html_out
+    # whatsapp failures are reach, not money: the headline card counts people
+    # not reached, and the money card counts only billed failures.
+    assert "messages that never reached anyone" in html_out
+    assert "cost reach, not money" in html_out
 
 
 # campaigns/search answers with a BARE LIST (verified live), each entry carrying

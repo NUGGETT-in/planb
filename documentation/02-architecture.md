@@ -64,11 +64,12 @@ capture arrived, without the engine changing.
 |---|---|---|
 | [`har_parser.py`](../app/har_parser.py) | 89 | HAR bytes to a list of captured responses. Format-generic, vendor-blind. |
 | [`extraction.py`](../app/extraction.py) | 156 | Captured responses to one flat field dict, driven by a vendor ruleset. |
-| [`check_engine.py`](../app/check_engine.py) | 483 | Field dict plus rulepack to a verdict. Ten logic types, all fixed functions. Prices each finding via `pricing.py`. |
+| [`check_engine.py`](../app/check_engine.py) | 539 | Field dict plus rulepack to a verdict. Eleven logic types, all fixed functions. Prices each finding via `pricing.py`. |
+| [`personalisation.py`](../app/personalisation.py) | 146 | Sorts every placeholder in a draft into broken, unrecognised, no-fallback or fine, using the vendor's own template grammar from its ruleset. |
 | [`brief.py`](../app/brief.py) | 454 | A sheet saying what a campaign was asked to be: workbook parsing, snapshotting, normalised comparison. |
 | [`brief_match.py`](../app/brief_match.py) | 133 | Which sheet row is the campaign on screen. Pin, then channel and name, then candidates for a human. |
 | [`brief_drive.py`](../app/brief_drive.py) | 88 | A pasted Google Sheets link to xlsx bytes. No OAuth: the sheet's own "anyone with the link - viewer" setting is the access control. |
-| [`deeplinks.py`](../app/deeplinks.py) | 249 | Harvest urls out of campaign copy, classify them, and follow the web ones to whatever finally answers. |
+| [`deeplinks.py`](../app/deeplinks.py) | 267 | Harvest urls out of campaign copy, classify them, and follow the web ones to whatever finally answers. |
 | [`summary.py`](../app/summary.py) | 90 | The same field dict rendered as the campaign review list, grouped by dashboard step. Render-time only: it stores nothing and no rule reads it. |
 
 Detail: [03-check-pipeline.md](03-check-pipeline.md).
@@ -80,8 +81,8 @@ Detail: [03-check-pipeline.md](03-check-pipeline.md).
 | [`collector.py`](../app/collector.py) | 191 | Pages MoEngage's campaign-stats API, normalises metrics across variable nesting. `records_from_stats_payload` is that normalisation on its own, so an archived response replays through the same arithmetic as a live one. |
 | [`enrich.py`](../app/enrich.py) | 114 | Fills missing campaign names and channels from the campaigns/search API. |
 | [`report_ingest.py`](../app/report_ingest.py) | 159 | Downloads and parses a dashboard CSV export, the only route to WhatsApp metadata. |
-| [`audit.py`](../app/audit.py) | 162 | Assembles stored history and check runs into the audit data contract. |
-| [`report.py`](../app/report.py) | 246 | Renders that contract as one self-contained HTML document. |
+| [`audit.py`](../app/audit.py) | 199 | Assembles stored history and check runs into the audit data contract. |
+| [`report.py`](../app/report.py) | 251 | Renders that contract as one self-contained HTML document. |
 
 Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
@@ -95,7 +96,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |
 | [`auth.py`](../app/auth.py) | 168 | Verifies a supabase session (bearer token for the api/extension, cookies with silent refresh for the browser pages) and resolves which organisation(s) a request acts within. |
 | [`acknowledge.py`](../app/acknowledge.py) | 94 | A marketer marking a finding intentional, applied when a run is read and never written into it. Also totals a run's saving, counting only findings still outstanding. |
-| [`pricing.py`](../app/pricing.py) | 153 | What catching a finding was worth, in rupees, sized on the account's own collected history - or an explicit reason it cannot be sized. |
+| [`pricing.py`](../app/pricing.py) | 158 | What catching a finding was worth, in rupees, sized on the account's own collected history - or an explicit reason it cannot be sized. |
 | [`mailer.py`](../app/mailer.py) | 113 | The one email this product sends: an invite. Returns why it did or did not send, so a silent failure cannot look like a delivery. |
 | [`identity.py`](../app/identity.py) | 39 | The key a campaign keeps across re-checks. Depends on nothing, so anything may use it. |
 

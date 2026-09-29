@@ -3,7 +3,7 @@
 # optional requires (dotted field paths that must exist), logic (a fixed type the
 # engine implements), finding (the one-sentence message, lowercase), plain (what
 # the rule checks, in one jargon-free sentence, shown on the checks page).
-version: 8
+version: 9
 rules:
   - id: campaign_named
     plain: "every campaign has a name, so it is easy to find later."
@@ -82,27 +82,63 @@ rules:
     logic: { type: boolean_false, path: ignore_fc }
     finding: "this campaign ignores the frequency cap, so recipients can be messaged past their daily limit."
 
+  # v2 (30 sep 2026): v1 flagged every {{...}} in a draft as unresolved, and
+  # a draft is SUPPOSED to hold placeholders - moengage fills them in at send
+  # time. on real captures that blocked every personalised campaign, fallbacks
+  # and all. placeholders are now read with the vendor's own template grammar
+  # (rulesets/<vendor>.json -> personalisation, see app/personalisation.py):
+  # this rule blocks only on syntax the platform cannot fill in. placeholders
+  # it does not recognise, and ones with no fallback, are the two advisory
+  # rules below. a vendor with no grammar keeps the v1 reading.
   - id: unresolved_tokens
-    plain: "personal details in the message, like a first name, are filled in and not left as placeholders."
-    version: 1
+    plain: "placeholders for personal details, like a first name, are written so the platform can fill them in."
+    version: 2
     applies_to: { inputs: [campaign] }
     severity: high
     determinism: strict
     requires: [body]
-    logic: { type: regex_absent, path: body, pattern: "\\{\\{[^}]*\\}\\}|\\{#[^#]*#\\}" }
-    finding: "{n} personalisation tokens are unresolved. someone would receive the raw token instead of their name."
-    cost: { model: wasted_sends, why: "a message that reads hi {{first_name}} was paid for and did not do its job" }
+    logic: { type: template_tokens, path: body, report: broken }
+    finding: "{n} placeholders cannot be filled in, starting with {first}. recipients would see the raw text, or the send would fail."
+    cost: { model: wasted_sends, why: "a message whose placeholder cannot be filled in was paid for and did not do its job" }
 
+  # v3: same grammar-aware reading as unresolved_tokens v2.
   - id: unresolved_tokens_subject
-    plain: "personal details in the subject or title are filled in and not left as placeholders."
-    version: 2
+    plain: "placeholders in the subject or title are written so the platform can fill them in."
+    version: 3
     severity: high
     determinism: strict
     applies_to: { channels: [email, push], inputs: [campaign] }
     requires: [subject]
-    logic: { type: regex_absent, path: subject, pattern: "\\{\\{[^}]*\\}\\}|\\{#[^#]*#\\}" }
-    finding: "{n} personalisation tokens are unresolved in the subject or title. someone would see the raw token."
-    cost: { model: wasted_sends, why: "a raw token in the subject is the whole reason the message is not opened" }
+    logic: { type: template_tokens, path: subject, report: broken }
+    finding: "{n} placeholders in the subject or title cannot be filled in, starting with {first}. someone would see the raw text."
+    cost: { model: wasted_sends, why: "a raw placeholder in the subject is the whole reason the message is not opened" }
+
+  # well-formed, but naming something the platform does not know and the
+  # message never defines ({{user_name}} rather than
+  # {{UserAttribute['First Name']}}). probably a typo, possibly a feature the
+  # grammar does not map yet - so it is said loudly and never blocks.
+  - id: unrecognised_tokens
+    plain: "placeholders use names the platform recognises, so they are not sent blank."
+    version: 1
+    severity: high
+    determinism: advisory
+    applies_to: { inputs: [campaign] }
+    logic: { type: template_tokens, paths: [subject, body, links], report: unrecognised }
+    finding: "{n} placeholders use a name the platform does not recognise, starting with {first}. they may send blank or stop the message. check the preview before sending."
+
+  # moengage documents that a message containing a null value is not sent.
+  # a placeholder with no |default(...) therefore silently drops everyone
+  # missing that detail from the send. sometimes that is the intent, so it
+  # advises and never blocks. no cost model: nothing here says how many
+  # people lack the attribute, and a guessed figure is worse than none.
+  - id: personalisation_fallback
+    plain: "placeholders have a fallback, so people missing that detail still get the message."
+    version: 1
+    severity: medium
+    determinism: advisory
+    applies_to: { inputs: [campaign] }
+    logic: { type: template_tokens, paths: [subject, body, links], report: no_fallback }
+    finding: "{n} placeholders have no fallback, starting with {first}. anyone missing that detail will not get this message at all. add |default('...') unless skipping them is the point."
 
   - id: sms_length
     plain: "the sms fits in 160 characters, so it is charged as one message."
@@ -158,15 +194,18 @@ rules:
   # token in copy, which looks silly, an unresolved token in a link is a 404 for
   # every single person who taps it. offline and deterministic: no network needed
   # to see that {{...}} is still sitting in the path.
+  # v2: a well-formed platform placeholder in a url (a per-user tracking id,
+  # say) resolves at send time and is no longer flagged; only syntax the
+  # platform cannot fill in is. unknown names are unrecognised_tokens' job.
   - id: link_tokens_unresolved
-    plain: "links do not contain unfilled personal details that would break them."
-    version: 1
+    plain: "links do not contain placeholders the platform cannot fill in."
+    version: 2
     applies_to: { inputs: [campaign] }
     severity: high
     determinism: strict
     requires: [links]
     logic: { type: urls_without_tokens, path: links }
-    finding: "{n} links still contain an unresolved personalisation token, starting with {url}. every recipient who taps one lands on a broken page."
+    finding: "{n} links contain a placeholder that cannot be filled in, starting with {url}. every recipient who taps one lands on a broken page."
     cost: { model: wasted_sends, why: "every recipient who taps lands on a broken page, so the send bought nothing" }
 
   # the deeplink case: the link answers, so links_resolve is happy, but it does

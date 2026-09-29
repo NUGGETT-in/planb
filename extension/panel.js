@@ -182,7 +182,7 @@ function toHar(list) {
   return {
     log: {
       version: "1.2",
-      creator: { name: "waffled extension", version: "0.2.5" },
+      creator: { name: "waffled extension", version: "0.2.6" },
       entries: list.map((e) => ({
         request: { method: "GET", url: e.url, headers: [] },
         response: {
@@ -639,7 +639,11 @@ chrome.tabs.onActivated.addListener(async (info) => {
   try { el("server").value = planbConfiguredServer(got.server || PLANB_CONFIG.defaultServer); }
   catch (_) { el("server").value = PLANB_CONFIG.defaultServer; }
   el("server").readOnly = PLANB_CONFIG.origins.length === 1;
-  el("livelinks").checked = !!got.livelinks;
+  // on by default since v0.2.6: most real campaigns had their link checks
+  // "not verified" only because this box was off and tucked away. someone who
+  // turned it off keeps it off. action links (unsubscribe, logout) are never
+  // opened either way - see app/deeplinks.py.
+  el("livelinks").checked = got.livelinks === undefined ? true : !!got.livelinks;
   autocapture = got.autocapture === undefined ? PLANB_AUTOCAPTURE_DEFAULT : !!got.autocapture;
   el("autocapture").checked = autocapture;
   const bound = new URLSearchParams(window.location.search).get("tab");

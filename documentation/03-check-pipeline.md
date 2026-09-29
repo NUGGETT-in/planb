@@ -173,7 +173,7 @@ passing them over an empty list.
 
 ### The shipped rulesets
 
-**[`moengage.json`](../rulesets/moengage.json)**, version 10. Three matchers. The
+**[`moengage.json`](../rulesets/moengage.json)**, version 11. Three matchers. The
 draft matcher pulls 26 fields covering content, sender identity, segmentation,
 and delivery controls. The template matcher reads `/template_meta/{id}` for
 WhatsApp template name, status, body, category, language, and provider.
@@ -387,9 +387,43 @@ Rules that ended in `not_verified` are not counted, because they did not run.
 
 ## The rulepack
 
-[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 8` and holds 26
+[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 9` and holds 28
 rules. The filename is the pack's identity; the `version` field inside is what
 gets stored with every run.
+
+### Placeholders, read the way the platform reads them
+
+A draft is supposed to contain placeholders. `{{UserAttribute['First Name']}}`
+in a MoEngage draft is personalisation working as designed: MoEngage fills it
+in at send time. Rulepack v8 and earlier flagged every `{{...}}` as unresolved,
+which on real captures meant every personalised campaign came back blocked,
+with a rupee figure attached. Found on 30 September 2026 on a real email whose
+placeholders all had `|default('')` fallbacks.
+
+Since rulepack v9, [`personalisation.py`](../app/personalisation.py) reads
+placeholders with the vendor's own template grammar, which lives in its ruleset
+(`rulesets/moengage.json` -> `personalisation`, taken from MoEngage's Jinja
+documentation). Every placeholder falls into one of four buckets:
+
+| Bucket | Example | Rule | Effect |
+|---|---|---|---|
+| broken | `{{UserAttribute['x']` unclosed, `{{ }}`, `{% if %}` with no `{% endif %}`, `%%name%%`, `${name}` | `unresolved_tokens`, `unresolved_tokens_subject`, `link_tokens_unresolved` | blocks |
+| unrecognised | `{{user_name}}` | `unrecognised_tokens` | warns, high |
+| no fallback | `{{UserAttribute['First Name']}}` | `personalisation_fallback` | warns, medium |
+| fine | the same with `\|default('there')`, comments, loop and `{% set %}` names, `MOE_NOT_SEND`, Meta's `{{1}}` | none | none |
+
+"No fallback" is worth saying because MoEngage documents that a message
+containing a null value is not sent: everyone missing that attribute silently
+gets nothing. It advises rather than blocks because sometimes that is the
+intent. It carries no rupee figure, since nothing says how many people lack
+the attribute.
+
+A lone `}}` is deliberately not broken: the template engine prints it as text, and
+email CSS is full of them (`@media(...){.a{b:c}}`).
+
+A vendor whose ruleset describes no grammar keeps the old reading: every
+placeholder is reported as broken, and the two advisory rules say they could
+not judge, rather than guessing.
 
 ### What a catch was worth
 
@@ -439,24 +473,26 @@ a number they will not repeat to their boss.
 | 6 | `opt_in_not_bypassed` | high | strict | whatsapp | bypass_opt_in | `boolean_false` |
 | 7 | `dnd_not_bypassed` | medium | strict | all | bypass_dnd | `boolean_false` |
 | 8 | `fc_not_ignored` | medium | strict | all | ignore_fc | `boolean_false` |
-| 9 | `unresolved_tokens` | high | strict | all | body | `regex_absent` |
-| 10 | `unresolved_tokens_subject` | high | strict | email, push | subject | `regex_absent` |
-| 11 | `sms_length` | medium | strict | sms | body | `length_max` 160 |
-| 12 | `push_title_length` | medium | strict | push | subject | `length_max` 65 |
-| 13 | `whatsapp_length` | medium | strict | whatsapp | template_body | `length_max` 1024 |
-| 14 | `links_resolve` | high | strict | all | links | `links_resolve` |
-| 15 | `link_tokens_unresolved` | high | strict | all | links | `urls_without_tokens` |
-| 16 | `deeplink_lands_on_content` | medium | **advisory** | all | links | `deeplinks_land` |
-| 17 | `sms_promo_on_trans_route` | medium | **advisory** | sms | body | `regex_absent` when message_type = TRANS |
-| 18 | `email_preview_text_present` | low | **advisory** | email | | `field_present` email_preview_text |
-| 19 | `email_subject_length` | low | **advisory** | email | subject | `length_max` 60 |
-| 20 | `sms_unicode_cost` | medium | **advisory** | sms | body | `sms_unicode_segments` |
-| 21 | `brief_channel_matches` | high | strict | all | | `matches_brief` channel |
-| 22 | `brief_segment_matches` | high | strict | all | | `matches_brief` target_audience |
-| 23 | `brief_offer_matches` | high | strict | all | | `matches_brief` body, numbers |
-| 24 | `brief_subject_matches` | medium | **advisory** | all | | `matches_brief` subject |
-| 25 | `brief_copy_matches` | medium | **advisory** | all | | `matches_brief` body |
-| 26 | `brief_send_time_matches` | medium | **advisory** | all | | `matches_brief` send_time |
+| 9 | `unresolved_tokens` | high | strict | all | body | `template_tokens` broken |
+| 10 | `unresolved_tokens_subject` | high | strict | email, push | subject | `template_tokens` broken |
+| 11 | `unrecognised_tokens` | high | advisory | all | | `template_tokens` unrecognised: subject, body, links |
+| 12 | `personalisation_fallback` | medium | advisory | all | | `template_tokens` no_fallback: subject, body, links |
+| 13 | `sms_length` | medium | strict | sms | body | `length_max` 160 |
+| 14 | `push_title_length` | medium | strict | push | subject | `length_max` 65 |
+| 15 | `whatsapp_length` | medium | strict | whatsapp | template_body | `length_max` 1024 |
+| 16 | `links_resolve` | high | strict | all | links | `links_resolve` |
+| 17 | `link_tokens_unresolved` | high | strict | all | links | `urls_without_tokens` |
+| 18 | `deeplink_lands_on_content` | medium | **advisory** | all | links | `deeplinks_land` |
+| 19 | `sms_promo_on_trans_route` | medium | **advisory** | sms | body | `regex_absent` when message_type = TRANS |
+| 20 | `email_preview_text_present` | low | **advisory** | email | | `field_present` email_preview_text |
+| 21 | `email_subject_length` | low | **advisory** | email | subject | `length_max` 60 |
+| 22 | `sms_unicode_cost` | medium | **advisory** | sms | body | `sms_unicode_segments` |
+| 23 | `brief_channel_matches` | high | strict | all | | `matches_brief` channel |
+| 24 | `brief_segment_matches` | high | strict | all | | `matches_brief` target_audience |
+| 25 | `brief_offer_matches` | high | strict | all | | `matches_brief` body, numbers |
+| 26 | `brief_subject_matches` | medium | **advisory** | all | | `matches_brief` subject |
+| 27 | `brief_copy_matches` | medium | **advisory** | all | | `matches_brief` body |
+| 28 | `brief_send_time_matches` | medium | **advisory** | all | | `matches_brief` send_time |
 
 Rules 21 to 26 compare the campaign against the sheet describing what it was
 asked to be, and report `could_not_verify` when no brief is attached rather than

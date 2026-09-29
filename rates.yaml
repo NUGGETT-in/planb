@@ -7,4 +7,32 @@ rates_paise:
   sms: 25
   email: 4
   push: 1
+
+# kept for older callers of rate_for(). no rupee figure is ever built on it:
+# a channel missing from rates_paise (a moengage connector, in-app) gets no
+# money figure at all, and says so. until 30 sep 2026 this default priced the
+# largest finding in our own audit - 11.8m failed sends on a connector channel
+# with no known rate - and produced a "3.08 crore a year" headline that rested
+# entirely on a guess.
 default_paise: 10
+
+# does the provider charge for a send that fails to deliver? an audit may only
+# call failed sends "money wasted" where the answer is yes. everywhere else
+# the loss is real but it is reach - people who never got the message - and
+# the audit says that instead of inventing a bill.
+failed_sends_billed:
+  # meta's per-message pricing charges for delivered messages only.
+  whatsapp: false
+  # indian a2p sms is commonly billed on submission, delivered or not. some
+  # aggregators bill on delivery; the customer's contract decides.
+  sms: true
+  # an esp bills what it accepts, and bounces are normally still counted.
+  email: true
+  # platform push services do not charge per message.
+  push: false
+
+billing_notes:
+  whatsapp: "meta charges only for delivered whatsapp messages"
+  push: "push notifications are not charged per message"
+  sms: "assumes your sms provider bills on submission, as most indian a2p plans do"
+  email: "assumes your email provider counts bounced sends, as most do"
