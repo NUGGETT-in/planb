@@ -382,6 +382,7 @@ def _evaluate(rule: dict, fields: dict, network: bool,
         web = [c for c in classified if c["kind"] == deeplinks.KIND_WEB]
         app_links = [c for c in classified if c["kind"] == deeplinks.KIND_APP]
         malformed = [c for c in classified if c["kind"] == deeplinks.KIND_MALFORMED]
+        actions = [c for c in classified if c["kind"] == deeplinks.KIND_ACTION]
 
         # an app-scheme deeplink cannot be opened by an http client, and a
         # malformed one cannot be opened at all. neither may be read as a pass:
@@ -390,14 +391,19 @@ def _evaluate(rule: dict, fields: dict, network: bool,
             [{"url": c["url"], "why": f"'{c['scheme']}:' opens an app, not a web page"}
              for c in app_links]
             + [{"url": c["url"], "why": "not a usable url"} for c in malformed]
+            + [{"url": c["url"], "why": "looks like an unsubscribe or account action, so it is "
+                                        "never opened: a visit could change something for a "
+                                        "real person"} for c in actions]
         )
 
         if not web:
             if unopenable:
+                tail = (". checking where they land needs the app itself, "
+                        "on a device: a link check cannot follow them.")
+                if actions and not app_links:
+                    tail = ". a link check does not open them."
                 return {"could_not_verify": True,
-                        "reason": ("this campaign's links are " + _describe(unopenable)
-                                   + ". checking where they land needs the app itself, "
-                                   "on a device: a link check cannot follow them.")}
+                        "reason": "this campaign's links are " + _describe(unopenable) + tail}
             return None
 
         if not network:

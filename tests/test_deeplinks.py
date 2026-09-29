@@ -490,3 +490,46 @@ def test_a_campaign_with_no_links_at_all_stays_quiet():
     # no links means the link rules genuinely do not apply: missing input, not a pass
     for rule_id in ("links_resolve", "link_tokens_unresolved", "deeplink_lands_on_content"):
         assert outcome(verdict, rule_id)[0] == "not_verified"
+
+
+# ------------------------------------------------- links that are really actions
+
+@pytest.mark.parametrize("url", [
+    "https://acme.in/unsubscribe?u=1",
+    "https://acme.in/email/opt-out",
+    "https://acme.in/one-click?id=9",
+    "https://acme.in/logout",
+    "https://acme.in/account/delete",
+    "https://acme.in/p?action=delete",
+])
+def test_a_link_whose_visit_could_change_something_is_an_action(url):
+    """plenty of unsubscribe links act on a plain GET. opening one from a server
+    could unsubscribe a real person, which the read-only rule forbids."""
+    assert deeplinks.classify_url(url)["kind"] == deeplinks.KIND_ACTION
+
+
+@pytest.mark.parametrize("url", [
+    "https://acme.in/order-confirmation",
+    "https://acme.in/deleted-items-sale?x=1",
+    "https://acme.in/sale/diwali",
+])
+def test_an_ordinary_page_is_not_mistaken_for_an_action(url):
+    assert deeplinks.classify_url(url)["kind"] == deeplinks.KIND_WEB
+
+
+def test_an_action_link_is_never_fetched_and_says_why(monkeypatch):
+    fetched = []
+
+    class _Client:
+        def __init__(self, *a, **kw): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def get(self, url):
+            fetched.append(url)
+            raise AssertionError("an action link must never be opened")
+
+    monkeypatch.setattr("app.check_engine.httpx.Client", _Client)
+    verdict = run_checks(campaign(["https://acme.in/unsubscribe?u=1"]), network=True)
+    assert fetched == []
+    reasons = " ".join(n["reason"] for n in verdict["not_verified"])
+    assert "never opened" in reasons

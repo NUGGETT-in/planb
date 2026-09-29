@@ -438,3 +438,13 @@ def test_panel_and_worker_share_one_copy_of_the_rules():
     assert 'src="shared.js"' in (EXT / "panel.html").read_text(encoding="utf-8")
     assert "function planbAbsorb" not in worker, "the worker kept a private copy"
     assert "function planbAbsorb" not in (EXT / "panel.js").read_text(encoding="utf-8")
+
+
+def test_link_checks_are_on_by_default_and_an_explicit_off_is_kept():
+    """most real campaigns reported their link checks as not verified only
+    because this box defaulted to off, inside a collapsed section. on by
+    default since v0.2.6; a person who turned it off keeps it off."""
+    panel = (EXT / "panel.js").read_text(encoding="utf-8")
+    html = (EXT / "panel.html").read_text(encoding="utf-8")
+    assert 'el("livelinks").checked = got.livelinks === undefined ? true : !!got.livelinks;' in panel
+    assert 'id="livelinks" checked' in html

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "waffled - campaign checks",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "description": "Automatically capture MoEngage drafts, check them against your brief, and save a verdict. Uses your waffled website sign-in.",
   "permissions": ["cookies", "scripting", "storage", "sidePanel"],
   "host_permissions": [

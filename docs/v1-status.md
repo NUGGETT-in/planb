@@ -57,7 +57,7 @@ These are live Google acceptance results, not live MoEngage/Chrome capture proof
 
 ## What remains locally, excluding hosting
 
-1. Real Chrome acceptance of extension v0.2.5: repeatedly open saved drafts,
+1. Real Chrome acceptance of extension v0.2.6: repeatedly open saved drafts,
    switch editor steps and campaigns, pause/resume, change workspace, sign out,
    select a private sheet and confirm the saved run uses that snapshot.
 2. Verify each promised pilot channel using real saved draft evidence. In-app
