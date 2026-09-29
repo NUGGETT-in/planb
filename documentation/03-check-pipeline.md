@@ -407,7 +407,7 @@ documentation). Every placeholder falls into one of four buckets:
 
 | Bucket | Example | Rule | Effect |
 |---|---|---|---|
-| broken | `{{UserAttribute['x']` unclosed, `{{ }}`, `%%name%%`, `${name}` | `unresolved_tokens`, `unresolved_tokens_subject`, `link_tokens_unresolved` | blocks |
+| broken | `{{UserAttribute['x']` unclosed, `{{ }}`, `{% if %}` with no `{% endif %}`, `%%name%%`, `${name}` | `unresolved_tokens`, `unresolved_tokens_subject`, `link_tokens_unresolved` | blocks |
 | unrecognised | `{{user_name}}` | `unrecognised_tokens` | warns, high |
 | no fallback | `{{UserAttribute['First Name']}}` | `personalisation_fallback` | warns, medium |
 | fine | the same with `\|default('there')`, comments, loop and `{% set %}` names, `MOE_NOT_SEND`, Meta's `{{1}}` | none | none |
@@ -417,6 +417,9 @@ containing a null value is not sent: everyone missing that attribute silently
 gets nothing. It advises rather than blocks because sometimes that is the
 intent. It carries no rupee figure, since nothing says how many people lack
 the attribute.
+
+A lone `}}` is deliberately not broken: the template engine prints it as text, and
+email CSS is full of them (`@media(...){.a{b:c}}`).
 
 A vendor whose ruleset describes no grammar keeps the old reading: every
 placeholder is reported as broken, and the two advisory rules say they could

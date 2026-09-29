@@ -66,6 +66,16 @@ def test_the_real_email_that_was_wrongly_blocked_is_no_longer_blocked():
     assert rules(result) == {"personalisation_fallback"}
 
 
+def test_email_css_braces_are_not_placeholders():
+    """html email bodies carry css, and minified media queries end in }}. a
+    lone closer is printed as text by jinja - flagging it would block nearly
+    every html email. caught in review before it shipped, 30 sep 2026."""
+    body = ("<style>@media only screen and (max-width:600px){.hero{width:100%!important}}"
+            "td{padding:0}</style><p>Hi {{UserAttribute['First Name']|default('there')}}</p>")
+    result = verdict(body)
+    assert result["verdict"] == "clean", result["findings"]
+
+
 def test_a_valid_personalised_link_is_not_a_broken_link():
     link = "https://shop.example.com/t?u={{UserAttribute['ID']|default('')|urlencode}}"
     result = verdict("Track: " + link, links=[link])
@@ -90,7 +100,9 @@ def test_a_valid_placeholder_carries_no_rupee_figure():
     "Hi {{ }}, 40% off",                            # empty
     "Hi %%first_name%%, 40% off",                   # another platform's syntax
     "Hi ${first_name}, 40% off",                    # another platform's syntax
-    "Hi first_name}}, 40% off",                     # stray closer
+    "{% if UserAttribute['vip'] %}vip offer {% if", # unclosed statement
+    "{% if UserAttribute['vip'] %}vip offer",       # if with no endif
+    "{% for p in ProductSet %}{{ p.name }}",         # for with no endfor
 ])
 def test_placeholders_the_platform_cannot_fill_in_still_block(body):
     result = verdict(body)

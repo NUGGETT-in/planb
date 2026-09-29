@@ -15,11 +15,14 @@ so the platform's own template grammar is data, in its ruleset
 (`rulesets/<vendor>.json` -> `personalisation`), and this module sorts every
 placeholder into one of four buckets:
 
-- broken       syntax the platform cannot parse: an unclosed `{{`, an empty
-               `{{ }}`, a stray `}}`, or a placeholder style this platform does
-               not use at all (`%%name%%`, `${name}`). these really do reach
-               the recipient as raw text, or stop the send. this is the only
-               bucket that blocks.
+- broken       syntax the platform cannot parse: an unclosed `{{`, `{%` or
+               `{#`, an empty `{{ }}`, or a placeholder style this platform
+               does not use at all (`%%name%%`, `${name}`). these really do
+               reach the recipient as raw text, or stop the send. this is the
+               only bucket that blocks. a lone `}}` is NOT broken: jinja prints
+               it as text, and email css is full of them
+               (`@media(...){.a{b:c}}`) - flagging it would be a new false
+               positive on nearly every html email.
 - unrecognised well-formed, but naming something the platform does not know
                and the message never defines. probably a mistake; possibly a
                feature we have not mapped. reported, never blocking.
@@ -104,10 +107,19 @@ def analyse(text, grammar: dict | None) -> dict:
     leftover = _EXPRESSION.sub(" ", stripped)
     out["placeholders"] = len(expressions)
 
-    for fragment in re.findall(r"\{\{[^\n]{0,60}|[^\n]{0,60}\}\}|\{%[^\n]{0,60}|\{#[^\n]{0,60}", leftover):
+    # only openers break a template. a closer on its own is printed as text.
+    for fragment in re.findall(r"\{\{[^\n]{0,60}|\{%[^\n]{0,60}|\{#[^\n]{0,60}", leftover):
         add("broken", fragment)
     for foreign in _FOREIGN.findall(text):
         add("broken", foreign)
+
+    # a block opened and never closed does not render at all: jinja refuses to
+    # compile "{% if x %}..." with no "{% endif %}", so the send fails.
+    for block in ("if", "for"):
+        opened = len(re.findall(r"\{%-?\s*" + block + r"\b", text))
+        closed = len(re.findall(r"\{%-?\s*end" + block + r"\b", text))
+        if opened != closed:
+            add("broken", f"{{% {block} %}} x{opened} but {{% end{block} %}} x{closed}")
 
     for expression in expressions:
         written = "{{" + expression + "}}"
