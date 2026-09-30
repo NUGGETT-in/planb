@@ -24,6 +24,7 @@
 <div class="eyebrow">YOUR CAMPAIGN STANDARDS</div>
 <h1>your rules. checked every time.</h1>
 <p class="sub">every rule your campaigns are checked against, sorted by channel and campaign. changes apply to new checks only. past results stay as they were.</p>
+{% if saved_check %}<div class="card rule-saved" id="rule-saved" role="status" data-saved="{{ saved_check.id }}"><strong>{{ 'new version saved.' if saved_check.version > 1 else 'rule added.' }}</strong> {{ sentence(saved_check) }} <span class="muted">{{ 'it runs on every new check from now on.' if saved_check.enabled else 'it is turned off, so it will not run until you turn it on.' }}</span></div>{% endif %}
 
 {% if current_role == 'admin' %}
 <div class="card" id="describe-rule">
@@ -35,19 +36,19 @@
 <p class="muted">{{ draft_privacy }} only this description is sent, not your sheets or campaign captures.</p>
 <button type="submit" id="draft-rule-button">show me the rule</button>
 </form>
-<div id="draft-answer" role="status">{% if assistant %}<p>{{ 'here is the proposed check.' if assistant.status == 'ready' else assistant.message }}</p><p class="muted">nothing has been saved. {{ 'review the draft below and confirm to add it.' if assistant.status == 'ready' else 'edit your description above and try again, or use manual setup.' }}</p>{% endif %}</div>
+<div id="draft-answer" role="status">{% if assistant %}{% set heads = {'ready': 'here is the proposed check.', 'clarify': 'the assistant needs one more detail.', 'unsupported': 'this can’t be checked automatically yet.', 'error': 'the assistant couldn’t draft this.'} %}<div class="draft-note {{ assistant.status }}"><strong>{{ heads.get(assistant.status, 'the assistant replied.') }}</strong>{% if assistant.status != 'ready' %}<p>{{ assistant.message }}</p>{% endif %}<p class="muted">nothing has been saved. {{ 'review the draft below and confirm to add it.' if assistant.status == 'ready' else 'edit your description above and try again, or use manual setup.' }}</p></div>{% endif %}</div>
 </div>
 {% endif %}
 
 {% if current_role == 'admin' %}
 <details id="manual-rule-editor" style="margin-bottom:24px" {% if editing or preview %}open{% endif %}><summary>{{ 'review rule' if assistant and assistant.status == 'ready' else 'manual setup or edit a rule' }}</summary>
 <div class="card" id="check-form-card">
-  <h2 id="check-form-heading">{{ 'edit check' if editing.id else 'create a custom check' }}</h2>
+  <h2 id="check-form-heading">{{ 'edit check' if editing.id else ('review your draft · not saved yet' if assistant and assistant.status == 'ready' else 'create a custom check') }}</h2>
   <p class="muted" id="reuse-hint" style="display:none;margin-bottom:10px"></p>
   <form id="check-form" action="/checks/save" method="post">
     {% if editing.id %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
     {% if assistant and assistant.status == 'ready' %}<div class="card" id="draft-interpretation"><h3>{{ editing.name }}</h3><p>{{ sentence(editing) }}</p><p>applies to: {{ editing.channels|join(', ') if editing.channels else 'all channels' }} · {{ 'campaign names containing “' ~ editing.campaign ~ '”' if editing.campaign else 'all campaigns' }}</p><p>{{ editing.severity }} severity · {{ 'warning only' if editing.effect == 'advise' else 'blocks approval when it fails' }}</p><p class="muted">missing captured evidence is reported as could not verify.</p></div>{% endif %}
-    <details id="rule-fields" {% if not assistant %}open{% endif %}><summary>edit rule details</summary>
+    <details id="rule-fields" open><summary>edit rule details</summary>
     <div class="grid-two">
     <div>
     <label for="check-name">check name</label>
@@ -131,7 +132,7 @@
   <h3 class="group-label" data-group="custom">custom rules <span class="chip low group-count"></span></h3>
   <div class="rule-list" data-group="custom">
   {% for check in checks %}
-  <details class="rule" data-kind="custom" data-state="{{ 'enabled' if check.enabled else 'disabled' }}" data-channels="{{ check.channels|join(' ') }}" data-campaign="{{ (check.campaign or '')|lower }}" data-mine="{{ 'y' if check.created_by == user.id else '' }}" data-search="{{ (check.name ~ ' ' ~ sentence(check))|lower }}" {% if current_role == 'admin' %}draggable="true" data-check="{{ check|tojson|forceescape }}"{% endif %}>
+  <details class="rule" id="rule-{{ check.id }}" data-kind="custom" data-state="{{ 'enabled' if check.enabled else 'disabled' }}" data-channels="{{ check.channels|join(' ') }}" data-campaign="{{ (check.campaign or '')|lower }}" data-mine="{{ 'y' if check.created_by == user.id else '' }}" data-search="{{ (check.name ~ ' ' ~ sentence(check))|lower }}" {% if current_role == 'admin' %}draggable="true" data-check="{{ check|tojson|forceescape }}"{% endif %}>
     <summary><span class="dot {{ 'on' if check.enabled else 'off' }}" title="{{ 'active' if check.enabled else 'turned off' }}"></span><span class="rule-name">{{ sentence(check) }}</span>
       <span class="rule-meta">{% if check.campaign %}<span class="tag camp">{{ check.campaign }}</span>{% endif %}{{ channel_chips(check.channels) }}<span class="chip {{ check.severity }}">{{ check.severity }}</span><span class="tag">{{ 'blocks approval' if check.effect == 'block' else 'warning only' }}</span></span></summary>
     <div class="rule-body">
@@ -171,6 +172,12 @@
 
 
 <style>
+  .rule-saved { border-color: var(--green); background: var(--green-soft); margin-bottom: 20px; }
+  .rule.just-saved { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 10px; }
+  .draft-note { margin-top: 14px; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--amber); background: var(--amber-soft); }
+  .draft-note p { margin: 6px 0 0; }
+  .draft-note.ready { border-color: var(--green); background: var(--green-soft); }
+  .draft-note.error { border-color: var(--red); background: var(--red-soft); }
   .rules-browser { display:grid; grid-template-columns:250px minmax(0,1fr); gap:22px; align-items:start; margin-bottom:22px; }
   .rule-tree { position:sticky; top:16px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px 10px; font-size:13.5px; }
   .rule-tree ul { list-style:none; padding:0; }
@@ -335,6 +342,19 @@
   counts();
   select(fromHash || stored || "all", !!fromHash);
 
+  // a rule just confirmed must be visible, whatever folder or search the page
+  // was left on. before this, a new email rule saved while the sms folder was
+  // open looked as if it had never been created.
+  var saved = document.getElementById("rule-saved");
+  var savedRow = saved && document.getElementById("rule-" + saved.dataset.saved);
+  if (savedRow) {
+    if (savedRow.hidden) { search.value = ""; select("all", true); }
+    savedRow.classList.add("just-saved");
+    savedRow.open = true;
+  }
+  // said once: a refresh or a later folder click should not announce it again.
+  if (saved) history.replaceState(null, "", location.pathname + location.hash);
+
   // --- admin: load a rule into the form, or start one scoped to this folder
   var form = document.getElementById("check-form");
   var dropZone = document.getElementById("check-form-card");
@@ -342,11 +362,16 @@
 
   var editor = document.getElementById("manual-rule-editor");
   var ruleFields = document.getElementById("rule-fields");
-  form.addEventListener("input", function () {
+  // the summary describes the drafted rule. editing the rule makes it stale;
+  // typing a test sample does not.
+  ruleFields.addEventListener("input", function () {
     var interpretation = document.getElementById("draft-interpretation");
     if (interpretation) interpretation.hidden = true;
   });
   var descriptionForm = document.getElementById("describe-rule-form");
+  if (document.querySelector("#draft-answer .draft-note:not(.ready)")) {
+    document.getElementById("rule-description").focus({ preventScroll: true });
+  }
   descriptionForm.addEventListener("submit", function () {
     var button = document.getElementById("draft-rule-button");
     button.disabled = true; button.textContent = "understanding your check...";

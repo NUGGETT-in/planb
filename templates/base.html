@@ -129,6 +129,12 @@
   .orgbadge { margin-left:auto; }
   .orgbadge .muted { max-width:180px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .table-wrap { overflow-x:auto; }
+  /* the header is sticky, so an in-page jump (#rule-saved, #draft-answer) must
+     land below it, not under it. heights measured: 83px wide, 98px tablet,
+     157px on a narrow phone where the nav drops to its own row. */
+  html { scroll-padding-top:100px; }
+  @media(max-width:1000px) { html { scroll-padding-top:120px; } }
+  @media(max-width:640px) { html { scroll-padding-top:180px; } }
   @media(max-width:1000px) { .channel-grid { grid-template-columns:repeat(3,1fr); } .workflow { grid-template-columns:repeat(2,1fr); } header .shell { gap:15px; } nav { order:3; flex-basis:100%; } }
   @media(max-width:640px) { .shell { padding:0 18px; } main { padding-top:24px; } .grid-two,.channel-grid,.workflow { grid-template-columns:1fr; } h1,.hero h1 { font-size:29px; } .hero { padding:25px; } .hero-small { align-items:start; flex-direction:column; } .card { padding:20px; } .sample-copy { min-height:0; } .orgbadge { margin-left:0; } header nav { overflow-x:auto; flex-wrap:nowrap; padding-bottom:8px; } }
 {% include "brand.css" %}

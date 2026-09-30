@@ -109,8 +109,8 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 | [`google_sheets.py`](../app/google_sheets.py) | 124 | Encrypted personal Google grants; official read-only spreadsheet listing and export. |
 | [`demo.py`](../app/demo.py) | 38 | Synthetic approved brief and wrong/corrected captures for five channels. |
 | [`welcome.py`](../app/welcome.py) | 83 | The first-run checklist on `/welcome`: each step's state is read from what the organisation has, never from a click. |
-| [`rule_drafting.py`](../app/rule_drafting.py) | 144 | Local or hosted LLM drafting with bounded schema validation; no persistence or verdict evaluation. |
-| [`v1.py`](../app/v1.py) | 425 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |
+| [`rule_drafting.py`](../app/rule_drafting.py) | 166 | Local or hosted LLM drafting with bounded schema validation, one more attempt on a malformed reply (a markdown-fenced reply is read, not rejected); no persistence or verdict evaluation. |
+| [`v1.py`](../app/v1.py) | 428 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |
 
 ## Request flow: a capture reaches the pipeline
 

@@ -216,26 +216,29 @@ def register(app):
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 
-    def render_checks(request, user, org_id, edit="", draft=None, preview=None, assistant=None):
+    def render_checks(request, user, org_id, edit="", draft=None, preview=None, assistant=None, saved=""):
         with scoped_connection(user.id) as conn:
             all_checks = custom_checks.list_checks(conn, org_id, include_archived=True)
             catalog = custom_checks.builtin_catalog(conn, org_id)
         checks = [c for c in all_checks if not c["archived"]]
         selected = draft if draft is not None else next((c for c in checks if c["id"] == edit), {})
+        # the rule just confirmed, so the page can say so and show it even when
+        # the folder it was left on would hide it. an unknown id shows nothing.
+        saved_check = next((c for c in checks if saved and c["id"] == saved), None)
         return s.templates.TemplateResponse(request, "checks.html", {**s._nav(user, org_id), "active": "checks",
             "checks": checks, "my_checks": [c for c in checks if c["created_by"] == user.id],
             "archived_checks": [c for c in all_checks if c["archived"]], "builtins": catalog,
             "editing": selected, "fields": custom_checks.FIELDS, "operators": custom_checks.OPERATORS,
             "channels": custom_checks.CHANNELS, "preview": preview, "assistant": assistant,
-            "draft_privacy": rule_drafting.privacy_label()})
+            "saved_check": saved_check, "draft_privacy": rule_drafting.privacy_label()})
 
     @app.get("/checks")
-    def checks_page(request: Request, edit: str = "", user: CurrentUser | None = Depends(web_user)):
+    def checks_page(request: Request, edit: str = "", saved: str = "", user: CurrentUser | None = Depends(web_user)):
         routed = s._require_web(request, user)
         if isinstance(routed, RedirectResponse):
             return routed
         user, org_id = routed
-        return render_checks(request, user, org_id, edit)
+        return render_checks(request, user, org_id, edit, saved=saved)
 
     @app.post("/checks/draft")
     def checks_draft(request: Request, description: str = Form(..., min_length=5, max_length=2000),
@@ -314,10 +317,10 @@ def register(app):
             data = {k: form.get(k, "") for k in ("name", "field", "operator", "value", "severity", "effect", "campaign")}
             data.update(channels=form.getlist("channels"), enabled=form.get("enabled") == "on")
             with scoped_connection(user.id) as conn:
-                custom_checks.save_check(conn, org_id, user.id, data, check_id)
+                saved = custom_checks.save_check(conn, org_id, user.id, data, check_id)
         except ValueError as exc:
             return error(request, str(exc))
-        return RedirectResponse("/checks", status_code=303)
+        return RedirectResponse("/checks?saved=" + saved + "#rule-saved", status_code=303)
 
     @app.get("/api/custom-checks")
     def checks_api(user: CurrentUser = Depends(require_user), org_id: str = Depends(require_org)):

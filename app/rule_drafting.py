@@ -84,6 +84,21 @@ def model_response(client, endpoint, headers, payload, provider):
         sleep(1)
 
 
+def parse_answer(raw, provider):
+    """the model's reply as a validated draft. some providers wrap json in a
+    markdown fence even when asked for json only; the fence is not the answer."""
+    body = json.loads(raw)
+    content = body["message"]["content"] if provider == "ollama" else body["choices"][0]["message"]["content"]
+    content = content.strip()
+    if content.startswith("```"):
+        content = content.split("\n", 1)[1] if "\n" in content else ""
+        content = content.rsplit("```", 1)[0]
+    return DraftAnswer.model_validate_json(content)
+
+
+_INVALID = (ValidationError, json.JSONDecodeError, KeyError, IndexError, TypeError, AttributeError)
+
+
 def draft_rule(description):
     description = description.strip()
     if not 5 <= len(description) <= 2000:
@@ -127,10 +142,17 @@ def draft_rule(description):
             headers = {"Authorization": "Bearer " + key}
         # No browser-supplied endpoint, model tools, dashboard data or stored credentials in the prompt.
         with httpx.Client(timeout=httpx.Timeout(60, connect=5), follow_redirects=False, trust_env=False) as client:
-            raw = model_response(client, endpoint, headers, payload, provider)
-        body = json.loads(raw)
-        content = body["message"]["content"] if provider == "ollama" else body["choices"][0]["message"]["content"]
-        answer = DraftAnswer.model_validate_json(content)
+            # one more attempt when the reply is malformed: a small model at
+            # temperature 0 still occasionally drops a field. two bad replies
+            # in a row is reported, never guessed around.
+            for attempt in range(2):
+                raw = model_response(client, endpoint, headers, payload, provider)
+                try:
+                    answer = parse_answer(raw, provider)
+                    break
+                except _INVALID:
+                    if attempt:
+                        raise
         if answer.rule:
             answer.rule.enabled = True
         return answer.model_dump()
@@ -138,7 +160,7 @@ def draft_rule(description):
         raise ValueError("the model took too long. try again or use manual setup") from None
     except httpx.HTTPError:
         raise ValueError("the rule assistant could not connect. start the configured model service or use manual setup") from None
-    except (ValidationError, json.JSONDecodeError, KeyError, IndexError, TypeError):
+    except _INVALID:
         raise ValueError("the model returned an invalid rule. nothing was saved; rephrase your request or use manual setup") from None
     finally:
         _slots.release()

@@ -69,8 +69,10 @@ def test_inconsistent_and_extra_model_output_rejected(monkeypatch, answer):
 
 def test_model_failures_release_capacity(monkeypatch):
     real = httpx.Client
+    # a malformed reply gets one more attempt, so "invalid rule" needs two.
     errors = [httpx.ConnectError("private connection detail"), httpx.ReadTimeout("private key"),
-              httpx.Response(200, content=b"not json"), httpx.Response(200, content=b"x" * 65537)]
+              httpx.Response(200, content=b"not json"), httpx.Response(200, content=b"not json"),
+              httpx.Response(200, content=b"x" * 65537)]
     def respond(request):
         result = errors.pop(0)
         if isinstance(result, Exception):
@@ -118,6 +120,35 @@ def test_provider_unavailable_has_one_bounded_retry(monkeypatch, recovers):
         with pytest.raises(ValueError, match="temporarily unavailable"):
             rd.draft_rule("a request")
     assert not statuses
+
+
+def _replies(monkeypatch, contents):
+    real = httpx.Client
+    queue = list(contents)
+    def respond(request):
+        return httpx.Response(200, json={"message": {"content": queue.pop(0)}})
+    monkeypatch.setattr(rd.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(respond), **kw))
+    return queue
+
+
+def test_a_reply_wrapped_in_a_markdown_fence_is_still_read(monkeypatch):
+    fence = "`" * 3
+    left = _replies(monkeypatch, [fence + "json\n" + json.dumps(ready()) + "\n" + fence])
+    assert rd.draft_rule("a request")["rule"]["value"] == "Terms apply"
+    assert not left
+
+
+def test_one_malformed_reply_gets_one_more_attempt(monkeypatch):
+    left = _replies(monkeypatch, ['{"status": "ready"', json.dumps(ready())])
+    assert rd.draft_rule("a request")["status"] == "ready"
+    assert not left
+
+
+def test_two_malformed_replies_are_reported_not_guessed_around(monkeypatch):
+    left = _replies(monkeypatch, ["not json", json.dumps({**ready(), "script": "x"}), json.dumps(ready())])
+    with pytest.raises(ValueError, match="invalid rule"):
+        rd.draft_rule("a request")
+    assert len(left) == 1, "exactly two attempts, never a third"
 
 
 @pytest.mark.parametrize("url", ["http://example.com", "https://127.0.0.1", "http://user:secret@localhost", "http://localhost?secret=x"])
@@ -186,3 +217,66 @@ def test_draft_errors_and_clarification_preserve_text_without_saving(client, mon
         assert description not in response.text and "&lt;script&gt;" in response.text
         assert 'id="draft-interpretation"' not in response.text
     assert client.get("/api/custom-checks").json() == before
+
+
+def test_a_saved_rule_is_confirmed_by_name_and_can_be_found(client, monkeypatch):
+    """the bug behind "it did not create the rule": the save worked, but the page
+    came back on the folder it was left on (sms), the new email rule was hidden
+    there, and nothing said it had been saved."""
+    rule = {**ready()["rule"], "channels": "email", "severity": "high", "effect": "block", "enabled": "on"}
+    response = client.post("/checks/save", data=rule, follow_redirects=False)
+    assert response.status_code == 303
+    location = response.headers["location"]
+    assert location.startswith("/checks?saved=")
+    saved_id = location.split("saved=")[1].split("#")[0]
+    page = client.get(location.split("#")[0]).text
+    assert 'id="rule-saved"' in page and f'data-saved="{saved_id}"' in page
+    assert "rule added." in page and "Terms apply" in page
+    assert f'id="rule-{saved_id}"' in page
+
+
+def test_a_new_version_is_confirmed_as_a_new_version(client):
+    rule = {**ready()["rule"], "channels": "sms", "severity": "high", "effect": "block", "enabled": "on"}
+    first = client.post("/checks/save", data=rule, follow_redirects=False).headers["location"]
+    saved_id = first.split("saved=")[1].split("#")[0]
+    again = client.post("/checks/save", data={**rule, "id": saved_id, "value": "T&C apply"}, follow_redirects=False)
+    page = client.get(again.headers["location"].split("#")[0]).text
+    assert "new version saved." in page and "T&amp;C apply" in page
+
+
+@pytest.mark.parametrize("saved", ["not-a-rule", "00000000-0000-0000-0000-000000000000", "<script>"])
+def test_an_unknown_saved_rule_shows_no_confirmation(client, saved):
+    response = client.get("/checks", params={"saved": saved})
+    assert response.status_code == 200
+    # an unknown id is not echoed anywhere, so it cannot inject markup either
+    assert 'id="rule-saved"' not in response.text and "&lt;script&gt;" not in response.text
+
+
+def test_a_draft_opens_for_review_and_says_it_is_not_saved(client, monkeypatch):
+    monkeypatch.setattr(rd, "draft_rule", lambda description: rd.DraftAnswer.model_validate(ready()).model_dump())
+    page = client.post("/checks/draft", data={"description": "require terms in sms"}).text
+    assert '<details id="manual-rule-editor" style="margin-bottom:24px" open>' in page
+    assert '<details id="rule-fields" open>' in page
+    assert "review your draft · not saved yet" in page
+    assert 'class="draft-note ready"' in page
+
+
+@pytest.mark.parametrize("status,heading", [("clarify", "the assistant needs one more detail."),
+                                            ("unsupported", "this can’t be checked automatically yet.")])
+def test_a_question_from_the_assistant_looks_like_a_question(client, monkeypatch, status, heading):
+    """an answer with no rule used to render as plain body text, easy to read
+    past as if a rule had been drafted."""
+    monkeypatch.setattr(rd, "draft_rule", lambda d: {"status": status, "message": "which field?", "rule": None})
+    page = client.post("/checks/draft", data={"description": "check my campaign"}).text
+    assert f'class="draft-note {status}"' in page and heading in page and "which field?" in page
+    assert "review your draft" not in page
+
+
+def test_the_page_script_reveals_the_saved_rule_and_keeps_the_summary_while_testing():
+    from pathlib import Path
+    script = (Path(__file__).resolve().parent.parent / "templates" / "checks.html").read_text(encoding="utf-8")
+    assert 'document.getElementById("rule-saved")' in script
+    assert 'if (savedRow.hidden) { search.value = ""; select("all", true); }' in script
+    # typing a test sample must not hide the summary of the drafted rule
+    assert 'ruleFields.addEventListener("input"' in script
+    assert 'form.addEventListener("input"' not in script
