@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-417 tests across 26 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+431 tests across 27 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
@@ -100,6 +100,7 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_personalisation.py`](../tests/test_personalisation.py) | 15 | Placeholders read with MoEngage's own grammar: the real email that v1 wrongly blocked stays unblocked, comments, loops, auxiliary data and fallbacks are valid, broken syntax still blocks, unknown names and missing fallbacks warn |
 | [`test_brand.py`](../tests/test_brand.py) | 10 | The orange identity's non-negotiables: small orange text and the button label area pass WCAG AA contrast, the bright orange is never used for small text, the stylesheet is safe to include through Jinja, every page takes its logo from one place, and the sign-in page stays labelled and free of innerHTML |
 | [`test_pricing.py`](../tests/test_pricing.py) | 15 | What a catch was worth: sized on the account's own history, the median so one giant campaign cannot distort it, no figure at all without a basis, compliance rules left uncosted, and an acknowledged finding stops counting |
+| [`test_hosting.py`](../tests/test_hosting.py) | 14 | The free demo deployment: the Render blueprint satisfies the app's own production checks, is free-plan Docker on the port the image serves, changes only on a manual deploy, carries no secret and never the database admin key, and the helper that sets up the demo database refuses to touch the development one |
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
 | [`test_extension_v1.py`](../tests/test_extension_v1.py) | 1 | extension runtime lifecycle and website session |
@@ -256,8 +257,13 @@ than one customer's data.
 
 ## Deployment notes
 
-There is no deployment configuration in the repo yet. What a first deploy has to
-account for:
+For a free public demo and testing site before a domain is bought, see
+[`docs/hosting-free-demo.md`](../docs/hosting-free-demo.md): a Render free-plan
+blueprint (`render.yaml`) backed by its own Mumbai Supabase project. It is not for
+customer data, because Render's free plan has no Mumbai region. The Mumbai
+production path is the Docker host in [10-launch.md](10-launch.md).
+
+What a first deploy has to account for:
 
 - **The store.** Postgres now, via Supabase - local Docker in development
   (`npx supabase start`), a hosted Supabase project in production. Nine
