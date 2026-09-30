@@ -57,7 +57,7 @@ These are live Google acceptance results, not live MoEngage/Chrome capture proof
 
 ## What remains locally, excluding hosting
 
-1. Real Chrome acceptance of extension v0.2.6: repeatedly open saved drafts,
+1. Real Chrome acceptance of extension v0.2.7: repeatedly open saved drafts,
    switch editor steps and campaigns, pause/resume, change workspace, sign out,
    select a private sheet and confirm the saved run uses that snapshot.
 2. Verify each promised pilot channel using real saved draft evidence. In-app
@@ -128,3 +128,18 @@ This does not change the outstanding live Chrome/Google/email acceptance items.
 
 Validation: 400 pytest cases passed (679.42 seconds), with no failures or skips.
 Browser sample-rule previews passed and failed as expected without persistence.
+
+## 30 September orange identity
+
+The website and the Chrome extension moved to the designer's orange identity:
+the three-piece W mark, the frosted sign-in page with its orange planes, and a
+landing-style hero on the home screen. Extension 0.2.7 carries the new icons,
+panel colours (light and dark) and on-page badge. Two deliberate departures from
+the mockup, both for contrast: buttons use a deeper orange gradient because white
+text on the mockup's bright orange is only 2.8:1 (WCAG AA asks 4.5:1), and small
+orange text uses a darker shade for the same reason. `tests/test_brand.py` holds
+both in place. Casing follows the mockup on the sign-in page (sentence case) while
+the rest of the app keeps its lowercase convention; the mockup's "Forget password?"
+is spelled "Forgot password?". The public marketing site in the second mockup
+(Product, Services, About, Contact, "trusted by" logos) is not part of the app and
+is not built here.
