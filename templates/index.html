@@ -3,9 +3,10 @@
 {% if setup and not setup.ready %}
 <div class="notice">finish setting up: {{ setup.done }} of {{ setup.total }} steps done. <a class="text-link" style="margin:0 0 0 8px" href="/welcome">continue setup →</a></div>
 {% endif %}
-<div class="eyebrow">CAMPAIGN CONFIDENCE, BEFORE THE SEND</div>
 <div class="hero">
-<h1>a second look.<br>before your next send.</h1>
+<div class="hero-mark" aria-hidden="true">{% include "brand-mark.html" %}</div>
+<span class="pill">Campaign confidence, before the send</span>
+<h1>a <span class="accent">second look</span><br>before your next send.</h1>
 <p class="sub">your brief, your campaign, your standards. waffled compares them, flags what needs attention, and saves the verdict.</p>
 <a class="btn" href="/connections">connect your sheet →</a> <a class="btn secondary" href="/demo">try the demo studio</a>
 </div>

@@ -3,7 +3,7 @@
 ## Fifteen minutes before the meeting
 
 Start the app, run local online preflight and sign in. In the presenting Chrome
-profile, confirm extension v0.2.6, disable older copies, save/reload the MoEngage
+profile, confirm extension v0.2.7, disable older copies, save/reload the MoEngage
 test draft, and confirm capture becomes ready. Reconnect Google if needed.
 Do not start Google consent, a password reset or extension installation for the
 first time while screen sharing.

@@ -7,66 +7,124 @@
 {% include "brand-head.html" %}
 <style>
   * { box-sizing: border-box; margin: 0; }
-  body { font: 15px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg);
-         color: var(--ink); min-height: 100vh; display: flex; align-items: center; justify-content: center; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-          padding: 30px; width: 100%; max-width: 360px; }
-  .wordmark { font-weight: 650; margin-bottom: 4px; }
-  .sub { color: var(--gray); font-size: 13px; margin-bottom: 20px; }
-  label { display: block; font-size: 13px; font-weight: 600; color: var(--gray); margin: 14px 0 6px; }
-  input { width: 100%; font: inherit; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; }
-  button { width: 100%; font: inherit; font-weight: 600; background: var(--accent); color: #fff;
-           border: 0; border-radius: 9px; padding: 11px; cursor: pointer; margin-top: 18px; }
-  button:disabled { opacity: .6; cursor: default; }
-  .toggle { text-align: center; margin-top: 16px; font-size: 13px; color: var(--gray); }
-  .toggle a { color: var(--accent); cursor: pointer; text-decoration: none; }
-  #error { display: none; background: var(--red-soft); color: var(--red); font-size: 13px;
-           padding: 10px 12px; border-radius: 8px; margin-top: 16px; }
-  /* Keep Google's own colours so its sign-in button stays recognisable. */
-  .google { display: flex; align-items: center; justify-content: center; gap: 10px;
-            width: 100%; font: inherit; font-weight: 600; background: #fff; color: #3c4043;
-            border: 1px solid #dadce0; border-radius: 9px; padding: 10px; cursor: pointer;
-            margin-top: 0; }
-  .google:hover { background: #f8f9fa; }
-  .google svg { width: 18px; height: 18px; flex: none; }
-  .or { display: flex; align-items: center; gap: 12px; color: var(--gray);
-        font-size: 12px; margin: 18px 0 14px; }
-  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-  body { background:var(--bg); padding:25px; color:#30212d; }
-  .card { max-width:430px; padding:38px; border-color:var(--line); border-radius:18px; box-shadow:0 12px 60px #30212d0a; }
-  .wordmark { font-size:32px; letter-spacing:-1.3px; margin-bottom:8px; }
-  button:not(.google) { background:var(--accent); }
+  body { font: 15px/1.6 "Inter", "Segoe UI", system-ui, -apple-system, sans-serif; }
 {% include "brand.css" %}
+
+  /* the sign-in layout: a frosted panel on the left, the orange planes
+     (drawn by .auth-page::before in brand.css) showing through on the right.
+     these come after the shared brand rules so they win over them. */
+  .auth-split { display: flex; align-items: stretch; padding: 38px 40px; }
+  .auth-split > main.auth-panel {
+    width: min(774px, 54vw); max-width: none; min-height: calc(100vh - 76px); padding: 48px 32px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .form-col { width: 100%; max-width: 400px; }
+  .auth-split .wordmark { display: flex; justify-content: center; font-size: 54px; margin: 0 0 54px; }
+  .auth-panel h1 { text-align: center; font-size: 42px; line-height: 1.1; letter-spacing: -.045em; margin: 0; }
+  .auth-panel h1 .accent { color: var(--accent-strong); }
+  .auth-sub { text-align: center; font-size: 14px; margin: 14px 0 38px; color: var(--gray); }
+
+  .auth-split button.google { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 52px;
+      font: inherit; font-size: 14.5px; font-weight: 500; background: #fff; color: var(--ink); border: 1px solid #e4dbd3;
+      border-radius: 13px; box-shadow: none; margin: 0; padding: 0 16px; }
+  .auth-split button.google:hover { background: #fffaf6; border-color: #d8ccc2; filter: none; transform: none; }
+  .auth-split button.google svg { width: 19px; height: 19px; flex: none; }
+  .or { display: flex; align-items: center; gap: 14px; color: #8b8390; font-size: 13px; margin: 34px 0 30px; }
+  .or::before, .or::after { content: ""; flex: 1; height: 1px; background: #d9cfc6; }
+
+  .auth-split label { display: block; font-size: 14px; font-weight: 500; color: var(--ink); margin: 0 0 9px; }
+  .label-row { display: flex; justify-content: space-between; align-items: baseline; margin: 22px 0 9px; }
+  .label-row label { margin: 0; }
+  .label-row a { font-size: 13.5px; font-weight: 500; text-decoration: none; }
+  .label-row a:hover, .toggle a:hover { text-decoration: underline; }
+  .field { position: relative; }
+  .field .icon { position: absolute; left: 16px; top: 16px; width: 20px; height: 20px; color: #8b8390; pointer-events: none; }
+  .field input { width: 100%; height: 52px; padding: 0 16px 0 47px; font: inherit; font-size: 14.5px; background: #fff;
+      border: 1px solid #e6dcd4; border-radius: 13px; color: var(--ink); }
+  .field input::placeholder { color: #a39aa3; }
+  .field.has-toggle input { padding-right: 52px; }
+  .field .eye { position: absolute; right: 7px; top: 7px; width: 38px; height: 38px; margin: 0; padding: 0; border: 0; display: flex;
+      align-items: center; justify-content: center; background: none; box-shadow: none; border-radius: 10px; color: #6b6570; }
+  .field .eye:hover { background: var(--accent-soft); transform: none; filter: none; }
+  .field .eye svg { width: 20px; height: 20px; }
+  .auth-split button.submit { width: 100%; height: 52px; margin: 28px 0 0; font-size: 15px; font-weight: 650; border: 0;
+      border-radius: 13px; padding: 0 16px; }
+  .auth-split button.submit:disabled { opacity: .6; cursor: default; }
+  .toggle { text-align: center; margin-top: 28px; font-size: 14px; color: var(--ink); }
+  .toggle a { font-weight: 600; cursor: pointer; text-decoration: none; margin-left: 4px; }
+  #error { display: none; background: var(--red-soft); color: var(--red); font-size: 13px; padding: 11px 13px;
+           border-radius: 10px; margin-top: 18px; }
+  .note { font-size: 12px; margin: 12px 0 0; text-align: center; color: var(--gray); }
+
+  .auth-page .auth-tagline { position: absolute; left: calc(40px + min(774px, 54vw) + 34px); bottom: 52px; max-width: 30vw;
+      color: #fff; font-size: clamp(26px, 3vw, 44px); font-weight: 600; line-height: 1.14; letter-spacing: -.025em;
+      text-shadow: 0 2px 22px rgba(154, 52, 18, .5); }
+
+  /* short laptop screens (1366x768): tighten the vertical rhythm so the whole
+     form fits without scrolling. */
+  @media (min-width: 901px) and (max-height: 860px) {
+    .auth-split > main.auth-panel { padding: 24px 32px; }
+    .auth-split .wordmark { font-size: 44px; margin-bottom: 30px; }
+    .auth-panel h1 { font-size: 36px; }
+    .auth-sub { margin: 10px 0 24px; }
+    .or { margin: 22px 0 18px; }
+    .label-row { margin-top: 16px; }
+    .auth-split button.submit { margin-top: 22px; }
+    .toggle { margin-top: 20px; }
+  }
+  @media (max-width: 900px) {
+    .auth-split { padding: 16px; }
+    .auth-split > main.auth-panel { width: 100%; min-height: 0; padding: 36px 22px; }
+    .auth-split .wordmark { font-size: 42px; margin-bottom: 36px; }
+    .auth-panel h1 { font-size: 34px; }
+    .auth-page .auth-tagline { position: static; max-width: none; margin: 22px 8px 0; color: var(--accent); text-shadow: none; font-size: 22px; }
+    .auth-split { flex-direction: column; }
+  }
 </style>
 </head>
-<body class="auth-page">
-<div class="card">
-  <div class="wordmark" aria-label="waffled">{% include "brand-mark.html" %}<span aria-hidden="true">affled</span></div>
-  <div class="sub" id="mode-sub">sign in to your organisation's account</div>
+<body class="auth-page auth-split">
+<main class="auth-panel">
+  <div class="form-col">
+    <div class="wordmark" aria-label="waffled">{% include "brand-logo.html" %}</div>
+    <h1 id="mode-title">Welcome <span class="accent">back</span>.</h1>
+    <p class="auth-sub" id="mode-sub">sign in to your organisation's account</p>
 
-  <button type="button" class="google" id="google-btn" {% if not google_enabled %}disabled{% endif %}>
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.08-1.92 3.27-4.74 3.27-8.09z"/>
-      <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/>
-      <path fill="#FBBC05" d="M5.84 14.11a6.6 6.6 0 0 1 0-4.22V7.05H2.18a11 11 0 0 0 0 9.9l3.66-2.84z"/>
-      <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.05l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z"/>
-    </svg>
-    continue with google
-  </button>
-  {% if not google_enabled %}<p class="sub" style="margin:10px 0 0;font-size:12px">Google setup is pending. use email and password to get started.</p>{% endif %}
-  <div class="or">or</div>
+    <button type="button" class="google" id="google-btn" {% if not google_enabled %}disabled{% endif %}>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.76h3.57c2.08-1.92 3.27-4.74 3.27-8.09z"/>
+        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.76c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23z"/>
+        <path fill="#FBBC05" d="M5.84 14.11a6.6 6.6 0 0 1 0-4.22V7.05H2.18a11 11 0 0 0 0 9.9l3.66-2.84z"/>
+        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.05l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38z"/>
+      </svg>
+      continue with google
+    </button>
+    {% if not google_enabled %}<p class="note">Google setup is pending. use email and password to get started.</p>{% endif %}
+    <div class="or">or continue with email</div>
 
-  <form id="auth-form">
-    <label for="email">email</label>
-    <input type="email" id="email" required autocomplete="email">
-    <label for="password">password</label>
-    <input type="password" id="password" required autocomplete="current-password" minlength="8">
-    <button type="submit" id="submit-btn">sign in</button>
-  </form>
-  <div class="toggle"><a href="/auth/recovery">forgot your password?</a></div>
-  <div id="error"></div>
-  <div class="toggle" id="toggle">new here? <a id="toggle-link">create an account</a></div>
-</div>
+    <form id="auth-form">
+      <label for="email">Email address</label>
+      <div class="field">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>
+        <input type="email" id="email" required autocomplete="email" placeholder="you@company.com">
+      </div>
+      <div class="label-row">
+        <label for="password">Password</label>
+        <a href="/auth/recovery" id="forgot-link">Forgot password?</a>
+      </div>
+      <div class="field has-toggle">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>
+        <input type="password" id="password" required autocomplete="current-password" minlength="8" placeholder="Enter your password">
+        <button type="button" class="eye" id="pw-toggle" aria-label="show password" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path id="pw-slash" d="m4 4 16 16" style="display:none"/></svg>
+        </button>
+      </div>
+      <button type="submit" class="submit" id="submit-btn">Sign in</button>
+    </form>
+    <div id="error" role="alert"></div>
+    <div class="toggle" id="toggle"><span id="toggle-text">Waffled for the first time?</span><a id="toggle-link" role="button" tabindex="0">Create new account</a></div>
+  </div>
+</main>
+<p class="auth-tagline">Because “oops” doesn’t have an undo</p>
 
 <script>
 const SUPABASE_URL = {{ supabase_url | tojson }};
@@ -92,15 +150,43 @@ const form = document.getElementById("auth-form");
 const errorBox = document.getElementById("error");
 const submitBtn = document.getElementById("submit-btn");
 const toggleLink = document.getElementById("toggle-link");
+const toggleText = document.getElementById("toggle-text");
 const modeSub = document.getElementById("mode-sub");
+const modeTitle = document.getElementById("mode-title");
+const passwordInput = document.getElementById("password");
+const pwToggle = document.getElementById("pw-toggle");
+const pwSlash = document.getElementById("pw-slash");
 
-toggleLink.addEventListener("click", () => {
+// show or hide what was typed. a password field that cannot be checked before
+// submitting is a common reason for a failed sign-in and a reset email.
+pwToggle.addEventListener("click", () => {
+  const showing = passwordInput.type === "text";
+  passwordInput.type = showing ? "password" : "text";
+  pwToggle.setAttribute("aria-pressed", String(!showing));
+  pwToggle.setAttribute("aria-label", showing ? "show password" : "hide password");
+  pwSlash.style.display = showing ? "none" : "";
+});
+
+function switchMode() {
   mode = mode === "signin" ? "signup" : "signin";
-  submitBtn.textContent = mode === "signin" ? "sign in" : "create account";
-  modeSub.textContent = mode === "signin" ? "sign in to your organisation's account"
-                                          : "create your account - you'll set up or join an organisation next";
-  toggleLink.textContent = mode === "signin" ? "create an account" : "sign in instead";
+  const signin = mode === "signin";
+  // built from nodes rather than markup: this codebase has already shipped one
+  // xss through innerHTML, and the habit is cheaper than the audit.
+  const emphasis = document.createElement("span");
+  emphasis.className = "accent";
+  emphasis.textContent = signin ? "back" : "account";
+  modeTitle.replaceChildren(signin ? "Welcome " : "Create your ", emphasis, ".");
+  submitBtn.textContent = signin ? "Sign in" : "Create account";
+  modeSub.textContent = signin ? "sign in to your organisation's account"
+                               : "create your account - you'll set up or join an organisation next";
+  toggleText.textContent = signin ? "Waffled for the first time?" : "Already have an account?";
+  toggleLink.textContent = signin ? "Create new account" : "Sign in";
+  passwordInput.autocomplete = signin ? "current-password" : "new-password";
   errorBox.style.display = "none";
+}
+toggleLink.addEventListener("click", switchMode);
+toggleLink.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" || event.key === " ") { event.preventDefault(); switchMode(); }
 });
 
 form.addEventListener("submit", async (event) => {

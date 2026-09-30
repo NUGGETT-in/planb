@@ -36,14 +36,14 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     .wrap { position: fixed; right: 20px; bottom: 20px; z-index: 2147483647;
       display: flex; align-items: center; cursor: pointer; user-select: none; }
-    .icon { width: 40px; height: 40px; border-radius: 12px; background: #923c68;
+    .icon { width: 40px; height: 40px; border-radius: 12px; background: #ea580c;
       box-shadow: 0 2px 8px rgba(0,0,0,.25); display: flex; align-items: center;
       justify-content: center; flex: none; opacity: .45;
       transition: opacity .2s ease, transform .15s ease; }
     .wrap.armed .icon { opacity: 1; }
     .icon img { width: 40px; height: 40px; border-radius: 12px; display: block; }
     .wrap:hover .icon { transform: scale(1.08); }
-    .pill { max-width: 0; overflow: hidden; white-space: nowrap; background: #923c68;
+    .pill { max-width: 0; overflow: hidden; white-space: nowrap; background: #c2410c;
       color: #fff; font-size: 13px; line-height: 1; padding: 0; border-radius: 16px;
       margin-right: 0; opacity: 0;
       transition: max-width .25s ease, padding .25s ease, margin-right .25s ease,

@@ -182,7 +182,7 @@ function toHar(list) {
   return {
     log: {
       version: "1.2",
-      creator: { name: "waffled extension", version: "0.2.6" },
+      creator: { name: "waffled extension", version: "0.2.7" },
       entries: list.map((e) => ({
         request: { method: "GET", url: e.url, headers: [] },
         response: {

@@ -7,13 +7,13 @@
 <style>
   :root {
     color-scheme: light dark;
-    --ink: light-dark(#30212d, #fff1f6);
-    --gray: light-dark(#6f5d68, #c5b1bd);
-    --line: light-dark(#eadde3, #51404b);
-    --bg: light-dark(#fff9f7, #231b22);
-    --card: light-dark(#ffffff, #2d222b);
-    --accent: light-dark(#923c68, #ffb3d0);
-    --accent-soft: light-dark(#fff0f5, #452837);
+    --ink: light-dark(#111015, #fff3ea);
+    --gray: light-dark(#6b6570, #c9b8ad);
+    --line: light-dark(#eee5de, #453730);
+    --bg: light-dark(#fffdfb, #1c1714);
+    --card: light-dark(#ffffff, #251d19);
+    --accent: light-dark(#c2410c, #ffb27a);
+    --accent-soft: light-dark(#fff3e9, #3b2618);
     --red: light-dark(#b32424, #f09595);
     --red-soft: light-dark(#fbebeb, #3a1616);
     --amber: light-dark(#8a5a00, #fac775);
@@ -25,8 +25,8 @@
   * { box-sizing: border-box; margin: 0; }
   body { font: 13.5px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
          background: var(--bg); color: var(--ink); padding: 16px 14px 20px; }
-  .wordmark { display:flex; align-items:center; gap:2px; font-size:28px; font-weight:800; letter-spacing:-1.2px; }
-  .wordmark img { width:34px; height:34px; }
+  .wordmark { display:flex; align-items:center; gap:.3em; font-size:26px; font-weight:700; letter-spacing:-.04em; }
+  .wordmark .brand-mark { height:.84em; width:auto; flex:none; }
   :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
   .wordmark .dot { color: var(--accent); }
   .tagline { color: var(--gray); font-size: 12px; margin: 1px 0 14px; }
@@ -155,8 +155,8 @@
 </style>
 </head>
 <body>
-  <div class="wordmark" aria-label="waffled"><img src="icons/icon48.png" alt="W"><span aria-hidden="true">affled</span></div>
-  <p class="hint">extension v0.2.6</p>
+  <div class="wordmark" aria-label="waffled"><svg class="brand-mark" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 989 617" fill="#f97316" stroke="#f97316" stroke-width="12" stroke-linejoin="round"><polygon points="12,12 247,15 402,327 297,587"/><polygon points="512,85 787,595 562,605 407,325"/><polygon points="752,19 977,25 882,287 642,279"/></svg><span aria-hidden="true">Waffled</span></div>
+  <p class="hint">extension v0.2.7</p>
   <p class="tagline">your second pair of eyes, before send.</p>
 
   <div class="card" id="authcard">
