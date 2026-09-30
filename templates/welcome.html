@@ -17,8 +17,9 @@
   .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
   @media(max-width:640px) { .setup-step { gap:13px; } }
 </style>
-<div class="eyebrow">WELCOME TO WAFFLED</div>
 <div class="hero">
+<div class="hero-mark" aria-hidden="true">{% include "brand-mark.html" %}</div>
+<span class="pill">Welcome to Waffled</span>
   {% if setup.ready %}
   <h1>you are all set.</h1>
   <p class="sub">your brief is loaded and your first check is in. every campaign you check from here lands in {{ current_org_name or 'your workspace' }}'s history.</p>
