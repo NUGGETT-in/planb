@@ -80,10 +80,10 @@ function copyInvite(button) {
 {% if current_role == 'admin' %}
 <div class="card">
   <form action="/team/invite" method="post">
-    <label>email</label>
-    <input type="email" name="email" required>
-    <label>role</label>
-    <select name="role">
+    <label for="invite-email">email</label>
+    <input id="invite-email" type="email" name="email" required>
+    <label for="invite-role">role</label>
+    <select id="invite-role" name="role">
       <option value="member">member</option>
       <option value="admin">admin</option>
     </select>

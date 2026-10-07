@@ -30,13 +30,13 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from psycopg import Connection
+from psycopg import Connection, DataError
 
 from app.acknowledge import campaign_key, decorate_run
-from app.auth import (CurrentUser, clear_session_cookies, list_memberships, require_org,
-                      require_user, set_session_cookies, web_org, web_user)
+from app.auth import (CurrentUser, SignInUnavailable, clear_session_cookies, list_memberships, require_org,
+                      require_user, set_session_cookies, token_shaped, web_org, web_user)
 from app.check_engine import run_checks
 from app.db import scoped_connection
 from app.extraction import extract_campaign
@@ -71,7 +71,39 @@ async def _lifespan(_app: FastAPI):
     yield
 
 
-app = FastAPI(title="waffled", lifespan=_lifespan)
+def _docs_settings() -> dict:
+    """the interactive api docs list every route and its parameters. useful on a
+    laptop, a free map of the service for anyone on a public address. opt in with
+    PLANB_API_DOCS=1."""
+    if os.environ.get("PLANB_API_DOCS") == "1":
+        return {}
+    return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
+
+app = FastAPI(title="waffled", lifespan=_lifespan, **_docs_settings())
+
+
+def _refused(request: Request, status: int, message: str, detail: str):
+    """a page for a person who asked for one, json for everything else."""
+    if "text/html" in request.headers.get("accept", ""):
+        return templates.TemplateResponse(request, "error.html",
+                                          {"message": message, "detail": detail}, status_code=status)
+    return JSONResponse({"detail": detail}, status_code=status)
+
+
+@app.exception_handler(DataError)
+async def _unstorable_input(request: Request, exc: DataError):
+    """postgres refuses some text outright (a null byte is the usual one). that is
+    the sender's input, not a server fault, so it is a 422 and not a crash."""
+    return _refused(request, 422, "that action could not finish.",
+                    "part of what was sent could not be stored. remove unusual characters or "
+                    "shorten any very long values, then try again.")
+
+
+@app.exception_handler(SignInUnavailable)
+async def _sign_in_unavailable(request: Request, exc: SignInUnavailable):
+    return _refused(request, 503, "sign-in is temporarily unavailable.",
+                    "waffled could not reach its sign-in service. nothing was lost. try again in a moment.")
 
 # the browser extension posts to /api/check from a chrome-extension:// origin,
 # carrying its own bearer token rather than a cookie, so no site cookie could
@@ -199,7 +231,9 @@ def _brief_context(conn: Connection, org_id: str, run: dict) -> dict:
     }
 
 
-@app.get("/healthz")
+# HEAD as well as GET: uptime monitors and some load balancers probe with HEAD,
+# and a 405 there reads as "down" while the service is perfectly well.
+@app.api_route("/healthz", methods=["GET", "HEAD"])
 def healthz() -> dict:
     return {"status": "ok", "phase": 1}
 
@@ -245,15 +279,19 @@ def auth_session(payload: dict):
     refresh_token = payload.get("refresh_token", "")
     if not access_token or not refresh_token:
         raise HTTPException(status_code=422, detail="missing tokens")
-
-    from fastapi.responses import JSONResponse
-    response = JSONResponse({"ok": True})
-    set_session_cookies(response, access_token, refresh_token)
+    # a token is a short run of url-safe characters. anything else (a number, a
+    # list, a line break, an emoji) is not one, and must not reach a header or a
+    # cookie: both reject it by raising, which used to surface as a 500.
+    if not (isinstance(access_token, str) and isinstance(refresh_token, str)
+            and token_shaped(access_token) and token_shaped(refresh_token)):
+        raise HTTPException(status_code=401, detail="session expired or invalid, sign in again")
 
     from app.auth import _verify
     user = _verify(access_token)
     if user is None:
         raise HTTPException(status_code=401, detail="session expired or invalid, sign in again")
+    response = JSONResponse({"ok": True})
+    set_session_cookies(response, access_token, refresh_token)
     with scoped_connection(user.id) as conn:
         conn.execute("SELECT accept_pending_invites()")
     return response

@@ -43,8 +43,8 @@ whatsapp and connected-app campaigns at all.</p>
   api — moengage refuses it outright — so the zip that arrived in the mail is the capture.
   this is the usual case.</p>
   <form action="/report-import" method="post" enctype="multipart/form-data">
-    <label>report file (.zip or .csv)</label>
-    <input type="file" name="file" accept=".zip,.csv,.gz,application/zip" required>
+    <label for="report-file">report file (.zip or .csv)</label>
+    <input id="report-file" type="file" name="file" accept=".zip,.csv,.gz,application/zip" required>
     <button type="submit">import it</button>
   </form>
 </div>
@@ -55,11 +55,11 @@ whatsapp and connected-app campaigns at all.</p>
   report name plus the generation date, exactly as the dashboard shows it — reports expire seven
   days after they are generated.</p>
   <form action="/report-import" method="post" enctype="multipart/form-data">
-    <label>filename</label>
-    <input type="text" name="filename" placeholder="planbaug_20260816.zip"
+    <label for="report-filename">filename</label>
+    <input id="report-filename" type="text" name="filename" placeholder="planbaug_20260816.zip"
            style="font:inherit;width:100%;padding:8px 10px;border-radius:9px;border:1px solid var(--line)">
-    <label>data centre</label>
-    <input type="text" name="data_center" value="api-01"
+    <label for="report-data-center">data centre</label>
+    <input id="report-data-center" type="text" name="data_center" value="api-01"
            style="font:inherit;width:140px;padding:8px 10px;border-radius:9px;border:1px solid var(--line)">
     <p class="muted" style="margin-top:12px">keys come from the environment
     (<code>MOENGAGE_WORKSPACE_ID</code>, <code>MOENGAGE_API_KEY</code>) so they never transit the

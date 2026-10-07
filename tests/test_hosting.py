@@ -82,8 +82,9 @@ def test_the_health_check_is_liveness_not_readiness():
     """a platform health check that also needs the database would restart the
     service on a brief database blip. /readyz is for people."""
     assert SERVICE["healthCheckPath"] == "/healthz"
-    server = (ROOT / "app" / "server.py").read_text(encoding="utf-8")
-    assert '@app.get("/healthz")' in server
+    from app import server
+    routes = {r.path: set(r.methods) for r in server.app.routes if hasattr(r, "methods")}
+    assert {"GET", "HEAD"} <= routes["/healthz"], "the platform probe and uptime monitors must both be answered"
 
 
 def test_the_demo_only_changes_when_someone_presses_deploy():

@@ -9,13 +9,13 @@ is what the brief asked for even sendable.</p>
 
 <div class="card">
   <form action="/briefs" method="post" enctype="multipart/form-data">
-    <label>platform</label>
-    <select name="vendor">
+    <label for="brief-file-vendor">platform</label>
+    <select id="brief-file-vendor" name="vendor">
       <option value="moengage">moengage</option>
       <option value="demo">demo (synthetic)</option>
     </select>
-    <label>brief sheet</label>
-    <input type="file" name="file"
+    <label for="brief-file">brief sheet</label>
+    <input id="brief-file" type="file" name="file"
            accept=".xlsx,.xls,.csv,.tsv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
            required>
     <button type="submit">load the brief</button>
@@ -31,13 +31,13 @@ is what the brief asked for even sendable.</p>
 
 <div class="card" style="margin-top:14px">
   <form action="/briefs/link" method="post">
-    <label>platform</label>
-    <select name="vendor">
+    <label for="brief-link-vendor">platform</label>
+    <select id="brief-link-vendor" name="vendor">
       <option value="moengage">moengage</option>
       <option value="demo">demo (synthetic)</option>
     </select>
-    <label>or paste a google sheets link</label>
-    <input type="url" name="sheet_url" placeholder="https://docs.google.com/spreadsheets/d/..." required>
+    <label for="brief-sheet-url">or paste a google sheets link</label>
+    <input id="brief-sheet-url" type="url" name="sheet_url" placeholder="https://docs.google.com/spreadsheets/d/..." required>
     <button type="submit">load from the link</button>
   </form>
   <p class="muted" style="margin-top:14px">the sheet must be shared as <b>anyone with the

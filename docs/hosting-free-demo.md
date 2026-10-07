@@ -129,7 +129,9 @@ demo site**, not from your laptop:
 
 A free monitor pinging the site every 5 minutes stops it sleeping, and Render's 750
 free hours a month cover one service all month. On uptimerobot.com, add an HTTP
-monitor for `https://<your-service>.onrender.com/healthz` at 5-minute intervals.
+monitor for `https://<your-service>.onrender.com/healthz` at 5-minute intervals. Older builds answered only
+GET there, so a HEAD probe showed "down" while the site was fine; if the monitor reports a 405, switch its
+request method to GET (or deploy the latest build, where both work).
 
 ## Day to day
 
