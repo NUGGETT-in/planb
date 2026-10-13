@@ -165,6 +165,10 @@ Google app is in *Testing*, only listed test users can sign in.
 
 ## When you buy the domain
 
+The domains are bought. The real deployment is now written up in
+[`hosting-production.md`](hosting-production.md). What follows is only for pointing a domain at
+this free demo.
+
 Render's free plan supports custom domains with automatic HTTPS: add it under
 Settings -> Custom Domains, update `PLANB_BASE_URL` and the three Supabase redirect
 URLs, and download the extension again from the new address. For a Mumbai host, the

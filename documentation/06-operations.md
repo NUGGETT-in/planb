@@ -262,7 +262,8 @@ For a free public demo and testing site before a domain is bought, see
 [`docs/hosting-free-demo.md`](../docs/hosting-free-demo.md): a Render free-plan
 blueprint (`render.yaml`) backed by its own Mumbai Supabase project. It is not for
 customer data, because Render's free plan has no Mumbai region. The Mumbai
-production path is the Docker host in [10-launch.md](10-launch.md).
+production path is the Docker host in [10-launch.md](10-launch.md); the click-by-click version for
+`app.waffled.in` is [`docs/hosting-production.md`](../docs/hosting-production.md).
 
 **Public-address hardening.** The interactive API docs (`/docs`, `/redoc`, `/openapi.json`) are off unless
 `PLANB_API_DOCS=1`; every response carries `X-Frame-Options: DENY` and `frame-ancestors 'none'`, and HSTS is added
