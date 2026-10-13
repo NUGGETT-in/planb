@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-440 tests across 27 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+462 tests across 28 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
@@ -101,6 +101,7 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_brand.py`](../tests/test_brand.py) | 10 | The orange identity's non-negotiables: small orange text and the button label area pass WCAG AA contrast, the bright orange is never used for small text, the stylesheet is safe to include through Jinja, every page takes its logo from one place, and the sign-in page stays labelled and free of innerHTML |
 | [`test_pricing.py`](../tests/test_pricing.py) | 15 | What a catch was worth: sized on the account's own history, the median so one giant campaign cannot distort it, no figure at all without a basis, compliance rules left uncosted, and an acknowledged finding stops counting |
 | [`test_hosting.py`](../tests/test_hosting.py) | 14 | The free demo deployment: the Render blueprint satisfies the app's own production checks, is free-plan Docker on the port the image serves, changes only on a manual deploy, carries no secret and never the database admin key, and the helper that sets up the demo database refuses to touch the development one |
+| [`test_hardening.py`](../tests/test_hardening.py) | 22 | Found by attacking the app before hosting: a null byte or an unusual character in a search, rule or sign-in token is refused instead of crashing the server, a sign-in outage is a 503 rather than a logout or a 500, every file the Dockerfile copies survives the `.dockerignore` (a stylesheet every page includes did not), health probes answer HEAD, the interactive API docs are off unless asked for, pages cannot be framed, HSTS only on https, every form control has an accessible name, and a request larger than a route legitimately takes is refused before it is read |
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
 | [`test_extension_v1.py`](../tests/test_extension_v1.py) | 1 | extension runtime lifecycle and website session |
@@ -261,7 +262,15 @@ For a free public demo and testing site before a domain is bought, see
 [`docs/hosting-free-demo.md`](../docs/hosting-free-demo.md): a Render free-plan
 blueprint (`render.yaml`) backed by its own Mumbai Supabase project. It is not for
 customer data, because Render's free plan has no Mumbai region. The Mumbai
-production path is the Docker host in [10-launch.md](10-launch.md).
+production path is the Docker host in [10-launch.md](10-launch.md); the click-by-click version for
+`app.waffled.in` is [`docs/hosting-production.md`](../docs/hosting-production.md).
+
+**Public-address hardening.** The interactive API docs (`/docs`, `/redoc`, `/openapi.json`) are off unless
+`PLANB_API_DOCS=1`; every response carries `X-Frame-Options: DENY` and `frame-ancestors 'none'`, and HSTS is added
+on https only. `/healthz` and `/readyz` answer HEAD as well as GET, so an uptime monitor probing with HEAD does not
+read the service as down. The sign-in service being unreachable returns a 503 with a plain message; it is never
+treated as being signed out. Request bodies are capped by declared length (2 MB for ordinary routes, 12 MB for brief
+sheets, 110 MB for captured sessions and reports) and refused with a 413 before anything is read into memory.
 
 What a first deploy has to account for:
 

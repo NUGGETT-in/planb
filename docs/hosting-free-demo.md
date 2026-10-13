@@ -129,7 +129,9 @@ demo site**, not from your laptop:
 
 A free monitor pinging the site every 5 minutes stops it sleeping, and Render's 750
 free hours a month cover one service all month. On uptimerobot.com, add an HTTP
-monitor for `https://<your-service>.onrender.com/healthz` at 5-minute intervals.
+monitor for `https://<your-service>.onrender.com/healthz` at 5-minute intervals. Older builds answered only
+GET there, so a HEAD probe showed "down" while the site was fine; if the monitor reports a 405, switch its
+request method to GET (or deploy the latest build, where both work).
 
 ## Day to day
 
@@ -162,6 +164,10 @@ Authentication -> Providers -> Google, enter the same client id and secret. Whil
 Google app is in *Testing*, only listed test users can sign in.
 
 ## When you buy the domain
+
+The domains are bought. The real deployment is now written up in
+[`hosting-production.md`](hosting-production.md). What follows is only for pointing a domain at
+this free demo.
 
 Render's free plan supports custom domains with automatic HTTPS: add it under
 Settings -> Custom Domains, update `PLANB_BASE_URL` and the three Supabase redirect

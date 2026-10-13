@@ -12,6 +12,7 @@ local jwks verification without changing the shape of this module.
 """
 
 import os
+import re
 
 import httpx
 from dotenv import load_dotenv
@@ -50,14 +51,35 @@ def clear_session_cookies(response: Response) -> None:
     response.delete_cookie(REFRESH_COOKIE, path="/")
 
 
+class SignInUnavailable(Exception):
+    """the sign-in service could not be reached. not the same as a bad token:
+    treating an outage as "signed out" would send everyone to the login page
+    for something that is not their doing, and a 500 would call it a bug."""
+
+
+# what a real access token can contain (a JWT is base64url and dots). anything
+# else is not a token, and must never be put into an Authorization header: a
+# line break there is rejected by the http client as a crash, not a 401.
+_TOKEN_SHAPE = re.compile(r"^[A-Za-z0-9._~+/=-]{1,4096}$")
+
+
+def token_shaped(token) -> bool:
+    return isinstance(token, str) and bool(_TOKEN_SHAPE.match(token))
+
+
 def _verify(token: str) -> CurrentUser | None:
     if not SUPABASE_URL or not SUPABASE_ANON_KEY:
         raise RuntimeError("SUPABASE_URL / SUPABASE_ANON_KEY are not set - copy .env.example to .env")
-    response = httpx.get(
-        f"{SUPABASE_URL}/auth/v1/user",
-        headers={"apikey": SUPABASE_ANON_KEY, "Authorization": f"Bearer {token}"},
-        timeout=5.0,
-    )
+    if not token_shaped(token):
+        return None
+    try:
+        response = httpx.get(
+            f"{SUPABASE_URL}/auth/v1/user",
+            headers={"apikey": SUPABASE_ANON_KEY, "Authorization": f"Bearer {token}"},
+            timeout=5.0,
+        )
+    except httpx.HTTPError:
+        raise SignInUnavailable from None
     if response.status_code != 200:
         return None
     body = response.json()
@@ -65,12 +87,15 @@ def _verify(token: str) -> CurrentUser | None:
 
 
 def _refresh(refresh_token: str) -> dict | None:
-    response = httpx.post(
-        f"{SUPABASE_URL}/auth/v1/token?grant_type=refresh_token",
-        headers={"apikey": SUPABASE_ANON_KEY, "Content-Type": "application/json"},
-        json={"refresh_token": refresh_token},
-        timeout=5.0,
-    )
+    try:
+        response = httpx.post(
+            f"{SUPABASE_URL}/auth/v1/token?grant_type=refresh_token",
+            headers={"apikey": SUPABASE_ANON_KEY, "Content-Type": "application/json"},
+            json={"refresh_token": refresh_token},
+            timeout=5.0,
+        )
+    except httpx.HTTPError:
+        raise SignInUnavailable from None
     return response.json() if response.status_code == 200 else None
 
 

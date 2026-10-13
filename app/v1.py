@@ -19,6 +19,13 @@ from app.db import scoped_connection
 
 _provider_cache = (0, False)
 
+_MB = 1024 * 1024
+# the largest body each route legitimately takes: a captured session, a brief sheet,
+# a stats report. every other route takes a small form or a little json.
+BODY_LIMITS = {"/api/check": 110 * _MB, "/report-import": 110 * _MB, "/api/report-import": 110 * _MB,
+               "/briefs": 12 * _MB, "/api/brief-upload": 12 * _MB}
+DEFAULT_BODY_LIMIT = 2 * _MB
+
 
 def google_enabled():
     global _provider_cache
@@ -36,7 +43,7 @@ def google_enabled():
 def register(app):
     from app import server as s
 
-    @app.get("/readyz")
+    @app.api_route("/readyz", methods=["GET", "HEAD"])
     def readyz():
         from app.deployment import readiness
         ready = readiness()
@@ -62,22 +69,44 @@ def register(app):
     async def browser_sessions(request, call_next):
         # Cover browser form/JSON writes; bearer-authenticated extension calls do
         # not rely on browser cookies. Origin is sent by modern browser POSTs.
+        refused = None
         if request.method in ("POST", "PUT", "DELETE", "PATCH"):
+            # every handler reads its whole body into memory, and the free demo
+            # host has 512 mb. a 60 mb json body measurably pinned 120 mb more, so
+            # a few large requests would take the service down. refuse by the
+            # declared length before reading anything. (a body sent without a
+            # length is not caught here; the host's own request limit is the
+            # backstop for that.)
+            declared = request.headers.get("content-length", "")
+            limit = BODY_LIMITS.get(request.url.path, DEFAULT_BODY_LIMIT)
+            if declared.isdigit() and int(declared) > limit:
+                refused = JSONResponse({"detail": "that request is larger than this address accepts"}, status_code=413)
             origin = request.headers.get("origin")
             own = str(request.base_url).rstrip("/")
             trusted = s.os.environ.get("PLANB_BASE_URL", own).rstrip("/")
             bearer = request.headers.get("authorization", "").lower().startswith("bearer ")
-            if not bearer and ((origin and origin not in (own, trusted)) or request.headers.get("sec-fetch-site") == "cross-site"):
-                return JSONResponse({"detail": "open waffled directly to continue"}, status_code=403)
-        response = await call_next(request)
+            if refused is None and not bearer and ((origin and origin not in (own, trusted)) or request.headers.get("sec-fetch-site") == "cross-site"):
+                refused = JSONResponse({"detail": "open waffled directly to continue"}, status_code=403)
+        # a refusal still goes out through the code below, so it carries the same
+        # security headers as every other response.
+        response = refused if refused is not None else await call_next(request)
         refreshed = getattr(request.state, "refreshed_session", None)
-        if refreshed and request.url.path != "/auth/logout":
+        if refused is None and refreshed and request.url.path != "/auth/logout":
             s.set_session_cookies(response, refreshed["access_token"], refreshed["refresh_token"])
-        elif getattr(request.state, "clear_session", False):
+        elif refused is None and getattr(request.state, "clear_session", False):
             s.clear_session_cookies(response)
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "same-origin"
         response.headers["Cache-Control"] = "no-store"
+        # nothing here is meant to be shown inside another site's frame, so a
+        # page that lays an invisible waffled over a decoy cannot trick a click.
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()"
+        # only on https (behind the host's proxy this is the public scheme); a
+        # plain-http local run must never pin a browser to https.
+        if request.url.scheme == "https":
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
 
     @app.get("/extension/download")

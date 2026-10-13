@@ -216,7 +216,8 @@ def test_every_app_module_has_a_row_in_the_architecture_doc():
 
 def test_the_route_table_and_the_route_count_match_the_server():
     server = _read("app", "server.py") + "\n" + _read("app", "v1.py")
-    real = re.findall(r'@app\.(get|post)\("([^"]+)"\)', server)
+    # api_route is how /healthz and /readyz also answer HEAD; both are documented as GET
+    real = re.findall(r'@app\.(get|post|api_route)\("([^"]+)"[,)]', server)
     doc = _read("documentation", "02-architecture.md")
 
     documented = set(re.findall(r"^\| (?:GET|POST) \| `([^`]+)` \|", doc, re.M))

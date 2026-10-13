@@ -90,11 +90,11 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 1187 | FastAPI app, 58 routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 1225 | FastAPI app, 58 routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 274 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
 | [`db.py`](../app/db.py) | 84 | The connection pool. Validates idle connections before checkout. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |
-| [`auth.py`](../app/auth.py) | 168 | Verifies a supabase session (bearer token for the api/extension, cookies with silent refresh for the browser pages) and resolves which organisation(s) a request acts within. |
+| [`auth.py`](../app/auth.py) | 193 | Verifies a supabase session (bearer token for the api/extension, cookies with silent refresh for the browser pages) and resolves which organisation(s) a request acts within. |
 | [`acknowledge.py`](../app/acknowledge.py) | 94 | A marketer marking a finding intentional, applied when a run is read and never written into it. Also totals a run's saving, counting only findings still outstanding. |
 | [`pricing.py`](../app/pricing.py) | 158 | What catching a finding was worth, in rupees, sized on the account's own collected history - or an explicit reason it cannot be sized. |
 | [`mailer.py`](../app/mailer.py) | 113 | The one email this product sends: an invite. Returns why it did or did not send, so a silent failure cannot look like a delivery. |
@@ -110,7 +110,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 | [`demo.py`](../app/demo.py) | 38 | Synthetic approved brief and wrong/corrected captures for five channels. |
 | [`welcome.py`](../app/welcome.py) | 83 | The first-run checklist on `/welcome`: each step's state is read from what the organisation has, never from a click. |
 | [`rule_drafting.py`](../app/rule_drafting.py) | 166 | Local or hosted LLM drafting with bounded schema validation, one more attempt on a malformed reply (a markdown-fenced reply is read, not rejected); no persistence or verdict evaluation. |
-| [`v1.py`](../app/v1.py) | 428 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |
+| [`v1.py`](../app/v1.py) | 457 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |
 
 ## Request flow: a capture reaches the pipeline
 
