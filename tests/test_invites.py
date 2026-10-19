@@ -1,9 +1,10 @@
 """
 invites that can reach a person, without becoming a way in for the wrong one.
 
-the token is a pointer, not a key: it tells someone which organisation invited
-them and which address to use, and acceptance still matches their *verified*
-email. these tests hold that line, and the expiry line with it.
+the token is the key, for the address it was sent to and nobody else. until
+19 oct 2026 any sign-in as an invited address joined the organisation, which
+let a stranger who signed up as that address in without its inbox. these tests
+hold that line, and the expiry line with it.
 """
 
 import re
@@ -230,19 +231,20 @@ def test_a_link_already_shared_still_works_after_the_role_is_corrected(org):
     assert found["role"] == "member", "and must show the corrected role"
 
 
-def test_accepting_is_ordered_rather_than_whichever_row_lands_first(org):
-    """the original loop had no ORDER BY. same inputs, different outcome - the
-    one thing this codebase refuses to do anywhere else."""
-    import re
+def test_accepting_takes_one_named_invite_and_never_an_expired_one(org):
+    """acceptance used to loop over every pending invite for an address (and
+    once had no ORDER BY). now it takes exactly the invite whose link was
+    opened, so there is nothing to order, and an expired one is never used."""
     from app.db import service_connection
 
     with service_connection() as conn:
         body = conn.execute(
-            "select prosrc from pg_proc where proname = 'accept_pending_invites'"
+            "select prosrc from pg_proc where proname = 'accept_invite'"
         ).fetchone()["prosrc"]
 
-    assert re.search(r"order\s+by", body, re.I), "acceptance must have a defined order"
+    assert "token = invite_token" in body, "acceptance is by the link's token"
     assert "expires_at > now()" in body, "and must never consume an expired invite"
+    assert "email_confirmed_at" in body, "and only for a confirmed address"
 
 
 def test_only_an_admin_can_invite(org, supabase_env):
@@ -441,3 +443,160 @@ def test_the_page_says_only_admin_rather_than_offering_a_doomed_button(client, o
     response = client.get("/team")
     assert "the only admin" in response.text
     assert "make member" not in response.text
+
+
+# --- the link is the key -------------------------------------------------------
+
+def _signed_up(email):
+    """a real, confirmed account for `email`, the way auto-confirm makes one:
+    no inbox needed. returns (user_id, access_token, refresh_token)."""
+    import httpx
+    from tests.conftest import SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY, SUPABASE_URL
+    password = uuid.uuid4().hex
+    admin = {"apikey": SUPABASE_SERVICE_ROLE_KEY, "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}"}
+    made = httpx.post(f"{SUPABASE_URL}/auth/v1/admin/users", headers=admin,
+                      json={"email": email, "password": password, "email_confirm": True}, timeout=15)
+    made.raise_for_status()
+    tokens = httpx.post(f"{SUPABASE_URL}/auth/v1/token?grant_type=password",
+                        headers={"apikey": SUPABASE_ANON_KEY},
+                        json={"email": email, "password": password}, timeout=15).json()
+    return made.json()["id"], tokens["access_token"], tokens["refresh_token"]
+
+
+def _remove(user_id):
+    import httpx
+    from tests.conftest import SUPABASE_SERVICE_ROLE_KEY, SUPABASE_URL
+    from app.db import service_connection
+    with service_connection() as conn:
+        conn.execute("delete from org_member where user_id = %s", (user_id,))
+    httpx.delete(f"{SUPABASE_URL}/auth/v1/admin/users/{user_id}", timeout=15,
+                 headers={"apikey": SUPABASE_SERVICE_ROLE_KEY,
+                          "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}"})
+
+
+def _member_of(user_id, org_id):
+    from app.db import service_connection
+    with service_connection() as conn:
+        return conn.execute("select role from org_member where org_id=%s and user_id=%s",
+                            (org_id, user_id)).fetchone()
+
+
+def _invite(org, email, role):
+    from app.db import scoped_connection
+    with scoped_connection(org["user_id"]) as conn:
+        conn.execute("SELECT invite_to_organization(%s, %s, %s)", (org["org_id"], email, role))
+        return conn.execute("select token from org_invite where org_id=%s and lower(email)=lower(%s)",
+                            (org["org_id"], email)).fetchone()["token"]
+
+
+def _browser():
+    from fastapi.testclient import TestClient
+    from app import server
+    return TestClient(server.app)
+
+
+def test_signing_up_as_an_invited_address_without_the_link_joins_nothing(org):
+    """the takeover proven on 7 oct 2026: an admin invites an address as admin; a
+    stranger signs up with that address (auto-confirm means no inbox needed) and
+    signs in. they used to land in the organisation as its admin."""
+    from app.db import scoped_connection
+    email = f"squatted-{uuid.uuid4().hex[:8]}@example.test"
+    _invite(org, email, "admin")
+    stranger, access, refresh = _signed_up(email)
+    try:
+        with _browser() as c:
+            signed_in = c.post("/auth/session", json={"access_token": access, "refresh_token": refresh})
+            assert signed_in.status_code == 200
+        assert _member_of(stranger, org["org_id"]) is None, "an address alone must not be a way in"
+        with scoped_connection(stranger) as conn:
+            # what an older deployed app still calls on sign-in: it accepts nothing now
+            assert conn.execute("SELECT count(*) AS n FROM accept_pending_invites()").fetchone()["n"] == 0
+        assert _member_of(stranger, org["org_id"]) is None
+        with scoped_connection(org["user_id"]) as conn:
+            still = conn.execute("select accepted_at from org_invite where org_id=%s and lower(email)=lower(%s)",
+                                 (org["org_id"], email)).fetchone()
+        assert still["accepted_at"] is None, "the invite stays open for the real person"
+    finally:
+        _remove(stranger)
+
+
+def test_opening_the_link_while_signed_in_as_that_address_joins(org):
+    email = f"invited-{uuid.uuid4().hex[:8]}@example.test"
+    token = _invite(org, email, "member")
+    invitee, access, refresh = _signed_up(email)
+    try:
+        with _browser() as c:
+            c.post("/auth/session", json={"access_token": access, "refresh_token": refresh})
+            response = c.get(f"/invite/{token}", follow_redirects=False)
+            assert response.status_code == 303 and response.headers["location"] == "/"
+            assert response.cookies.get("sb-active-org") == org["org_id"], "they land in the inviting workspace"
+        assert _member_of(invitee, org["org_id"])["role"] == "member"
+        with _browser() as c:
+            c.cookies.set("sb-access-token", access)
+            c.cookies.set("sb-refresh-token", refresh)
+            again = c.get(f"/invite/{token}", follow_redirects=False)
+            assert again.status_code == 303, "a used link sends its owner straight in"
+    finally:
+        _remove(invitee)
+
+
+def test_opening_the_link_first_then_signing_up_still_joins(org):
+    """the usual order: the email arrives, the link opens, then they create the
+    account. the link's token waits in a short-lived httponly cookie."""
+    email = f"later-{uuid.uuid4().hex[:8]}@example.test"
+    token = _invite(org, email, "admin")
+    with _browser() as c:
+        landing = c.get(f"/invite/{token}")
+        assert landing.status_code == 200
+        cookie = landing.headers.get("set-cookie", "")
+        assert "planb-invite=" in cookie and "HttpOnly" in cookie, cookie
+        invitee, access, refresh = _signed_up(email)
+        try:
+            session = c.post("/auth/session", json={"access_token": access, "refresh_token": refresh})
+            assert session.status_code == 200
+            assert "planb-invite" not in c.cookies, "the token is spent once, then forgotten"
+            assert _member_of(invitee, org["org_id"])["role"] == "admin"
+        finally:
+            _remove(invitee)
+
+
+def test_a_forwarded_link_does_not_let_the_wrong_address_in(org):
+    from app.db import scoped_connection
+    token = _invite(org, f"intended-{uuid.uuid4().hex[:8]}@example.test", "admin")
+    other, access, refresh = _signed_up(f"forwarded-to-{uuid.uuid4().hex[:8]}@example.test")
+    try:
+        with _browser() as c:
+            c.get(f"/invite/{token}")  # sets the cookie, as it would for anyone
+            c.post("/auth/session", json={"access_token": access, "refresh_token": refresh})
+            page = c.get(f"/invite/{token}", follow_redirects=False)
+            assert page.status_code == 200 and "sign out and sign in with that address" in page.text
+        assert _member_of(other, org["org_id"]) is None
+        with scoped_connection(other) as conn:
+            assert conn.execute("SELECT accept_invite(%s) AS o", (token,)).fetchone()["o"] is None
+    finally:
+        _remove(other)
+
+
+def test_an_expired_or_made_up_link_joins_nobody(org):
+    from app.db import scoped_connection, service_connection
+    email = f"too-late-{uuid.uuid4().hex[:8]}@example.test"
+    with service_connection() as conn:
+        token = _token_for(conn, org["org_id"], email, invited_by=org["user_id"], expires_in="-1 day")
+    invitee, _, _ = _signed_up(email)
+    try:
+        with scoped_connection(invitee) as conn:
+            for attempt in (token, uuid.uuid4().hex, "x" * 500):
+                assert conn.execute("SELECT accept_invite(%s) AS o", (attempt,)).fetchone()["o"] is None
+        assert _member_of(invitee, org["org_id"]) is None
+    finally:
+        _remove(invitee)
+
+
+def test_only_a_signed_in_person_can_ask_to_accept(org):
+    """anonymous callers of the database api cannot try tokens at all."""
+    from app.db import service_connection
+    with service_connection() as conn:
+        allowed = conn.execute(
+            "select has_function_privilege('anon', 'accept_invite(text)', 'execute') as anon, "
+            "has_function_privilege('authenticated', 'accept_invite(text)', 'execute') as auth").fetchone()
+    assert allowed["anon"] is False and allowed["auth"] is True

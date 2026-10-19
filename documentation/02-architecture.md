@@ -90,7 +90,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 1225 | FastAPI app, 58 routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 1253 | FastAPI app, 58 routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 274 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
 | [`db.py`](../app/db.py) | 84 | The connection pool. Validates idle connections before checkout. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |
@@ -241,9 +241,12 @@ Nine tables. Three are the tenancy layer:
 - **`org_member`** - who belongs to which organisation, and their role
   (`admin` or `member`). Primary key `(org_id, user_id)`.
 - **`org_invite`** - an admin inviting someone by email before they have an
-  account. Matched to a real user the first time that email signs in
-  (`accept_pending_invites`, a database function called from
-  `POST /auth/session`).
+  account. Accepted only through its link: `accept_invite(token)` joins the
+  caller when they hold the token and are signed in as the invited, confirmed
+  address. Opening the link before signing in leaves the token in a short-lived
+  httponly cookie that `POST /auth/session` spends. Until 19 Oct 2026 any sign-in
+  as an invited address joined (`accept_pending_invites`, which now accepts
+  nothing and stays only so older deployments keep signing in).
 
 Six carry the product's own data, each now with an `org_id` foreign key and an
 RLS policy restricting it to that organisation's members:

@@ -270,8 +270,26 @@ def auth_callback(request: Request):
     return templates.TemplateResponse(request, "auth_callback.html", {})
 
 
+INVITE_COOKIE = "planb-invite"
+
+
+def _accept_invite(response, user_id: str, token: str) -> str | None:
+    """join the organisation behind an invite link, if this signed-in person is
+    the one it was sent to. the link is the key: an address alone no longer
+    gets anyone in (see the invites_by_link_only migration). on success the new
+    workspace becomes the active one, so they land where they were invited."""
+    if not token or len(token) > 200:
+        return None
+    with scoped_connection(user_id) as conn:
+        org_id = conn.execute("SELECT accept_invite(%s) AS org_id", (token,)).fetchone()["org_id"]
+    if org_id:
+        response.set_cookie("sb-active-org", str(org_id), max_age=60 * 60 * 24 * 365,
+                            path="/", samesite="lax")
+    return str(org_id) if org_id else None
+
+
 @app.post("/auth/session")
-def auth_session(payload: dict):
+def auth_session(request: Request, payload: dict):
     """the login page calls supabase auth itself, then hands the resulting
     tokens here to become a cookie session. accepts only the two token
     strings - never credentials, which this backend never sees."""
@@ -292,8 +310,12 @@ def auth_session(payload: dict):
         raise HTTPException(status_code=401, detail="session expired or invalid, sign in again")
     response = JSONResponse({"ok": True})
     set_session_cookies(response, access_token, refresh_token)
-    with scoped_connection(user.id) as conn:
-        conn.execute("SELECT accept_pending_invites()")
+    # someone who opened an invite link before signing in carries its token in
+    # a cookie, so the invite is still theirs once they have an account.
+    invite_token = request.cookies.get(INVITE_COOKIE, "")
+    if invite_token:
+        _accept_invite(response, user.id, invite_token)
+        response.delete_cookie(INVITE_COOKIE, path="/")
     return response
 
 
@@ -512,9 +534,11 @@ def invite_landing(request: Request, token: str,
     a security-definer function that returns only the organisation's name, the
     invited address and the role - never the org's id, and none of its data.
 
-    the token is a pointer, not a key. accepting still matches the invitee's
-    *verified* email exactly as before, so a link forwarded to the wrong
-    person tells them who invited whom and then refuses to let them in.
+    the token is the key, and only for the address it was sent to: opening it
+    while signed in as that address joins the organisation, while a link
+    forwarded to the wrong person tells them who invited whom and refuses to
+    let them in. someone not signed in yet keeps the token in a short-lived
+    cookie, and /auth/session accepts it once they have an account.
     """
     from app.db import service_connection
 
@@ -524,10 +548,15 @@ def invite_landing(request: Request, token: str,
 
     context = {"invite": found, "signed_in_as": user.email if user else ""}
     if found and user and user.email.lower() == found["email"].lower():
-        # already signed in as the right person: accept_pending_invites runs on
-        # every sign-in, so the membership is already theirs. send them in.
-        return RedirectResponse("/", status_code=303)
-    return templates.TemplateResponse(request, "invite.html", context)
+        response = RedirectResponse("/", status_code=303)
+        if not found["accepted"] and not found["expired"]:
+            _accept_invite(response, user.id, token)
+        return response
+    response = templates.TemplateResponse(request, "invite.html", context)
+    if found and not user and not found["accepted"] and not found["expired"]:
+        response.set_cookie(INVITE_COOKIE, token, max_age=60 * 60 * 24 * 7, httponly=True,
+                            samesite="lax", path="/", secure=os.environ.get("ENV") == "production")
+    return response
 
 
 @app.get("/")
@@ -1187,10 +1216,9 @@ def invite_teammate(
     email: str = Form(...),
     role: str = Form("member"),
 ) -> dict:
-    """an admin inviting a teammate by email. the invite is matched to a real
-    account the next time that email signs in (see accept_pending_invites in
-    the schema migration) - no email is sent by this base yet, so share the
-    signup link directly."""
+    """an admin inviting a teammate by email. the invitee joins by opening the
+    invite link while signed in as that address (see accept_invite in the
+    invites_by_link_only migration); the team page shows the link to share."""
     with scoped_connection(user.id) as conn:
         row = conn.execute(
             "SELECT invite_to_organization(%s, %s, %s) AS id", (org_id, email, role),

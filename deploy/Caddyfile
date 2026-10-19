@@ -8,3 +8,11 @@
     }
     reverse_proxy app:8321
 }
+
+# Purchased domains, including www, share the application's canonical origin.
+# Point every name below at the host before starting/reloading Caddy. usewaffled.com and
+# waffled.si are left out: on 19 Oct 2026 their registries had no record of them, and
+# Caddy would keep failing to get certificates for names that do not resolve here.
+waffled.in, www.waffled.in, waffledhq.com, www.waffledhq.com, trywaffled.com, www.trywaffled.com, waffled.wtf, www.waffled.wtf {
+    redir https://{$PLANB_DOMAIN}{uri} permanent
+}
