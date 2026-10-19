@@ -33,6 +33,15 @@ def test_hosted_extension_has_exact_authority_and_no_local_cookie_permissions():
         assert all(not name.startswith(("/", "..")) for name in archive.namelist())
 
 
+def test_production_extension_does_not_offer_unavailable_live_link_checks(monkeypatch):
+    monkeypatch.setenv("ENV", "production")
+    _, data = deployment.extension_package("https://app.example.test", "https://auth.example.test")
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        config = archive.read("config.js").decode()
+        assert '"networkChecksEnabled": false' in config
+        assert 'id="livelinks-status"' in archive.read("panel.html").decode()
+
+
 def test_storage_root_preserves_archive_layout(monkeypatch, tmp_path):
     monkeypatch.setenv("PLANB_STORAGE_DIR", str(tmp_path))
     assert deployment.storage_path("raw_uploads") == tmp_path / "raw_uploads"

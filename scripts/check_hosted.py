@@ -42,9 +42,17 @@ def run_checks(base: str, redirects: list[str], client: httpx.Client) -> list[tu
     def failed(response):
         return isinstance(response, Exception)
 
+    def status_is(response, expected):
+        if failed(response) or response.status_code != 200:
+            return False
+        try:
+            payload = response.json()
+        except ValueError:
+            return False
+        return isinstance(payload, dict) and payload.get("status") == expected
+
     health = get(base + "/healthz")
-    check("the site answers (/healthz)", not failed(health) and health.status_code == 200
-          and health.json().get("status") == "ok", _why(health))
+    check("the site answers (/healthz)", status_is(health, "ok"), _why(health))
     try:
         head = client.head(base + "/healthz")
         check("uptime monitors using HEAD see it up", head.status_code == 200, f"HTTP {head.status_code}")
@@ -52,8 +60,8 @@ def run_checks(base: str, redirects: list[str], client: httpx.Client) -> list[tu
         check("uptime monitors using HEAD see it up", False, type(error).__name__)
 
     ready = get(base + "/readyz")
-    check("database, schema and storage ready, and the invite gate in production (/readyz)", not failed(ready)
-          and ready.status_code == 200 and ready.json().get("status") == "ready", _why(ready))
+    check("database, schema and storage ready, and the invite gate in production (/readyz)",
+          status_is(ready, "ready"), _why(ready))
 
     secure = base.startswith("https://")
     check("the address is https", secure, base)
@@ -127,8 +135,15 @@ def main(argv=None) -> int:
     parser.add_argument("--redirect", action="append", default=[],
                         help="a domain that should forward to the app (root and www are both checked)")
     args = parser.parse_args(argv)
-    url = urlsplit(args.base)
-    if url.scheme not in ("http", "https") or not url.hostname or url.path not in ("", "/"):
+    try:
+        url = urlsplit(args.base)
+        port = url.port
+        valid = (url.scheme in ("http", "https") and url.hostname and url.path in ("", "/")
+                 and not (url.username or url.password or url.query or url.fragment)
+                 and not any(char in args.base for char in ("\\", "\r", "\n", "\t", " ")))
+    except ValueError:
+        valid = False
+    if not valid:
         parser.error("give the site's address only, like https://app.waffled.in")
 
     with httpx.Client(timeout=90, follow_redirects=False, trust_env=False) as client:

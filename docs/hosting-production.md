@@ -75,11 +75,10 @@ Supabase dashboard, then **New project**:
 - region: **South Asia (Mumbai)**. The app refuses to start on any other region.
 - database password: generate one and keep it in the password manager.
 
-Later steps need four values from it:
+Later steps need three values from it:
 
 - `SUPABASE_URL`: Settings, API, Project URL. **No** `/rest/v1` on the end.
 - `SUPABASE_ANON_KEY`: Settings, API, `anon` `public` key.
-- `SUPABASE_SERVICE_ROLE_KEY`: Settings, API, `service_role` key. Setup only (see step 6).
 - `DATABASE_URL`: Settings, Database, Connection string, URI, with the selector on
   **Session pooler** (port 5432, host `aws-0-ap-south-1.pooler.supabase.com`). Replace
   `[YOUR-PASSWORD]` and write `#` `[` `]` in it as `%23` `%5B` `%5D`.
@@ -180,7 +179,6 @@ SUPABASE_URL=            <- step 2
 SUPABASE_ANON_KEY=       <- step 2
 DATABASE_URL=            <- step 2
 PLANB_TOKEN_KEY=         <- the key just printed
-SUPABASE_SERVICE_ROLE_KEY=   <- step 2, for the setup commands below only
 SMTP_HOST=smtp.resend.com
 SMTP_PORT=587
 SMTP_USER=resend
@@ -204,8 +202,9 @@ Repeat `--creator-email` for anyone else who may create a workspace. Everyone el
 invite. Preflight should print a line starting `configuration checks passed`. The only expected
 complaint is the Google provider if step 8 is not done yet.
 
-Once it is running, delete the `SUPABASE_SERVICE_ROLE_KEY=` line from `.env.production`. The
-running app never uses it; only the setup commands do.
+Do not put `SUPABASE_SERVICE_ROLE_KEY` in `.env.production`. Migrations and pilot
+configuration use `DATABASE_URL` directly; they do not need an Auth admin key.
+Compose explicitly clears any inherited Auth admin key in the app container.
 
 ## Step 7: tell Supabase the address (you, 2 minutes)
 
@@ -289,8 +288,8 @@ $C run --rm app python scripts/setup_supabase.py   # applies any new migration; 
 $C up -d
 ```
 
-Then check `/readyz`. Migrations need the service-role key: add it back to `.env.production`
-for the setup command and remove it again afterwards.
+Then check `/readyz`. Migrations need schema-administration privileges on
+`DATABASE_URL`; they do not need a Supabase Auth service-role key.
 
 **Never** run `docker compose down -v`. The `-v` deletes the volumes: the raw capture
 archive and Caddy's certificates.

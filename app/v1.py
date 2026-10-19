@@ -16,16 +16,9 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from app import custom_checks, demo, google_sheets, rule_drafting
 from app.auth import CurrentUser, require_org, require_user, web_user
 from app.db import scoped_connection
+from app.request_limits import BODY_LIMITS, DEFAULT_BODY_LIMIT, RequestBodyLimitMiddleware
 
 _provider_cache = (0, False)
-
-_MB = 1024 * 1024
-# the largest body each route legitimately takes: a captured session, a brief sheet,
-# a stats report. every other route takes a small form or a little json.
-BODY_LIMITS = {"/api/check": 110 * _MB, "/report-import": 110 * _MB, "/api/report-import": 110 * _MB,
-               "/briefs": 12 * _MB, "/api/brief-upload": 12 * _MB}
-DEFAULT_BODY_LIMIT = 2 * _MB
-
 
 def google_enabled():
     global _provider_cache
@@ -42,6 +35,8 @@ def google_enabled():
 
 def register(app):
     from app import server as s
+    # Inside browser_sessions so even early refusals receive security headers.
+    app.add_middleware(RequestBodyLimitMiddleware)
 
     @app.api_route("/readyz", methods=["GET", "HEAD"])
     def readyz():
@@ -71,16 +66,6 @@ def register(app):
         # not rely on browser cookies. Origin is sent by modern browser POSTs.
         refused = None
         if request.method in ("POST", "PUT", "DELETE", "PATCH"):
-            # every handler reads its whole body into memory, and the free demo
-            # host has 512 mb. a 60 mb json body measurably pinned 120 mb more, so
-            # a few large requests would take the service down. refuse by the
-            # declared length before reading anything. (a body sent without a
-            # length is not caught here; the host's own request limit is the
-            # backstop for that.)
-            declared = request.headers.get("content-length", "")
-            limit = BODY_LIMITS.get(request.url.path, DEFAULT_BODY_LIMIT)
-            if declared.isdigit() and int(declared) > limit:
-                refused = JSONResponse({"detail": "that request is larger than this address accepts"}, status_code=413)
             origin = request.headers.get("origin")
             own = str(request.base_url).rstrip("/")
             trusted = s.os.environ.get("PLANB_BASE_URL", own).rstrip("/")

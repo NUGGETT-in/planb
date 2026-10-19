@@ -644,6 +644,10 @@ chrome.tabs.onActivated.addListener(async (info) => {
   // turned it off keeps it off. action links (unsubscribe, logout) are never
   // opened either way - see app/deeplinks.py.
   el("livelinks").checked = got.livelinks === undefined ? true : !!got.livelinks;
+  const networkChecksEnabled = PLANB_CONFIG.networkChecksEnabled !== false;
+  el("livelinks").disabled = !networkChecksEnabled;
+  el("livelinks-status").hidden = networkChecksEnabled;
+  if (!networkChecksEnabled) el("livelinks").checked = false;
   autocapture = got.autocapture === undefined ? PLANB_AUTOCAPTURE_DEFAULT : !!got.autocapture;
   el("autocapture").checked = autocapture;
   const bound = new URLSearchParams(window.location.search).get("tab");

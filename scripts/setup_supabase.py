@@ -40,7 +40,9 @@ def main() -> None:
              r".venv-win\Scripts\python.exe -m pip install -r requirements.txt")
     load_dotenv(ROOT / ".env")
 
-    needed = ("SUPABASE_URL", "SUPABASE_ANON_KEY", "SUPABASE_SERVICE_ROLE_KEY", "DATABASE_URL")
+    # Migrations use PostgreSQL directly, never the Auth admin API. Requiring an
+    # unused service-role key encouraged putting it in the production runtime.
+    needed = ("DATABASE_URL",)
     missing = [name for name in needed if not os.environ.get(name)]
     if missing:
         fail(f"{', '.join(missing)} not set. copy .env.example to .env and paste the "

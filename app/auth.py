@@ -80,13 +80,22 @@ def _verify(token: str) -> CurrentUser | None:
         )
     except httpx.HTTPError:
         raise SignInUnavailable from None
+    if response.status_code == 429 or response.status_code >= 500:
+        raise SignInUnavailable
     if response.status_code != 200:
         return None
-    body = response.json()
+    try:
+        body = response.json()
+    except ValueError:
+        raise SignInUnavailable from None
+    if not isinstance(body, dict) or not isinstance(body.get("id"), str) or not body["id"]:
+        raise SignInUnavailable
     return CurrentUser(user_id=body["id"], email=body.get("email", ""))
 
 
 def _refresh(refresh_token: str) -> dict | None:
+    if not token_shaped(refresh_token):
+        return None
     try:
         response = httpx.post(
             f"{SUPABASE_URL}/auth/v1/token?grant_type=refresh_token",
@@ -96,7 +105,17 @@ def _refresh(refresh_token: str) -> dict | None:
         )
     except httpx.HTTPError:
         raise SignInUnavailable from None
-    return response.json() if response.status_code == 200 else None
+    if response.status_code == 429 or response.status_code >= 500:
+        raise SignInUnavailable
+    if response.status_code != 200:
+        return None
+    try:
+        body = response.json()
+    except ValueError:
+        raise SignInUnavailable from None
+    if not isinstance(body, dict) or not all(token_shaped(body.get(key)) for key in ("access_token", "refresh_token")):
+        raise SignInUnavailable
+    return body
 
 
 def require_user(authorization: str | None = Header(default=None)) -> CurrentUser:

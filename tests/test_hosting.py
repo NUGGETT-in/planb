@@ -67,6 +67,12 @@ def test_the_helper_says_what_is_missing_without_printing_values(tmp_path):
     assert "supabase.co" not in str(no_database.value)
 
 
+def test_the_production_app_cannot_inherit_an_auth_admin_key():
+    import yaml
+    compose = yaml.safe_load((ROOT / "compose.production.yml").read_text(encoding="utf-8"))
+    assert compose["services"]["app"]["environment"]["SUPABASE_SERVICE_ROLE_KEY"] == ""
+
+
 
 # --- the production proxy and the post-deploy check ----------------------------
 
@@ -180,3 +186,26 @@ def test_the_post_deploy_check_only_takes_a_site_address():
     checker = _checker()
     with pytest.raises(SystemExit):
         checker.main(["https://app.example.test/login"])
+
+
+@pytest.mark.parametrize("payload", [b"<html>starting up</html>", b"null", b"[]", b'"ready"'])
+def test_the_post_deploy_check_reports_bad_probe_bodies_without_crashing(payload):
+    import httpx
+    checker = _checker()
+    with _fake_site() as healthy:
+        def respond(request):
+            if request.url.path in ("/healthz", "/readyz"):
+                return httpx.Response(200, content=payload)
+            return healthy.send(request)
+        with httpx.Client(transport=httpx.MockTransport(respond), follow_redirects=False) as client:
+            results = checker.run_checks("https://app.example.test", [], client)
+    failures = [name for name, ok, _ in results if not ok]
+    assert len(failures) == 2
+    assert all("/healthz" in name or "/readyz" in name for name in failures)
+
+
+@pytest.mark.parametrize("base", ["https://user:secret@app.example.test", "https://app.example.test?token=secret",
+                                  "https://app.example.test#secret", "https://app.example.test:wrong"])
+def test_the_post_deploy_check_refuses_credentials_queries_and_bad_ports(base):
+    with pytest.raises(SystemExit):
+        _checker().main([base])

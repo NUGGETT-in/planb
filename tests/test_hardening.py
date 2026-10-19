@@ -189,6 +189,36 @@ def test_a_refresh_that_cannot_reach_the_service_is_also_a_503(monkeypatch):
         assert c.get("/checks", follow_redirects=False).status_code == 503
 
 
+@pytest.mark.parametrize("status", [429, 500, 502, 503])
+def test_an_auth_http_outage_keeps_the_browser_session(monkeypatch, status):
+    monkeypatch.setattr(auth.httpx, "get", lambda *a, **k: httpx.Response(status))
+    with TestClient(server.app) as c:
+        c.cookies.set("sb-access-token", "existing.access.token")
+        c.cookies.set("sb-refresh-token", "existingrefresh")
+        response = c.get("/checks", follow_redirects=False)
+        assert response.status_code == 503
+        assert "set-cookie" not in response.headers
+
+
+@pytest.mark.parametrize("payload", [None, [], {}, {"id": ""}, {"id": 123}])
+def test_a_malformed_auth_success_is_an_outage_not_a_crash(monkeypatch, payload):
+    monkeypatch.setattr(auth.httpx, "get", lambda *a, **k: httpx.Response(200, json=payload))
+    with TestClient(server.app) as c:
+        response = c.get("/api/me", headers={"Authorization": "Bearer abc.def.ghi"})
+        assert response.status_code == 503
+
+
+@pytest.mark.parametrize("status,payload", [(503, None), (429, None), (200, {}), (200, {"access_token": "valid.token"})])
+def test_an_unavailable_refresh_does_not_clear_cookies(monkeypatch, status, payload):
+    monkeypatch.setattr(auth.httpx, "get", lambda *a, **k: httpx.Response(401))
+    monkeypatch.setattr(auth.httpx, "post", lambda *a, **k: httpx.Response(status, json=payload))
+    with TestClient(server.app) as c:
+        c.cookies.set("sb-refresh-token", "existingrefresh")
+        response = c.get("/checks", follow_redirects=False)
+        assert response.status_code == 503
+        assert "set-cookie" not in response.headers
+
+
 # --- probes, docs, headers -----------------------------------------------------
 
 def test_health_probes_answer_head_as_well_as_get():
@@ -283,6 +313,52 @@ def test_an_oversized_body_is_refused_before_anything_reads_it():
             response = c.post(path, content=too_big, headers={"Content-Type": "application/json"})
             assert response.status_code == 413, (path, response.status_code)
             assert "larger than this address accepts" in response.text
+
+
+def test_a_huge_declared_length_is_a_413_not_an_integer_conversion_error():
+    with TestClient(server.app) as c:
+        response = c.post("/auth/session", content=b"{}", headers={"Content-Length": "9" * 5000})
+    assert response.status_code == 413
+
+
+@pytest.mark.parametrize("declared", [None, "1"])
+def test_streamed_and_under_declared_bodies_stop_at_the_route_limit(monkeypatch, declared):
+    import asyncio
+    from app import request_limits
+    monkeypatch.setattr(request_limits, "DEFAULT_BODY_LIMIT", 32)
+    consumed = []
+
+    async def chunks():
+        for part in (b'{"unused":"', b"x" * 32, b"must not be consumed", b'"}'):
+            consumed.append(part)
+            yield part
+
+    async def run():
+        headers = {"Content-Type": "application/json"}
+        if declared:
+            headers["Content-Length"] = declared
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=server.app), base_url="http://testserver") as c:
+            return await c.post("/auth/session", content=chunks(), headers=headers)
+
+    response = asyncio.run(run())
+    assert response.status_code == 413
+    assert len(consumed) == 2, "stop reading as soon as bytes exceed the limit"
+    assert response.headers["x-frame-options"] == "DENY"
+
+
+def test_a_streamed_json_body_within_the_limit_still_reaches_the_handler(monkeypatch):
+    import asyncio
+
+    async def chunks():
+        yield b'{"access_token":"invalid",'
+        yield b'"refresh_token":"invalid"}'
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=server.app), base_url="http://testserver") as c:
+            return await c.post("/auth/session", content=chunks(), headers={"Content-Type": "application/json"})
+
+    monkeypatch.setattr(auth, "_verify", lambda token: None)
+    assert asyncio.run(run()).status_code == 401
 
 
 def test_the_upload_routes_take_more_but_still_have_a_ceiling():

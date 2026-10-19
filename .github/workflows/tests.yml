@@ -43,8 +43,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: build production image without secrets
         run: docker build -t planb-ci .
+      - name: audit installed container dependencies
+        run: |
+          python -m pip install pip-audit==2.10.1
+          docker run --rm planb-ci python -m pip freeze --all > /tmp/waffled-runtime.txt
+          python -m pip_audit --no-deps --disable-pip -r /tmp/waffled-runtime.txt
       - name: verify runtime imports and fail-closed production configuration
         run: |
           docker run --rm planb-ci python -c "from app.server import app; assert any(r.path == '/auth/recovery' for r in app.routes)"
