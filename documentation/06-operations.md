@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-462 tests across 28 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+474 tests across 28 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
@@ -95,12 +95,12 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_deeplinks.py`](../tests/test_deeplinks.py) | 38 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 19 | Automatic capture: the one-campaign buffer rule, the consent defaults, and that no part of the extension ever reloads a tab |
 | [`test_panel_render.py`](../tests/test_panel_render.py) | 8 | What the panel draws: the brief checks counted rather than repeated, an empty checklist saying why it is empty, and no finding ever filtered out |
-| [`test_invites.py`](../tests/test_invites.py) | 24 | Invite links: the token is unguessable and expires, an expired invite joins nobody, a bad link reveals nothing, the wrong signed-in person is refused, re-inviting replaces rather than stacks, acceptance is ordered, inviting an existing member is refused, only an admin can invite or change a role, the last admin cannot demote themselves, and mail failures are reported rather than swallowed |
+| [`test_invites.py`](../tests/test_invites.py) | 30 | Invite links: the token is unguessable and expires, an expired invite joins nobody, a bad link reveals nothing, the wrong signed-in person is refused, re-inviting replaces rather than stacks, signing up as an invited address without the link joins nothing (the 7 Oct takeover), opening the link before or after signing up joins, a forwarded link does not, anonymous callers cannot try tokens, inviting an existing member is refused, only an admin can invite or change a role, the last admin cannot demote themselves, and mail failures are reported rather than swallowed |
 | [`test_google_auth.py`](../tests/test_google_auth.py) | 11 | Google sign-in, callback safety and replacement of dead idle database connections before a request starts |
 | [`test_personalisation.py`](../tests/test_personalisation.py) | 15 | Placeholders read with MoEngage's own grammar: the real email that v1 wrongly blocked stays unblocked, comments, loops, auxiliary data and fallbacks are valid, broken syntax still blocks, unknown names and missing fallbacks warn |
 | [`test_brand.py`](../tests/test_brand.py) | 10 | The orange identity's non-negotiables: small orange text and the button label area pass WCAG AA contrast, the bright orange is never used for small text, the stylesheet is safe to include through Jinja, every page takes its logo from one place, and the sign-in page stays labelled and free of innerHTML |
 | [`test_pricing.py`](../tests/test_pricing.py) | 15 | What a catch was worth: sized on the account's own history, the median so one giant campaign cannot distort it, no figure at all without a basis, compliance rules left uncosted, and an acknowledged finding stops counting |
-| [`test_hosting.py`](../tests/test_hosting.py) | 14 | The free demo deployment: the Render blueprint satisfies the app's own production checks, is free-plan Docker on the port the image serves, changes only on a manual deploy, carries no secret and never the database admin key, and the helper that sets up the demo database refuses to touch the development one |
+| [`test_hosting.py`](../tests/test_hosting.py) | 20 | The free demo deployment: the Render blueprint satisfies the app's own production checks, is free-plan Docker on the port the image serves, changes only on a manual deploy, carries no secret and never the database admin key, and the helper that sets up the demo database refuses to touch the development one. The production proxy forwards each extra domain with its www and never a name the registries did not know, the guide checks exactly those domains, and `scripts/check_hosted.py` passes a healthy site and names what is wrong with a broken one |
 | [`test_hardening.py`](../tests/test_hardening.py) | 22 | Found by attacking the app before hosting: a null byte or an unusual character in a search, rule or sign-in token is refused instead of crashing the server, a sign-in outage is a 503 rather than a logout or a 500, every file the Dockerfile copies survives the `.dockerignore` (a stylesheet every page includes did not), health probes answer HEAD, the interactive API docs are off unless asked for, pages cannot be framed, HSTS only on https, every form control has an accessible name, and a request larger than a route legitimately takes is refused before it is read |
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
@@ -203,8 +203,9 @@ website session through the named waffled cookies; there is no separate extensio
 login. The website and extension must be in the same Chrome profile. See
 [extension architecture](05-extension.md) for the refresh and origin boundaries.
 
-Sensible whichever way: Google-verified emails make `accept_pending_invites`
-stronger, since it matches on a verified address.
+Invites are accepted by opening the invite link while signed in as the invited
+address (see `accept_invite`), whichever way the person signs in. An address alone,
+Google-verified or not, never joins anyone to an organisation.
 
 Sending an invite email is optional, and off until these are set. With none of
 them the invite still works: the team page shows a link to copy and says

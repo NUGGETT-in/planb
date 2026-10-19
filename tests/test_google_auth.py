@@ -99,13 +99,15 @@ def test_the_callback_page_posts_to_the_existing_session_door():
     assert "access_token, refresh_token" in page
 
 
-def test_a_google_sign_in_still_accepts_pending_invites(client, org):
-    """/auth/session runs accept_pending_invites, so an invited person joining
-    by google lands in the org that invited them rather than a new empty one.
-    google-verified emails are exactly what that matching wants."""
+def test_a_google_sign_in_still_accepts_the_invite_it_was_started_from(client, org):
+    """someone who opened an invite link and then chose google lands in the org
+    that invited them rather than a new empty one: /auth/session accepts the
+    link's token the invite page left in a cookie. it no longer accepts by
+    address alone (see test_invites)."""
     server = _read("app", "server.py")
     session_route = server.split('@app.post("/auth/session")')[1].split("@app.post")[0]
-    assert "accept_pending_invites" in session_route
+    assert "INVITE_COOKIE" in session_route and "_accept_invite" in session_route
+    assert "accept_pending_invites" not in session_route
 
 
 def test_the_callback_page_never_builds_its_error_with_innerhtml():

@@ -172,3 +172,118 @@ def test_the_helper_says_what_is_missing_without_printing_values(tmp_path):
         helper.load(empty)
     assert "no DATABASE_URL" in str(no_database.value)
     assert "supabase.co" not in str(no_database.value)
+
+
+
+# --- the production proxy and the post-deploy check ----------------------------
+
+def _redirect_hosts():
+    caddy = (ROOT / "deploy" / "Caddyfile").read_text(encoding="utf-8")
+    block = re.search(r"^([a-z0-9., -]+)\{\s*redir https://\{\$PLANB_DOMAIN\}\{uri\} permanent\s*\}",
+                      caddy, re.M)
+    assert block, "the Caddyfile must forward the extra domains to {$PLANB_DOMAIN}, keeping the path"
+    return [h.strip() for h in block.group(1).split(",") if h.strip()]
+
+
+def test_every_forwarding_domain_is_forwarded_with_its_www():
+    hosts = _redirect_hosts()
+    roots = [h for h in hosts if not h.startswith("www.")]
+    assert roots, "no forwarding domains"
+    for root in roots:
+        assert "www." + root in hosts, f"{root} is forwarded but www.{root} is not"
+    assert len(hosts) == len(set(hosts))
+
+
+def test_names_the_registries_did_not_know_are_not_in_the_proxy():
+    """caddy asks for a certificate for every name it serves; a name that does
+    not exist fails and retries forever. on 19 oct 2026 neither of these existed."""
+    hosts = _redirect_hosts()
+    for missing in ("usewaffled.com", "waffled.si"):
+        assert missing not in hosts and "www." + missing not in hosts
+
+
+def test_the_guide_checks_exactly_the_domains_the_proxy_forwards():
+    guide = (ROOT / "docs" / "hosting-production.md").read_text(encoding="utf-8")
+    command = next(line for line in guide.splitlines() if "check_hosted.py https://" in line)
+    checked = set(re.findall(r"--redirect (\S+)", command))
+    roots = {h for h in _redirect_hosts() if not h.startswith("www.")}
+    assert checked == roots, f"guide checks {sorted(checked)}, proxy forwards {sorted(roots)}"
+
+
+def _checker():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("check_hosted", ROOT / "scripts" / "check_hosted.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _fake_site(base="https://app.example.test", broken=()):
+    """a hosted waffled that behaves, except for whatever `broken` names."""
+    import io
+    import json as _json
+    import zipfile
+    import httpx
+
+    package = io.BytesIO()
+    with zipfile.ZipFile(package, "w") as z:
+        hosts = ["*://*.moengage.com/*", base + "/*"] + (["http://127.0.0.1:8321/*"] if "local" in broken else [])
+        z.writestr("manifest.json", _json.dumps({"host_permissions": hosts}))
+    secure = {"x-frame-options": "DENY", "content-security-policy": "frame-ancestors 'none'",
+              "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000"}
+
+    def respond(request):
+        url = request.url
+        if url.host != "app.example.test":
+            target = base + url.raw_path.decode()
+            if "query" in broken:
+                target = base + url.path
+            return httpx.Response(308, headers={"location": target})
+        if url.scheme == "http":
+            return httpx.Response(308, headers={"location": "https://app.example.test" + url.path})
+        path = url.path
+        if path == "/healthz":
+            return httpx.Response(200, json={"status": "ok"})
+        if path == "/readyz":
+            return httpx.Response(200, json={"status": "ready"})
+        if path == "/login":
+            return httpx.Response(200, text="<h1>sign in</h1>", headers=secure)
+        if path in ("/docs", "/redoc", "/openapi.json"):
+            return httpx.Response(200 if "docs" in broken else 404)
+        if path == "/checks":
+            return httpx.Response(303, headers={"location": "/login"})
+        if path == "/extension/download":
+            return httpx.Response(200, content=package.getvalue())
+        if path == "/api/custom-checks" and request.method == "POST":
+            return httpx.Response(401 if "size" in broken else 413)
+        return httpx.Response(404)
+    return httpx.Client(transport=httpx.MockTransport(respond), follow_redirects=False)
+
+
+def test_the_post_deploy_check_passes_a_healthy_site():
+    checker = _checker()
+    with _fake_site() as client:
+        results = checker.run_checks("https://app.example.test", ["example.org"], client)
+    failed = [name for name, ok, _ in results if not ok]
+    assert not failed, failed
+    assert any("www.example.org" in name for name, _, _ in results), "www is checked too"
+
+
+@pytest.mark.parametrize("broken,expected", [
+    ("docs", "api map /docs is hidden"),
+    ("query", "https://example.org forwards to the app, keeping path and query"),
+    ("local", "the extension cannot reach a laptop's local server"),
+    ("size", "an oversized request is refused before it is read"),
+])
+def test_the_post_deploy_check_names_what_is_wrong(broken, expected):
+    checker = _checker()
+    with _fake_site(broken=(broken,)) as client:
+        results = checker.run_checks("https://app.example.test", ["example.org"], client)
+    failed = [name for name, ok, _ in results if not ok]
+    assert expected in failed, failed
+
+
+def test_the_post_deploy_check_only_takes_a_site_address():
+    checker = _checker()
+    with pytest.raises(SystemExit):
+        checker.main(["https://app.example.test/login"])

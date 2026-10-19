@@ -67,8 +67,9 @@
     {% else %}
       <a class="button" href="/login">sign in or create an account</a>
       <p class="note" style="margin-top:14px">use <strong>{{ invite.email }}</strong>. the
-      invitation is matched to that address, so signing in with a different one will not
-      join you to {{ invite.org_name }}.</p>
+      invitation is for that address, so signing in with a different one will not
+      join you to {{ invite.org_name }}. if you confirm your email on another device,
+      open this invitation link again there once you are signed in.</p>
     {% endif %}
   {% endif %}
 </div>
