@@ -2,8 +2,8 @@
 
 The planned production deployment: **`https://app.waffled.in`**, on one small server in AWS Mumbai
 (ap-south-1), with its own production Supabase project, also in Mumbai. The other domains
-forward to it. This is the setup customer data is allowed on. The free Render site
-(`docs/hosting-free-demo.md`) is not.
+forward to it. This is the setup customer data is allowed on. (The free Render demo that
+ran on the development database was removed on 19 Oct 2026.)
 
 Everything needed is already in the repo: the `Dockerfile`, `compose.production.yml`,
 `deploy/Caddyfile` (automatic HTTPS) and `deploy/production.env.example`. The short
@@ -102,8 +102,7 @@ have one.
 4. Authentication, Providers, Email: switch **Confirm email** on.
 5. Authentication, Rate limits: raise the email limit if a pilot will invite many people at once.
 
-Do the same SMTP setup and **Confirm email** on the development project too, because the
-Render demo uses it.
+Doing the same on the development project is optional: nothing public uses it any more.
 
 ## Step 4: the server (you, 15 minutes)
 
@@ -318,7 +317,4 @@ archive and Caddy's certificates.
 
 ## Afterwards
 
-- The Render demo (`planb-6je2.onrender.com`) can be deleted in the Render dashboard, or
-  kept for internal testing. It still runs on the development database in Singapore, so it
-  is never for customer data.
 - `usewaffled.com` and `waffled.si`: once their registries know them, they join step 10.
