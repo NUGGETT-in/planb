@@ -1,15 +1,19 @@
 """
 run one of our scripts against a different env file, without touching .env.
 
-the demo site has its own Supabase project (the production-mode app refuses to
+production has its own Supabase project (the production-mode app refuses to
 start without an invite-only gate that would stop this repo's test suite from
 creating its users, so it cannot share the development database). the setup
-scripts read .env by default, so pointing them at the demo project used to mean
+scripts read .env by default, so pointing them at another project used to mean
 editing .env and hoping to remember to put it back. this loads a named file
-instead:
+instead, for example a private `.env.production-admin` on the laptop that holds
+the production project's setup values:
 
-    .venv-win\\Scripts\\python.exe scripts/run_with_env.py .env.demo scripts/setup_supabase.py
-    .venv-win\\Scripts\\python.exe scripts/run_with_env.py .env.demo scripts/configure_pilot.py --creator-email you@company.com
+    .venv-win\\Scripts\\python.exe scripts/run_with_env.py .env.production-admin scripts/setup_supabase.py
+    .venv-win\\Scripts\\python.exe scripts/run_with_env.py .env.production-admin scripts/configure_pilot.py --creator-email you@company.com
+
+on the server the same commands run inside the container instead (see
+docs/hosting-production.md); this is for running them from a laptop.
 
 two protections, both about the same mistake. `configure_pilot.py` switches on
 the invite-only gate, and on the development database that makes every test
@@ -37,7 +41,7 @@ def database_identity(url: str) -> tuple[str, str]:
 
 def load(path: Path) -> dict:
     if not path.is_file():
-        raise SystemExit(f"{path.name} does not exist. copy deploy/demo.env.example to {path.name} first.")
+        raise SystemExit(f"{path.name} does not exist. copy deploy/production.env.example to {path.name} and fill it in first.")
     values = {k: v for k, v in dotenv_values(path).items() if v not in (None, "")}
     if not values.get("DATABASE_URL"):
         raise SystemExit(f"{path.name} has no DATABASE_URL yet.")

@@ -92,9 +92,10 @@ concurrent use and upload sizes before accepting a production capacity target.
 | 10 | Team + deployment operator | Upgrade production to Pro, monitor /readyz, disk/DB usage and errors; perform expected-load test and rollback rehearsal | Paid plan and monitoring verified; performance target and rollback evidence recorded |
 | 11 | Team | Invite a small pilot, with support owner and explicitly accepted coverage | All preceding gates passed or scope narrowed explicitly |
 
-Do not delete the old Render service until the new hosted workflow and any needed
-data migration are verified. Do not copy test users or customer captures to the new
-project without an explicit migration plan.
+The temporary Render demo was retired on 19 October 2026 at the owner's request, before
+this workflow was verified: until the Mumbai server is live there is no hosted copy, and
+demos run locally. Do not copy test users or captures from the development project to the
+new one without an explicit migration plan.
 
 ## References
 
