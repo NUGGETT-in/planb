@@ -44,6 +44,13 @@ def register(app):
         ready = readiness()
         return JSONResponse({"status": "ready" if ready else "unavailable"}, status_code=200 if ready else 503)
 
+    @app.get("/about")
+    @app.get("/privacy")
+    def public_information(request: Request):
+        return s.templates.TemplateResponse(request, "public_information.html", {
+            "privacy": request.url.path == "/privacy",
+        })
+
     @app.get("/auth/recovery")
     def recovery_page(request: Request):
         from app.auth import SUPABASE_URL, SUPABASE_ANON_KEY
@@ -81,7 +88,8 @@ def register(app):
         elif refused is None and getattr(request.state, "clear_session", False):
             s.clear_session_cookies(response)
         response.headers["X-Content-Type-Options"] = "nosniff"
-        response.headers["Referrer-Policy"] = "same-origin"
+        # Google's origin-restricted Picker key needs the app origin, never the callback query.
+        response.headers["Referrer-Policy"] = "strict-origin" if request.url.path == "/auth/callback" else "same-origin"
         response.headers["Cache-Control"] = "no-store"
         # nothing here is meant to be shown inside another site's frame, so a
         # page that lays an invisible waffled over a decoy cannot trick a click.
@@ -120,7 +128,7 @@ def register(app):
                     message = str(exc)
         return s.templates.TemplateResponse(request, "connections.html", {
             **s._nav(user, org_id), "active": "connections", "connection": connection,
-            "files": files, "problem": message, "google_enabled": google_enabled(),
+            "files": files, "problem": message, "google_enabled": google_enabled(), "picker": google_sheets.picker_enabled(),
             "next_page": urlencode({"page_token": next_page}) if next_page else "",
         })
 
@@ -132,11 +140,15 @@ def register(app):
         if not google_enabled():
             return error(request, "google is not enabled yet. follow the setup steps on the connections page", 503)
         from app.auth import SUPABASE_URL
+        try:
+            google_sheets.picker_config()
+        except ValueError as exc:
+            return error(request, str(exc), 503)
         nonce = secrets.token_urlsafe(32)
         base = s.os.environ.get("PLANB_BASE_URL", str(request.base_url).rstrip("/"))
         back = base + "/auth/callback?" + urlencode({"flow": "sheets", "nonce": nonce})
         target = SUPABASE_URL + "/auth/v1/authorize?" + urlencode({"provider": "google", "redirect_to": back,
-                    "scopes": "openid email profile " + google_sheets.SCOPE, "prompt": "consent"})
+                    "scopes": "openid email profile " + google_sheets.requested_scope(), "prompt": "consent"})
         response = RedirectResponse(target, status_code=303)
         response.set_cookie("planb-google-state", google_sheets.seal_state(user.id, nonce), httponly=True,
                             samesite="lax", secure=s.os.environ.get("ENV") == "production", max_age=600, path="/")
@@ -148,6 +160,9 @@ def register(app):
             raise HTTPException(401, "sign in to waffled again before connecting google")
         try:
             state = google_sheets.read_state(request.cookies.get("planb-google-state", ""))
+            picker = google_sheets.picker_config()
+            if state.get("scope", google_sheets.SCOPE) != google_sheets.requested_scope():
+                raise ValueError("google permissions changed. start connect google again")
             if state["user_id"] != user.id or not hmac.compare_digest(state["nonce"], str(payload.get("nonce", ""))):
                 raise ValueError("this google response does not belong to your connection request")
             from app.auth import _verify
@@ -161,7 +176,7 @@ def register(app):
                 google_sheets.connect(conn, user, token)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
-        response = JSONResponse({"ok": True})
+        response = JSONResponse({"ok": True, "picker": picker})
         response.delete_cookie("planb-google-state", path="/")
         return response
 

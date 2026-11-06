@@ -128,6 +128,8 @@ def _fake_site(base="https://app.example.test", broken=()):
     with zipfile.ZipFile(package, "w") as z:
         hosts = ["*://*.moengage.com/*", base + "/*"] + (["http://127.0.0.1:8321/*"] if "local" in broken else [])
         z.writestr("manifest.json", _json.dumps({"host_permissions": hosts}))
+        config = {} if "unsafe_links" in broken else {"networkChecksEnabled": False}
+        z.writestr("config.js", "const PLANB_CONFIG = " + _json.dumps(config) + ";\n")
     secure = {"x-frame-options": "DENY", "content-security-policy": "frame-ancestors 'none'",
               "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000"}
 
@@ -173,6 +175,7 @@ def test_the_post_deploy_check_passes_a_healthy_site():
     ("query", "https://example.org forwards to the app, keeping path and query"),
     ("local", "the extension cannot reach a laptop's local server"),
     ("size", "an oversized request is refused before it is read"),
+    ("unsafe_links", "the hosted extension disables server-side live link fetching"),
 ])
 def test_the_post_deploy_check_names_what_is_wrong(broken, expected):
     checker = _checker()

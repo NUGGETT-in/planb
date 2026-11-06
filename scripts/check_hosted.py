@@ -94,12 +94,24 @@ def run_checks(base: str, redirects: list[str], client: httpx.Client) -> list[tu
         check("the extension downloads", False, _why(package))
     else:
         try:
-            manifest = json.loads(zipfile.ZipFile(io.BytesIO(package.content)).read("manifest.json"))
+            archive = zipfile.ZipFile(io.BytesIO(package.content))
+            manifest = json.loads(archive.read("manifest.json"))
             hosts = manifest.get("host_permissions", [])
             check("the extension downloads", True)
             check("the extension is packaged for this address", f"{base}/*" in hosts, ", ".join(hosts))
             check("the extension cannot reach a laptop's local server",
                   not any("localhost" in h or "127.0.0.1" in h for h in hosts), ", ".join(hosts))
+            # Older packages enabled server-side URL fetching on the shared host.
+            # Check the generated data, never execute the downloaded JavaScript.
+            try:
+                source = archive.read("config.js").decode("utf-8")
+                prefix = "const PLANB_CONFIG = "
+                config = json.JSONDecoder().raw_decode(source[len(prefix):])[0] if source.startswith(prefix) else {}
+                safe_links = isinstance(config, dict) and config.get("networkChecksEnabled") is False
+            except (KeyError, ValueError):
+                safe_links = False
+            check("the hosted extension disables server-side live link fetching", safe_links,
+                  "downloaded config must explicitly set networkChecksEnabled to false")
         except (zipfile.BadZipFile, KeyError, ValueError) as error:
             check("the extension downloads", False, f"not a valid extension package ({type(error).__name__})")
 

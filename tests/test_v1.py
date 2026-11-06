@@ -95,10 +95,31 @@ def test_google_state_tampering_and_expiry(monkeypatch):
     stable = Fernet(Fernet.generate_key())
     monkeypatch.setattr(gs, "cipher", lambda: stable)
     sealed = gs.seal_state("u", "nonce")
-    assert gs.read_state(sealed) == {"user_id": "u", "nonce": "nonce"}
+    assert gs.read_state(sealed) == {"user_id": "u", "nonce": "nonce", "scope": gs.requested_scope()}
     for invalid in [sealed[:-3] + "abc", "", stable.encrypt_at_time(b'{}', 1).decode()]:
         with pytest.raises(ValueError):
             gs.read_state(invalid)
+
+
+def test_picker_mode_requires_complete_config_and_fresh_grant(monkeypatch):
+    from datetime import timedelta
+    from unittest.mock import Mock
+    monkeypatch.setenv("WAFFLED_PICKER_PROJECT_NUMBER", "123")
+    monkeypatch.delenv("WAFFLED_PICKER_BROWSER_KEY", raising=False)
+    with pytest.raises(ValueError, match="incomplete"):
+        gs.picker_config()
+    monkeypatch.setenv("WAFFLED_PICKER_BROWSER_KEY", "demo-browser-key")
+    assert gs.picker_config()["appId"] == "123"
+    assert gs.requested_scope() == "https://www.googleapis.com/auth/drive.file"
+    conn = Mock()
+    connection = {"encrypted_token": "old-broad-grant", "expires_at": datetime.now(timezone.utc) + timedelta(minutes=5)}
+    conn.execute.return_value.fetchone.return_value = connection
+    with pytest.raises(ValueError, match="reconnect"):
+        gs.access_token(conn, "user")
+    stable = Fernet(Fernet.generate_key())
+    monkeypatch.setattr(gs, "cipher", lambda: stable)
+    connection["encrypted_token"] = "file1:" + stable.encrypt(b"selected-files").decode()
+    assert gs.access_token(conn, "user") == "selected-files"
 
 
 def test_google_list_only_uses_readonly_endpoint(monkeypatch):

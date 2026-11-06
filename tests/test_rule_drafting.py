@@ -151,6 +151,24 @@ def test_two_malformed_replies_are_reported_not_guessed_around(monkeypatch):
     assert len(left) == 1, "exactly two attempts, never a third"
 
 
+@pytest.mark.parametrize("statuses", [(503, 200), (200, 503)])
+def test_outages_and_invalid_json_share_one_retry_budget(monkeypatch, statuses):
+    real = httpx.Client
+    calls = []
+    def respond(request):
+        calls.append(request)
+        assert request.extensions["timeout"]["read"] == 30
+        return httpx.Response(statuses[len(calls) - 1], content=b"invalid json")
+    monkeypatch.setattr(rd.httpx, "Client", lambda **kw: real(transport=httpx.MockTransport(respond), **kw))
+    monkeypatch.setattr(rd, "sleep", lambda seconds: None)
+    with pytest.raises(ValueError):
+        rd.draft_rule("require terms in sms")
+    assert len(calls) == 2
+    assert rd._slots.acquire(False) and rd._slots.acquire(False)
+    rd._slots.release()
+    rd._slots.release()
+
+
 @pytest.mark.parametrize("url", ["http://example.com", "https://127.0.0.1", "http://user:secret@localhost", "http://localhost?secret=x"])
 def test_local_provider_cannot_send_to_external_server(monkeypatch, url):
     monkeypatch.setenv("WAFFLED_RULE_LLM_URL", url)

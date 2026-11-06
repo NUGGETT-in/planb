@@ -10,10 +10,11 @@
   {% if connection.connected %}
     <p>{{ connection.email }}</p>
     <p class="muted">read access is active. select a sheet below to save a snapshot with every tab preserved.</p>
+    {% if picker %}<form action="/connections/google/start" method="post"><button>choose another sheet</button></form>{% endif %}
     <form action="/connections/google/disconnect" method="post"><button class="secondary">disconnect google</button></form>
   {% else %}
     <p>read private sheets using your own Google account.</p>
-    <p class="muted">connect with the same email you use for waffled. access is read-only and lasts about 50 minutes; reconnect when needed.</p>
+    <p class="muted">connect with the same email you use for waffled. {% if picker %}Google grants per-file access to sheets you select. waffled reads them to make snapshots. access lasts about 50 minutes;{% else %}access is read-only and lasts about 50 minutes;{% endif %} reconnect when needed.</p>
     {% if connection.expired %}<p class="notice">your Google access has expired. reconnect to load a new snapshot.</p>{% endif %}
     <form action="/connections/google/start" method="post"><button {% if not google_enabled %}disabled{% endif %}>connect google →</button></form>
   {% endif %}
@@ -42,7 +43,7 @@
 {% endif %}
 {% if problem %}<p class="notice" role="alert">{{ problem }}</p>{% endif %}
 {% if connection.connected %}
-<div class="section-heading"><h2>your spreadsheets</h2><a href="/connections">refresh list</a></div>
+<div class="section-heading"><h2>{{ 'selected spreadsheets' if picker else 'your spreadsheets' }}</h2><a href="/connections">refresh list</a></div>
 <div class="card">
 {% if files %}<table><tr><th>sheet</th><th>last changed</th><th></th></tr>
 {% for sheet in files %}<tr><td><b>{{ sheet.name }}</b></td><td class="muted">{{ sheet.modifiedTime[:10] }}</td><td><form method="post" action="/connections/google/import"><input type="hidden" name="sheet_id" value="{{ sheet.id }}"><button class="small">load snapshot</button></form></td></tr>{% endfor %}</table>
