@@ -58,3 +58,5 @@ variables, and troubleshooting.
   here, including this folder.
 
 - [10-launch.md](10-launch.md): invited pilot deployment, Google setup, acceptance and September launch gates.
+
+External tester preparation is in [`../docs/external-pilot-test-pack.md`](../docs/external-pilot-test-pack.md). The pack records the current release gates and is not a production approval; complete its checklist before inviting testers to use company data.

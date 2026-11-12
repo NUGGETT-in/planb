@@ -164,7 +164,11 @@ async function refresh() {
     sayFreshness(stamp ? "a newer draft or template was captured. run the checks for an updated verdict." : "waiting for this campaign's draft.");
   }
   lastCaptureStamp = stamp;
-  el("run").disabled = !signedIn || checking || sheetBusy || !planbNewestDraft(list);
+  // Keep the CTA actionable when a prerequisite is missing: a click explains
+  // what to do instead of leaving a disabled control with no explanation.
+  el("run").disabled = checking || sheetBusy;
+  el("run").title = !signedIn ? "sign in on the waffled website first"
+    : !planbNewestDraft(list) ? "open a saved MoEngage campaign to capture its draft first" : "";
   el("clear").disabled = checking || !list.length;
 }
 
@@ -182,7 +186,7 @@ function toHar(list) {
   return {
     log: {
       version: "1.2",
-      creator: { name: "waffled extension", version: "0.2.7" },
+      creator: { name: "waffled extension", version: "0.2.8" },
       entries: list.map((e) => ({
         request: { method: "GET", url: e.url, headers: [] },
         response: {
@@ -467,7 +471,15 @@ el("clear").addEventListener("click", async () => {
 });
 
 el("run").addEventListener("click", async () => {
-  if (checking || sheetBusy || !signedIn) return;
+  if (checking || sheetBusy) return;
+  if (!signedIn) {
+    el("error").textContent = "sign in on the waffled website in this Chrome profile, then return here.";
+    return;
+  }
+  if (!planbNewestDraft(await captures())) {
+    sayFreshness("open a saved MoEngage campaign to capture its draft. New campaign creation screens cannot be checked yet.");
+    return;
+  }
   checking = true;
   el("run").disabled = true;
   el("error").textContent = "";
@@ -534,8 +546,8 @@ function setSignedOut(message) {
   clearResult();
   el("loginview").hidden = false;
   el("sessionview").hidden = true;
-  el("login-error").textContent = message || "sign in on the waffled website in this Chrome profile. this panel will connect automatically.";
-  el("run").disabled = true;
+  el("login-error").textContent = message || "sign in on the waffled website in this Chrome profile. click reconnect to open sign-in.";
+  el("run").disabled = checking || sheetBusy;
 }
 
 function setSignedIn(me) {
@@ -595,7 +607,15 @@ el("openweb").addEventListener("click", (event) => {
   event.preventDefault();
   chrome.tabs.create({ url: currentServer() + "/" });
 });
-el("reconnect").addEventListener("click", bootAuth);
+el("reconnect").addEventListener("click", async () => {
+  try {
+    await bootAuth();
+    if (signedIn) return;
+    await chrome.tabs.create({ url: currentServer() + "/login" });
+  } catch (error) {
+    el("login-error").textContent = "could not open sign-in: " + error.message;
+  }
+});
 el("org-select").addEventListener("change", async () => {
   try {
     const reply = await chrome.runtime.sendMessage({ type: "planb_select_org", orgId: el("org-select").value });

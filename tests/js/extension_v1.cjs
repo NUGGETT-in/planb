@@ -511,13 +511,30 @@ test('template metadata requested before the draft is retained for backend selec
   assert.equal(h.chrome.storage.session.data.cap_7.length, 2);
 });
 
-test('website logout removes the old account view', async () => {
+test('website logout leaves Run explanatory and reconnect opens website sign-in', async () => {
   const h = await panelHarness();
   h.cookieJar.clear();
+  const opened = [];
+  h.chrome.tabs.create = async (options) => { opened.push(options.url); };
   await h.chrome.cookies.onChanged.emit({ cookie: { name: 'sb-refresh-token', domain: '127.0.0.1' }, cause: 'explicit', removed: true });
   await new Promise((r) => setTimeout(r, 250));
   assert.equal(h.get('loginview').hidden, false); assert.equal(h.get('sessionview').hidden, true);
-  assert.equal(h.get('run').disabled, true);
+  assert.equal(h.get('run').disabled, false);
+  await h.click('run');
+  assert.match(h.get('error').textContent, /sign in on the waffled website/);
+  assert.equal(h.submitted.length, 0);
+  await h.click('reconnect');
+  assert.deepEqual(opened, [SERVER + '/login']);
+});
+
+test('Run explains that a saved campaign draft is required', async () => {
+  const h = await panelHarness();
+  await h.chrome.storage.session.remove('cap_7');
+  await h.settle();
+  assert.equal(h.get('run').disabled, false);
+  await h.click('run');
+  assert.match(h.get('step').textContent, /open a saved MoEngage campaign/);
+  assert.equal(h.submitted.length, 0);
 });
 
 test('running the checks never reloads the tab', async () => {
