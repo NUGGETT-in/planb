@@ -17,8 +17,10 @@ and www) landing on the app with its path and query intact.
 """
 
 import argparse
+import http.client
 import io
 import json
+import ssl
 import sys
 import zipfile
 from urllib.parse import urlsplit
@@ -120,7 +122,13 @@ def run_checks(base: str, redirects: list[str], client: httpx.Client) -> list[tu
                           headers={"Content-Type": "application/json"})
         check("an oversized request is refused before it is read", big.status_code == 413, f"HTTP {big.status_code}")
     except httpx.HTTPError as error:
-        check("an oversized request is refused before it is read", False, type(error).__name__)
+        try:
+            status = _declared_oversize_probe(base)
+            check("an oversized request is refused before it is read", status == 413,
+                  f"header-only retry after {type(error).__name__}: HTTP {status}")
+        except (OSError, http.client.HTTPException) as retry_error:
+            check("an oversized request is refused before it is read", False,
+                  f"{type(error).__name__}; header-only retry: {type(retry_error).__name__}")
 
     for domain in redirects:
         for host in (domain, "www." + domain):
@@ -139,6 +147,26 @@ def _why(response) -> str:
         # a certificate problem or an unresolvable name lands here
         return type(response).__name__ + (": " + str(response)[:120] if str(response) else "")
     return f"HTTP {response.status_code}"
+
+
+def _declared_oversize_probe(base: str) -> int:
+    """Verify the host rejects an over-limit request from its length header."""
+    url = urlsplit(base)
+    connection_type = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
+    kwargs = {"timeout": 20}
+    if url.scheme == "https":
+        kwargs["context"] = ssl.create_default_context()
+    connection = connection_type(url.hostname, url.port, **kwargs)
+    try:
+        connection.putrequest("POST", "/api/custom-checks")
+        connection.putheader("Content-Type", "application/json")
+        connection.putheader("Content-Length", str(3 * 1024 * 1024))
+        connection.endheaders()
+        response = connection.getresponse()
+        response.read(1024)
+        return response.status
+    finally:
+        connection.close()
 
 
 def main(argv=None) -> int:

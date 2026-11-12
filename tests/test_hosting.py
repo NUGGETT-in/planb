@@ -170,6 +170,24 @@ def test_the_post_deploy_check_passes_a_healthy_site():
     assert any("www.example.org" in name for name, _, _ in results), "www is checked too"
 
 
+@pytest.mark.parametrize("retry_status,expected_failure", [(413, False), (502, True)])
+def test_the_post_deploy_check_retries_size_probe_after_proxy_disconnect(monkeypatch, retry_status, expected_failure):
+    import httpx
+    checker = _checker()
+    with _fake_site() as client:
+        class DisconnectOnLargeRequest:
+            def __getattr__(self, name):
+                return getattr(client, name)
+
+            def post(self, *args, **kwargs):
+                raise httpx.RemoteProtocolError("proxy closed the oversized upload")
+
+        monkeypatch.setattr(checker, "_declared_oversize_probe", lambda base: retry_status)
+        results = checker.run_checks("https://app.example.test", [], DisconnectOnLargeRequest())
+    failures = [name for name, ok, _ in results if not ok]
+    assert ("an oversized request is refused before it is read" in failures) is expected_failure
+
+
 @pytest.mark.parametrize("broken,expected", [
     ("docs", "api map /docs is hidden"),
     ("query", "https://example.org forwards to the app, keeping path and query"),
