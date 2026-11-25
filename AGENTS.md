@@ -8,8 +8,10 @@ For Cursor, Codex, Claude and any other AI coding tool working in this repo.
 
 Every change is a pull request with exactly one of two labels.
 
-- **green**: how waffled looks, reads and flows. templates, styles, copy, error and empty states, new pages that show data the app already has, the order of steps in a flow, docs. ships when pavan approves the look, `pytest -q` passes, and an AI code review finds nothing serious. prasad or misha review afterwards.
-- **red**: anything a mistake would turn into a customer problem. the database and migrations, extension capture and permissions, sign-in and who can see what, the moengage and google connections, the check engine and how verdicts are decided, security, keys, hosting, CI. does not merge until prasad or misha approve it.
+Pavan approves every merge. Prasad and Misha advise: they are tagged on red changes and can comment or ask for an undo, but nothing waits for them.
+
+- **green**: how waffled looks, reads and flows. templates, styles, copy, error and empty states, new pages that show data the app already has, the order of steps in a flow, docs. ships when pavan approves the look, `pytest -q` passes, and an AI code review finds nothing serious.
+- **red**: anything a mistake would turn into a customer problem. the database and migrations, extension capture and permissions, sign-in and who can see what, the moengage and google connections, the check engine and how verdicts are decided, security, keys, hosting, CI. before pavan approves, the pull request must carry a plain-language note: what could break, who would notice, and how to undo it. a deeper AI review, a local run, and @prasad-debugs or @mishanuggett tagged for visibility.
 
 If a change is unclear, it is red. `.github/red-zone.txt` lists the red files, and the `zone check` workflow fails a green pull request that touches one.
 
@@ -17,7 +19,7 @@ If a change is unclear, it is red. `.github/red-zone.txt` lists the red files, a
 
 Each laptop's `.env` points at the shared hosted supabase project, which also holds real data.
 
-- never run `scripts/setup_supabase.py`, the database test suite, or a migration against it. write database changes into a red pull request; prasad or misha apply them.
+- never run `scripts/setup_supabase.py`, the database test suite, or a migration against it as a side effect. a database change goes into a red pull request, and is applied once, deliberately, after pavan approves it and after checking that supabase's daily backup exists.
 - name test accounts so they are easy to find and delete, for example `pavan+test-01@...`.
 
 ## before opening a pull request

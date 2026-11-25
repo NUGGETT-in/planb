@@ -10,7 +10,12 @@
 
 <!-- add the matching label too. the zone check reads the label, not this box. -->
 - [ ] green: looks, wording or flow only. ships after checks pass and pavan approves
-- [ ] red: touches the database, extension capture, sign-in, connections, the check engine, security or hosting. needs prasad or misha
+- [ ] red: touches the database, extension capture, sign-in, connections, the check engine, security or hosting. pavan approves after reading the risk note below
+
+## risk note (red only)
+
+<!-- what could break, who would notice, how to undo it -->
+
 
 ## screenshots
 
