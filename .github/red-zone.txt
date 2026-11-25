@@ -1,0 +1,43 @@
+# files where a mistake becomes a customer problem. a pull request touching any
+# of these must carry the `red` label and an approval from prasad or misha.
+# a line ending in / covers everything under that folder; other lines are
+# shell-style patterns matched against the whole path.
+
+# database
+supabase/
+app/db.py
+app/store.py
+app/residency.py
+
+# sign-in, accounts, who can see what
+app/auth.py
+app/identity.py
+app/mailer.py
+
+# capture and the check engine
+extension/
+app/har_parser.py
+app/extraction.py
+app/collector.py
+app/check_engine.py
+app/custom_checks.py
+app/rule_drafting.py
+rulepacks/
+rulesets/
+
+# connections to customer systems
+app/google_sheets.py
+app/brief_drive.py
+
+# hosting, security, the safety net itself
+app/deployment.py
+app/request_limits.py
+Dockerfile
+compose*.yml
+deploy/
+requirements.txt
+scripts/
+.github/
+tests/conftest.py
+CLAUDE.md
+AGENTS.md

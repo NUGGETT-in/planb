@@ -1,0 +1,64 @@
+name: zone check
+
+# every pull request carries exactly one of the `green` or `red` labels.
+# green may not touch a file listed in .github/red-zone.txt; red needs an
+# approval from prasad or misha before it merges. see AGENTS.md.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+
+jobs:
+  zone:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: compare the zone label with the files changed
+        env:
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 - <<'PY'
+          import fnmatch, os, subprocess, sys
+
+          labels = {l for l in os.environ["LABELS"].split(",") if l}
+          diff = subprocess.run(
+              ["git", "diff", "--name-only", f'{os.environ["BASE_SHA"]}...{os.environ["HEAD_SHA"]}'],
+              capture_output=True, text=True, check=True,
+          ).stdout.split()
+          patterns = [
+              line.strip() for line in open(".github/red-zone.txt")
+              if line.strip() and not line.lstrip().startswith("#")
+          ]
+
+          def is_red(path):
+              return any(
+                  path.startswith(p) if p.endswith("/") else fnmatch.fnmatch(path, p)
+                  for p in patterns
+              )
+
+          red_files = [f for f in diff if is_red(f)]
+
+          if {"green", "red"} <= labels:
+              sys.exit("this pull request has both labels. keep one: green or red.")
+          if "red" in labels:
+              print("red: needs an approval from prasad or misha before merging.")
+              for f in red_files:
+                  print(f"  red-zone file: {f}")
+              sys.exit(0)
+          if "green" in labels:
+              if red_files:
+                  print("labelled green, but these files are in the red zone:")
+                  for f in red_files:
+                      print(f"  {f}")
+                  sys.exit("relabel it red, or take these changes out.")
+              print("green: no red-zone files changed.")
+              sys.exit(0)
+          sys.exit("add a `green` or `red` label. see AGENTS.md.")
+          PY
