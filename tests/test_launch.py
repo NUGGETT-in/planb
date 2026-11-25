@@ -71,14 +71,17 @@ def test_production_rejects_missing_key_and_region_override(monkeypatch, tmp_pat
 
 
 @pytest.mark.parametrize("value", [None, "0", "true", ""])
-def test_production_cannot_omit_or_disable_the_pilot_gate(monkeypatch, value):
+def test_production_allows_open_signups_but_rejects_unclear_gate_values(monkeypatch, value):
     monkeypatch.setenv("ENV", "production")
     if value is None:
         monkeypatch.delenv("PLANB_INVITE_ONLY", raising=False)
     else:
         monkeypatch.setenv("PLANB_INVITE_ONLY", value)
-    with pytest.raises(ValueError, match="PLANB_INVITE_ONLY must be 1"):
-        deployment.validate_production()
+    gate_errors = [e for e in deployment.production_config_errors() if "PLANB_INVITE_ONLY" in e]
+    if value == "true":
+        assert gate_errors == ["PLANB_INVITE_ONLY must be 1 (invite-only) or 0 (open sign-ups)"]
+    else:
+        assert gate_errors == []
 
 
 @pytest.mark.parametrize("provider", ["https://owner:private@auth.example.test", "https://auth.example.test/path", "http://localhost:54321"])
@@ -101,16 +104,20 @@ def test_preflight_checks_all_missing_settings_even_in_development(monkeypatch, 
     report = json.loads(capsys.readouterr().out)
     assert report["configuration_ready"] is False
     assert report["online_checks_run"] is False
-    for name in ("ENV", "SUPABASE_URL", "PLANB_TOKEN_KEY", "PLANB_INVITE_ONLY"):
+    for name in ("ENV", "SUPABASE_URL", "PLANB_TOKEN_KEY"):
         assert name in " ".join(report["errors"])
     assert not destination.exists()
 
 
+@pytest.mark.parametrize("invite_only", [None, "1"])
 @pytest.mark.parametrize("gate", [None, {"invite_only": False}, {"invite_only": True}])
-def test_production_readiness_checks_database_gate_without_an_env_opt_in(monkeypatch, tmp_path, gate):
+def test_production_readiness_checks_database_gate_only_when_invite_only(monkeypatch, tmp_path, gate, invite_only):
     from app import db
     monkeypatch.setenv("ENV", "production")
-    monkeypatch.delenv("PLANB_INVITE_ONLY", raising=False)
+    if invite_only is None:
+        monkeypatch.delenv("PLANB_INVITE_ONLY", raising=False)
+    else:
+        monkeypatch.setenv("PLANB_INVITE_ONLY", invite_only)
     monkeypatch.setenv("PLANB_STORAGE_DIR", str(tmp_path))
     class Connection:
         @contextmanager
@@ -130,7 +137,8 @@ def test_production_readiness_checks_database_gate_without_an_env_opt_in(monkeyp
         def connection(self, **kwargs):
             yield Connection()
     monkeypatch.setattr(db, "_get_pool", Pool)
-    assert deployment.readiness() is bool(gate and gate["invite_only"])
+    expected = bool(gate and gate["invite_only"]) if invite_only == "1" else True
+    assert deployment.readiness() is expected
 
 
 def test_local_preflight_does_not_require_hosting_but_reports_google_blocker(monkeypatch, capsys):

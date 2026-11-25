@@ -43,8 +43,11 @@ def production_config_errors():
     missing = [name for name in required if not os.environ.get(name)]
     if missing:
         errors.append("production configuration missing: " + ", ".join(missing))
-    if os.environ.get("PLANB_INVITE_ONLY") != "1":
-        errors.append("PLANB_INVITE_ONLY must be 1 for the invited pilot")
+    # Production hardening no longer forces the invite-only gate: sign-ups stay
+    # open unless PLANB_INVITE_ONLY=1. Reject anything else so a typo like
+    # "true" cannot silently leave the gate off.
+    if os.environ.get("PLANB_INVITE_ONLY", "") not in ("", "0", "1"):
+        errors.append("PLANB_INVITE_ONLY must be 1 (invite-only) or 0 (open sign-ups)")
     for name in ("PLANB_BASE_URL", "SUPABASE_URL"):
         if os.environ.get(name):
             try:
@@ -119,7 +122,7 @@ def readiness():
                 expected = {p.name for p in (ROOT / "supabase" / "migrations").glob("*.sql")}
                 if not expected.issubset(applied):
                     return False
-                if os.environ.get("ENV") == "production" or os.environ.get("PLANB_INVITE_ONLY") == "1":
+                if os.environ.get("PLANB_INVITE_ONLY") == "1":
                     row = conn.execute("SELECT invite_only FROM pilot_access WHERE singleton").fetchone()
                     if not row or not row["invite_only"]:
                         return False
