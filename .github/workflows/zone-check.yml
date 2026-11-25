@@ -1,8 +1,8 @@
 name: zone check
 
 # every pull request carries exactly one of the `green` or `red` labels.
-# green may not touch a file listed in .github/red-zone.txt; red needs an
-# approval from prasad or misha before it merges. see AGENTS.md.
+# green may not touch a file listed in .github/red-zone.txt; red needs a
+# risk note before pavan approves it. see AGENTS.md.
 
 on:
   pull_request:
@@ -48,7 +48,7 @@ jobs:
           if {"green", "red"} <= labels:
               sys.exit("this pull request has both labels. keep one: green or red.")
           if "red" in labels:
-              print("red: needs an approval from prasad or misha before merging.")
+              print("red: needs a risk note in the pull request before pavan approves it.")
               for f in red_files:
                   print(f"  red-zone file: {f}")
               sys.exit(0)

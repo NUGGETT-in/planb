@@ -1,5 +1,5 @@
 # files where a mistake becomes a customer problem. a pull request touching any
-# of these must carry the `red` label and an approval from prasad or misha.
+# of these must carry the `red` label and a risk note before pavan approves it.
 # a line ending in / covers everything under that folder; other lines are
 # shell-style patterns matched against the whole path.
 
