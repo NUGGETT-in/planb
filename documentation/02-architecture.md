@@ -485,7 +485,7 @@ plain SQL - fourteen tables now, three of them the tenancy layer, still no ORM.
 
 Next: [03-check-pipeline.md](03-check-pipeline.md).
 
-| [`deployment.py`](../app/deployment.py) | 135 | Production validation, durable storage paths, readiness and origin-specific extension packages. |
+| [`deployment.py`](../app/deployment.py) | 138 | Production validation, durable storage paths, readiness and origin-specific extension packages. |
 
 | GET | `/about` | Public product homepage and pilot contact. |
 | GET | `/privacy` | Public privacy policy and deletion contact. |
