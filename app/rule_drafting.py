@@ -60,28 +60,28 @@ def privacy_label():
             "your description is sent to the model provider configured by your workspace operator.")
 
 
+class ProviderUnavailable(ValueError):
+    """A retryable outage, sharing the same two-attempt budget as invalid JSON."""
+
+
 def model_response(client, endpoint, headers, payload, provider):
-    for attempt in range(2):
-        with client.stream("POST", endpoint, headers=headers, json=payload) as response:
-            if response.status_code in (502, 503, 504):
-                if attempt:
-                    raise ValueError("the model provider is temporarily unavailable. nothing was saved; try again shortly or use manual setup")
-            else:
-                if response.status_code == 404 and provider == "ollama":
-                    raise ValueError("the local model is not installed. ask your admin to pull the configured ollama model")
-                if response.status_code in (401, 403):
-                    raise ValueError("the model provider rejected access. ask your admin to check the api key and model permissions")
-                if response.status_code == 429:
-                    raise ValueError("the model provider's rate or quota limit was reached. try later or ask your admin to check the provider quota")
-                if response.status_code != 200:
-                    raise ValueError("the model service could not draft this rule. check its configuration or try manual setup")
-                raw = bytearray()
-                for chunk in response.iter_bytes():
-                    raw.extend(chunk)
-                    if len(raw) > 65536:
-                        raise ValueError("the model response was too large. shorten the request and try again")
-                return raw
-        sleep(1)
+    with client.stream("POST", endpoint, headers=headers, json=payload) as response:
+        if response.status_code in (502, 503, 504):
+            raise ProviderUnavailable("the model provider is temporarily unavailable. nothing was saved; try again shortly or use manual setup")
+        if response.status_code == 404 and provider == "ollama":
+            raise ValueError("the local model is not installed. ask your admin to pull the configured ollama model")
+        if response.status_code in (401, 403):
+            raise ValueError("the model provider rejected access. ask your admin to check the api key and model permissions")
+        if response.status_code == 429:
+            raise ValueError("the model provider's rate or quota limit was reached. try later or ask your admin to check the provider quota")
+        if response.status_code != 200:
+            raise ValueError("the model service could not draft this rule. check its configuration or try manual setup")
+        raw = bytearray()
+        for chunk in response.iter_bytes():
+            raw.extend(chunk)
+            if len(raw) > 65536:
+                raise ValueError("the model response was too large. shorten the request and try again")
+        return raw
 
 
 def parse_answer(raw, provider):
@@ -141,15 +141,19 @@ def draft_rule(description):
                 payload["reasoning_effort"] = "minimal"
             headers = {"Authorization": "Bearer " + key}
         # No browser-supplied endpoint, model tools, dashboard data or stored credentials in the prompt.
-        with httpx.Client(timeout=httpx.Timeout(60, connect=5), follow_redirects=False, trust_env=False) as client:
+        with httpx.Client(timeout=httpx.Timeout(30, connect=5), follow_redirects=False, trust_env=False) as client:
             # one more attempt when the reply is malformed: a small model at
             # temperature 0 still occasionally drops a field. two bad replies
             # in a row is reported, never guessed around.
             for attempt in range(2):
-                raw = model_response(client, endpoint, headers, payload, provider)
                 try:
+                    raw = model_response(client, endpoint, headers, payload, provider)
                     answer = parse_answer(raw, provider)
                     break
+                except ProviderUnavailable:
+                    if attempt:
+                        raise
+                    sleep(1)
                 except _INVALID:
                     if attempt:
                         raise

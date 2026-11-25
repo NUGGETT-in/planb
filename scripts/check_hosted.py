@@ -17,8 +17,10 @@ and www) landing on the app with its path and query intact.
 """
 
 import argparse
+import http.client
 import io
 import json
+import ssl
 import sys
 import zipfile
 from urllib.parse import urlsplit
@@ -42,9 +44,17 @@ def run_checks(base: str, redirects: list[str], client: httpx.Client) -> list[tu
     def failed(response):
         return isinstance(response, Exception)
 
+    def status_is(response, expected):
+        if failed(response) or response.status_code != 200:
+            return False
+        try:
+            payload = response.json()
+        except ValueError:
+            return False
+        return isinstance(payload, dict) and payload.get("status") == expected
+
     health = get(base + "/healthz")
-    check("the site answers (/healthz)", not failed(health) and health.status_code == 200
-          and health.json().get("status") == "ok", _why(health))
+    check("the site answers (/healthz)", status_is(health, "ok"), _why(health))
     try:
         head = client.head(base + "/healthz")
         check("uptime monitors using HEAD see it up", head.status_code == 200, f"HTTP {head.status_code}")
@@ -52,8 +62,8 @@ def run_checks(base: str, redirects: list[str], client: httpx.Client) -> list[tu
         check("uptime monitors using HEAD see it up", False, type(error).__name__)
 
     ready = get(base + "/readyz")
-    check("database, schema and storage ready, and the invite gate in production (/readyz)", not failed(ready)
-          and ready.status_code == 200 and ready.json().get("status") == "ready", _why(ready))
+    check("database, schema and storage ready, and the invite gate in production (/readyz)",
+          status_is(ready, "ready"), _why(ready))
 
     secure = base.startswith("https://")
     check("the address is https", secure, base)
@@ -86,12 +96,24 @@ def run_checks(base: str, redirects: list[str], client: httpx.Client) -> list[tu
         check("the extension downloads", False, _why(package))
     else:
         try:
-            manifest = json.loads(zipfile.ZipFile(io.BytesIO(package.content)).read("manifest.json"))
+            archive = zipfile.ZipFile(io.BytesIO(package.content))
+            manifest = json.loads(archive.read("manifest.json"))
             hosts = manifest.get("host_permissions", [])
             check("the extension downloads", True)
             check("the extension is packaged for this address", f"{base}/*" in hosts, ", ".join(hosts))
             check("the extension cannot reach a laptop's local server",
                   not any("localhost" in h or "127.0.0.1" in h for h in hosts), ", ".join(hosts))
+            # Older packages enabled server-side URL fetching on the shared host.
+            # Check the generated data, never execute the downloaded JavaScript.
+            try:
+                source = archive.read("config.js").decode("utf-8")
+                prefix = "const PLANB_CONFIG = "
+                config = json.JSONDecoder().raw_decode(source[len(prefix):])[0] if source.startswith(prefix) else {}
+                safe_links = isinstance(config, dict) and config.get("networkChecksEnabled") is False
+            except (KeyError, ValueError):
+                safe_links = False
+            check("the hosted extension disables server-side live link fetching", safe_links,
+                  "downloaded config must explicitly set networkChecksEnabled to false")
         except (zipfile.BadZipFile, KeyError, ValueError) as error:
             check("the extension downloads", False, f"not a valid extension package ({type(error).__name__})")
 
@@ -100,7 +122,13 @@ def run_checks(base: str, redirects: list[str], client: httpx.Client) -> list[tu
                           headers={"Content-Type": "application/json"})
         check("an oversized request is refused before it is read", big.status_code == 413, f"HTTP {big.status_code}")
     except httpx.HTTPError as error:
-        check("an oversized request is refused before it is read", False, type(error).__name__)
+        try:
+            status = _declared_oversize_probe(base)
+            check("an oversized request is refused before it is read", status == 413,
+                  f"header-only retry after {type(error).__name__}: HTTP {status}")
+        except (OSError, http.client.HTTPException) as retry_error:
+            check("an oversized request is refused before it is read", False,
+                  f"{type(error).__name__}; header-only retry: {type(retry_error).__name__}")
 
     for domain in redirects:
         for host in (domain, "www." + domain):
@@ -121,14 +149,41 @@ def _why(response) -> str:
     return f"HTTP {response.status_code}"
 
 
+def _declared_oversize_probe(base: str) -> int:
+    """Verify the host rejects an over-limit request from its length header."""
+    url = urlsplit(base)
+    connection_type = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
+    kwargs = {"timeout": 20}
+    if url.scheme == "https":
+        kwargs["context"] = ssl.create_default_context()
+    connection = connection_type(url.hostname, url.port, **kwargs)
+    try:
+        connection.putrequest("POST", "/api/custom-checks")
+        connection.putheader("Content-Type", "application/json")
+        connection.putheader("Content-Length", str(3 * 1024 * 1024))
+        connection.endheaders()
+        response = connection.getresponse()
+        response.read(1024)
+        return response.status
+    finally:
+        connection.close()
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="check a hosted waffled from the outside")
     parser.add_argument("base", help="the app's address, e.g. https://app.waffled.in")
     parser.add_argument("--redirect", action="append", default=[],
                         help="a domain that should forward to the app (root and www are both checked)")
     args = parser.parse_args(argv)
-    url = urlsplit(args.base)
-    if url.scheme not in ("http", "https") or not url.hostname or url.path not in ("", "/"):
+    try:
+        url = urlsplit(args.base)
+        port = url.port
+        valid = (url.scheme in ("http", "https") and url.hostname and url.path in ("", "/")
+                 and not (url.username or url.password or url.query or url.fragment)
+                 and not any(char in args.base for char in ("\\", "\r", "\n", "\t", " ")))
+    except ValueError:
+        valid = False
+    if not valid:
         parser.error("give the site's address only, like https://app.waffled.in")
 
     with httpx.Client(timeout=90, follow_redirects=False, trust_env=False) as client:

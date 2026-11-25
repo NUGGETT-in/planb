@@ -13,6 +13,28 @@ API = "https://www.googleapis.com/drive/v3"
 MAX_BYTES = 10 * 1024 * 1024
 
 
+def picker_enabled():
+    return bool(os.getenv("WAFFLED_PICKER_PROJECT_NUMBER") or os.getenv("WAFFLED_PICKER_BROWSER_KEY"))
+
+
+def picker_config():
+    if not picker_enabled():
+        return None
+    number = os.getenv("WAFFLED_PICKER_PROJECT_NUMBER", "")
+    key = os.getenv("WAFFLED_PICKER_BROWSER_KEY", "")
+    if not number.isdigit() or not key:
+        raise ValueError("the sheet picker configuration is incomplete. contact your workspace admin")
+    return {"appId": number, "developerKey": key}
+
+
+def requested_scope():
+    return "https://www.googleapis.com/auth/drive.file" if picker_enabled() else SCOPE
+
+
+def grant_prefix():
+    return "file1:" if picker_enabled() else ""
+
+
 @lru_cache(maxsize=1)
 def cipher():
     key = os.environ.get("PLANB_TOKEN_KEY")
@@ -32,7 +54,7 @@ def cipher():
 
 
 def seal_state(user_id, nonce):
-    return cipher().encrypt(json.dumps({"user_id": user_id, "nonce": nonce}).encode()).decode()
+    return cipher().encrypt(json.dumps({"user_id": user_id, "nonce": nonce, "scope": requested_scope()}).encode()).decode()
 
 
 def read_state(value):
@@ -43,8 +65,8 @@ def read_state(value):
 
 
 def status(conn, user_id):
-    row = conn.execute("SELECT email, expires_at FROM google_connection WHERE user_id=%s", (user_id,)).fetchone()
-    return {"connected": bool(row and row["expires_at"].timestamp() > time.time()),
+    row = conn.execute("SELECT email, expires_at, starts_with(encrypted_token, 'file1:') AS picker FROM google_connection WHERE user_id=%s", (user_id,)).fetchone()
+    return {"connected": bool(row and row["picker"] == picker_enabled() and row["expires_at"].timestamp() > time.time()),
             "email": row["email"] if row else "", "expired": bool(row and row["expires_at"].timestamp() <= time.time())}
 
 
@@ -60,21 +82,24 @@ def connect(conn, user, token):
                 raise ValueError("connect the same google email as your waffled account")
             probe = client.get(API + "/files", params={"pageSize": 1, "fields": "files(id)"}, headers={"Authorization": f"Bearer {token}"})
             if probe.status_code != 200:
-                raise ValueError("google did not grant Drive read access. enable the Drive API and approve read-only access")
+                raise ValueError("google did not grant Drive read access. enable the Drive API and approve the requested file access")
     except httpx.HTTPError:
         raise ValueError("google could not be reached. try connecting again") from None
     conn.execute("""INSERT INTO google_connection(user_id, encrypted_token, email, expires_at)
                     VALUES (%s,%s,%s,to_timestamp(%s)) ON CONFLICT(user_id) DO UPDATE
                     SET encrypted_token=excluded.encrypted_token,email=excluded.email,expires_at=excluded.expires_at""",
-                 (user.id, cipher().encrypt(token.encode()).decode(), user.email, time.time() + 3000))
+                 (user.id, grant_prefix() + cipher().encrypt(token.encode()).decode(), user.email, time.time() + 3000))
 
 
 def access_token(conn, user_id):
     row = conn.execute("SELECT encrypted_token, expires_at FROM google_connection WHERE user_id=%s", (user_id,)).fetchone()
     if not row or row["expires_at"].timestamp() <= time.time():
         raise ValueError("connect google to read your private sheets. access lasts about 50 minutes; saved snapshots stay available")
+    stored = row["encrypted_token"]
+    if stored.startswith("file1:") != picker_enabled():
+        raise ValueError("reconnect google to choose a sheet with the current permissions")
     try:
-        return cipher().decrypt(row["encrypted_token"].encode()).decode()
+        return cipher().decrypt(stored.removeprefix("file1:").encode()).decode()
     except InvalidToken:
         raise ValueError("this connection cannot be opened. connect google again") from None
 

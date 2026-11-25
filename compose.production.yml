@@ -7,6 +7,8 @@ services:
       ENV: production
       PLANB_STORAGE_DIR: /var/lib/planb
       PLANB_INVITE_ONLY: "1"
+      # Never inherit a privileged Auth API key from an administrator's env file.
+      SUPABASE_SERVICE_ROLE_KEY: ""
     volumes:
       - planb_data:/var/lib/planb
     expose:

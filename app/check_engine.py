@@ -24,6 +24,7 @@ the yaml, never eval'd):
   matches_brief     - a field must match what the campaign's brief asked for
 """
 
+import os
 import re
 import time
 from pathlib import Path
@@ -409,6 +410,13 @@ def _evaluate(rule: dict, fields: dict, network: bool,
         if not network:
             return {"could_not_verify": True,
                     "reason": "link resolution needs a network run; this was an offline check."}
+        if os.environ.get("ENV") == "production":
+            # A campaign can contain an arbitrary URL or redirect, including
+            # host-local/cloud metadata addresses. Until fetching is isolated
+            # from private networks, hosted checks must not open those URLs.
+            return {"could_not_verify": True,
+                    "reason": "live link checks are unavailable on this hosted deployment. "
+                              "the links were not opened; verify their destinations separately."}
 
         # one fetch per url per run, shared by every link rule. without this the
         # resolve rule and the landing rule would each pull the whole campaign's

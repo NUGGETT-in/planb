@@ -67,6 +67,12 @@ def test_the_helper_says_what_is_missing_without_printing_values(tmp_path):
     assert "supabase.co" not in str(no_database.value)
 
 
+def test_the_production_app_cannot_inherit_an_auth_admin_key():
+    import yaml
+    compose = yaml.safe_load((ROOT / "compose.production.yml").read_text(encoding="utf-8"))
+    assert compose["services"]["app"]["environment"]["SUPABASE_SERVICE_ROLE_KEY"] == ""
+
+
 
 # --- the production proxy and the post-deploy check ----------------------------
 
@@ -122,6 +128,8 @@ def _fake_site(base="https://app.example.test", broken=()):
     with zipfile.ZipFile(package, "w") as z:
         hosts = ["*://*.moengage.com/*", base + "/*"] + (["http://127.0.0.1:8321/*"] if "local" in broken else [])
         z.writestr("manifest.json", _json.dumps({"host_permissions": hosts}))
+        config = {} if "unsafe_links" in broken else {"networkChecksEnabled": False}
+        z.writestr("config.js", "const PLANB_CONFIG = " + _json.dumps(config) + ";\n")
     secure = {"x-frame-options": "DENY", "content-security-policy": "frame-ancestors 'none'",
               "x-content-type-options": "nosniff", "strict-transport-security": "max-age=31536000"}
 
@@ -162,11 +170,30 @@ def test_the_post_deploy_check_passes_a_healthy_site():
     assert any("www.example.org" in name for name, _, _ in results), "www is checked too"
 
 
+@pytest.mark.parametrize("retry_status,expected_failure", [(413, False), (502, True)])
+def test_the_post_deploy_check_retries_size_probe_after_proxy_disconnect(monkeypatch, retry_status, expected_failure):
+    import httpx
+    checker = _checker()
+    with _fake_site() as client:
+        class DisconnectOnLargeRequest:
+            def __getattr__(self, name):
+                return getattr(client, name)
+
+            def post(self, *args, **kwargs):
+                raise httpx.RemoteProtocolError("proxy closed the oversized upload")
+
+        monkeypatch.setattr(checker, "_declared_oversize_probe", lambda base: retry_status)
+        results = checker.run_checks("https://app.example.test", [], DisconnectOnLargeRequest())
+    failures = [name for name, ok, _ in results if not ok]
+    assert ("an oversized request is refused before it is read" in failures) is expected_failure
+
+
 @pytest.mark.parametrize("broken,expected", [
     ("docs", "api map /docs is hidden"),
     ("query", "https://example.org forwards to the app, keeping path and query"),
     ("local", "the extension cannot reach a laptop's local server"),
     ("size", "an oversized request is refused before it is read"),
+    ("unsafe_links", "the hosted extension disables server-side live link fetching"),
 ])
 def test_the_post_deploy_check_names_what_is_wrong(broken, expected):
     checker = _checker()
@@ -180,3 +207,26 @@ def test_the_post_deploy_check_only_takes_a_site_address():
     checker = _checker()
     with pytest.raises(SystemExit):
         checker.main(["https://app.example.test/login"])
+
+
+@pytest.mark.parametrize("payload", [b"<html>starting up</html>", b"null", b"[]", b'"ready"'])
+def test_the_post_deploy_check_reports_bad_probe_bodies_without_crashing(payload):
+    import httpx
+    checker = _checker()
+    with _fake_site() as healthy:
+        def respond(request):
+            if request.url.path in ("/healthz", "/readyz"):
+                return httpx.Response(200, content=payload)
+            return healthy.send(request)
+        with httpx.Client(transport=httpx.MockTransport(respond), follow_redirects=False) as client:
+            results = checker.run_checks("https://app.example.test", [], client)
+    failures = [name for name, ok, _ in results if not ok]
+    assert len(failures) == 2
+    assert all("/healthz" in name or "/readyz" in name for name in failures)
+
+
+@pytest.mark.parametrize("base", ["https://user:secret@app.example.test", "https://app.example.test?token=secret",
+                                  "https://app.example.test#secret", "https://app.example.test:wrong"])
+def test_the_post_deploy_check_refuses_credentials_queries_and_bad_ports(base):
+    with pytest.raises(SystemExit):
+        _checker().main([base])

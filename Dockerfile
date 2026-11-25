@@ -3,7 +3,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements.txt .
 COPY rates.yaml .
-RUN pip install --no-cache-dir -r requirements.txt && useradd --uid 10001 --create-home planb
+RUN python -m pip install --no-cache-dir --upgrade pip==26.2.1 \
+    && python -m pip install --no-cache-dir -r requirements.txt \
+    && useradd --uid 10001 --create-home planb
 COPY app/ app/
 COPY templates/ templates/
 COPY extension/ extension/

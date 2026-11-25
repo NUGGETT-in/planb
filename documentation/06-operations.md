@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-463 tests across 28 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+477 tests across 28 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
@@ -92,7 +92,7 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_brief.py`](../tests/test_brief.py) | 44 | Briefs: parsing a sheet, normalised comparison, all three comparisons, snapshotting, never guessing a brief onto a campaign, and loading a snapshot from a pasted google sheets link |
 | [`test_brief_drive.py`](../tests/test_brief_drive.py) | 13 | A pasted google sheets link to xlsx bytes: id extraction never fetches the pasted url itself, sharing failures read as a fixable message, an access-denied html page is never mistaken for a spreadsheet |
 | [`test_acknowledge.py`](../tests/test_acknowledge.py) | 20 | The findings checklist: sinking without hiding, judgements following a campaign, and the stored verdict staying untouched |
-| [`test_deeplinks.py`](../tests/test_deeplinks.py) | 38 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
+| [`test_deeplinks.py`](../tests/test_deeplinks.py) | 39 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 19 | Automatic capture: the one-campaign buffer rule, the consent defaults, and that no part of the extension ever reloads a tab |
 | [`test_panel_render.py`](../tests/test_panel_render.py) | 8 | What the panel draws: the brief checks counted rather than repeated, an empty checklist saying why it is empty, and no finding ever filtered out |
 | [`test_invites.py`](../tests/test_invites.py) | 30 | Invite links: the token is unguessable and expires, an expired invite joins nobody, a bad link reveals nothing, the wrong signed-in person is refused, re-inviting replaces rather than stacks, signing up as an invited address without the link joins nothing (the 7 Oct takeover), opening the link before or after signing up joins, a forwarded link does not, anonymous callers cannot try tokens, inviting an existing member is refused, only an admin can invite or change a role, the last admin cannot demote themselves, and mail failures are reported rather than swallowed |
@@ -100,13 +100,13 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_personalisation.py`](../tests/test_personalisation.py) | 15 | Placeholders read with MoEngage's own grammar: the real email that v1 wrongly blocked stays unblocked, comments, loops, auxiliary data and fallbacks are valid, broken syntax still blocks, unknown names and missing fallbacks warn |
 | [`test_brand.py`](../tests/test_brand.py) | 10 | The orange identity's non-negotiables: small orange text and the button label area pass WCAG AA contrast, the bright orange is never used for small text, the stylesheet is safe to include through Jinja, every page takes its logo from one place, and the sign-in page stays labelled and free of innerHTML |
 | [`test_pricing.py`](../tests/test_pricing.py) | 15 | What a catch was worth: sized on the account's own history, the median so one giant campaign cannot distort it, no figure at all without a basis, compliance rules left uncosted, and an acknowledged finding stops counting |
-| [`test_hosting.py`](../tests/test_hosting.py) | 9 | Hosting: the production proxy forwards each extra domain with its www and never a name the registries did not know, the guide checks exactly those domains, `scripts/check_hosted.py` passes a healthy site and names what is wrong with a broken one, and the helper that runs setup against another env file tells projects apart without a password and refuses the development database |
-| [`test_hardening.py`](../tests/test_hardening.py) | 22 | Found by attacking the app before hosting: a null byte or an unusual character in a search, rule or sign-in token is refused instead of crashing the server, a sign-in outage is a 503 rather than a logout or a 500, every file the Dockerfile copies survives the `.dockerignore` (a stylesheet every page includes did not), health probes answer HEAD, the interactive API docs are off unless asked for, pages cannot be framed, HSTS only on https, every form control has an accessible name, and a request larger than a route legitimately takes is refused before it is read |
+| [`test_hosting.py`](../tests/test_hosting.py) | 13 | Hosting: the production proxy forwards each extra domain with its www and never a name the registries did not know, the guide checks exactly those domains, `scripts/check_hosted.py` passes a healthy site and names what is wrong with a broken one, and the helper that runs setup against another env file tells projects apart without a password and refuses the development database |
+| [`test_hardening.py`](../tests/test_hardening.py) | 28 | Found by attacking the app before hosting: a null byte or an unusual character in a search, rule or sign-in token is refused instead of crashing the server, a sign-in outage is a 503 rather than a logout or a 500, every file the Dockerfile copies survives the `.dockerignore` (a stylesheet every page includes did not), health probes answer HEAD, the interactive API docs are off unless asked for, pages cannot be framed, HSTS only on https, every form control has an accessible name, and a request larger than a route legitimately takes is refused before it is read |
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
 | [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
 | [`test_extension_v1.py`](../tests/test_extension_v1.py) | 1 | extension runtime lifecycle and website session |
-| [`test_rule_drafting.py`](../tests/test_rule_drafting.py) | 22 | Model schema, provider boundaries, failures, one bounded retry on a malformed reply, admin/CSRF, review-before-save, and that a confirmed rule is announced by name and shown even when the page was left on a folder that would hide it |
-| [`test_v1.py`](../tests/test_v1.py) | 32 | Five-channel acceptance, custom rules and campaign scoping, immutability, Google protocol errors, tenant isolation and browser session security |
+| [`test_rule_drafting.py`](../tests/test_rule_drafting.py) | 23 | Model schema, provider boundaries, failures, one bounded retry on a malformed reply, admin/CSRF, review-before-save, and that a confirmed rule is announced by name and shown even when the page was left on a folder that would hide it |
+| [`test_v1.py`](../tests/test_v1.py) | 33 | Five-channel acceptance, custom rules and campaign scoping, immutability, Google protocol errors, tenant isolation and browser session security |
 | [`test_welcome.py`](../tests/test_welcome.py) | 9 | The first-run checklist: steps tick from real workspace data, the extension step waits for a real capture, optional steps never block ready, a member is not asked to invite |
 
 The database tests need the local supabase stack (`npx supabase start` -
@@ -394,7 +394,7 @@ content files are the fastest-moving part of the codebase and updating a YAML
 version number does not remind anyone to update prose. The docs had gone stale
 on: ruleset v4 (actually v5, with the merlin-era rich-push paths undocumented),
 pack v2 with 16 rules (actually v3 with 18, the two email rules undocumented),
-328 tests across 21 files (actually 67 across seven), and
+474 tests across 28 files (actually 67 across seven), and
 [`summary.py`](../app/summary.py) plus the entire campaign review list, which
 was documented nowhere at all.
 
@@ -484,7 +484,7 @@ From [`../CLAUDE.md`](../CLAUDE.md), and it holds:
 
 Next: [07-acknowledgements.md](07-acknowledgements.md).
 
-| [`test_launch.py`](../tests/test_launch.py) | 18 | Hosted origin permissions, production config, persistence, recovery runtime and direct-RPC pilot gate. |
+| [`test_launch.py`](../tests/test_launch.py) | 19 | Hosted origin permissions, production config, persistence, recovery runtime and direct-RPC pilot gate. |
 
 See [the pilot launch runbook](10-launch.md) for durable storage, readiness, invitation-only configuration and production acceptance.
 
@@ -561,3 +561,21 @@ Its request uses minimal reasoning effort. Create the key in Google AI Studio
 and store it only in `.env` as `WAFFLED_RULE_LLM_KEY`. On Google's free tier,
 use synthetic requirements: free-tier content can be used for product improvement.
 Check current pricing, quotas and data terms before customer use.
+
+## Hosting hardening (19 October 2026)
+
+`app/request_limits.py` counts actual incoming bytes, including chunked requests and
+under-declared Content-Length. Supabase 429/5xx and malformed responses produce a
+503 without discarding browser sessions. The production image upgrades pip before
+installing dependencies, and CI audits the installed image packages.
+
+Production campaign checks do not fetch campaign-supplied URLs: direct private
+addresses and redirects must not be able to reach server-local or cloud metadata
+services. Live-link rules report not verified, and production extension packages
+disable the live-link checkbox. Development network checks remain available.
+Enable hosted live links only after an isolated public-only fetcher is implemented
+and tested against private destinations, redirects and DNS rebinding.
+
+The production app explicitly receives an empty SUPABASE_SERVICE_ROLE_KEY, even
+if an admin accidentally includes one in the env file. Schema setup uses only
+DATABASE_URL and needs no Auth API administrator key.

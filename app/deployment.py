@@ -92,7 +92,8 @@ def extension_package(base_url="", provider_url=""):
     manifest["host_permissions"] = ["*://*.moengage.com/*"] + [u + "/*" for u in origins]
     if provider:
         manifest["host_permissions"].append(provider + "/*")
-    config = {"origins": origins, "defaultServer": origin, "providerOrigin": provider}
+    config = {"origins": origins, "defaultServer": origin, "providerOrigin": provider,
+              "networkChecksEnabled": os.environ.get("ENV") != "production"}
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("manifest.json", json.dumps(manifest, indent=2))

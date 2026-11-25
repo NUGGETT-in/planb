@@ -135,3 +135,29 @@ For application rollback, deploy the previous reviewed image/commit against the 
 | Sep 15 | Pilot operating/support day, not the first attempted deployment. |
 
 Go only when real integrations, access isolation, durable history and restore tests pass. If a channel or external provider is still blocked, narrow the pilot scope explicitly rather than claiming full coverage.
+
+
+## External pilot Google setup
+
+Use a dedicated production OAuth client/project and Supabase environment. The current
+internal pilot uses a legacy Drive read-only grant. For per-file access enable Drive
+API and Google Picker API, and configure the Google provider in that environment.
+Set both WAFFLED_PICKER_PROJECT_NUMBER and WAFFLED_PICKER_BROWSER_KEY on the server.
+Use the OAuth client's numeric project number and a browser key restricted to the
+Picker API and the exact site's HTTPS referrer. Only the browser key is public.
+Register the production Supabase auth callback in Google and the hosted auth
+callback and recovery URLs in Supabase. Request openid, email, profile and drive.file.
+Google's permission includes edits to selected files; waffled only lists, reads
+metadata and exports sheets. Test on a fresh account with synthetic files.
+
+Prepare the actual public homepage, privacy policy, verified domain and monitored
+support contact in Google Auth Platform > Branding. Review Audience, Data Access
+and Verification Centre for the production client before publication. Keep pilot
+workspace admission invite-only. The OAuth audience and workspace roles are separate.
+
+Acceptance: a fresh external account signs in, selects one private synthetic sheet
+in Picker, and sees all expected channel rows in Briefs. Check cancellation,
+reconnect, and that an unselected file cannot be imported by pasted ID. Verify the
+extension lists selected sheets, detects a saved MoEngage draft and saves separate
+verdicts for wrong and corrected copy. Repeat with a second workspace to verify
+isolation. Test the release on staging before moving existing customers or tokens.

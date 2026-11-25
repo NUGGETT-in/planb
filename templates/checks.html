@@ -41,13 +41,14 @@
 {% endif %}
 
 {% if current_role == 'admin' %}
-<details id="manual-rule-editor" style="margin-bottom:24px" {% if editing or preview %}open{% endif %}><summary>{{ 'review rule' if assistant and assistant.status == 'ready' else 'manual setup or edit a rule' }}</summary>
+{% set reviewing_draft = (assistant and assistant.status == 'ready') or (preview and not editing.id) %}
+<details id="manual-rule-editor" style="margin-bottom:24px" {% if editing or preview %}open{% endif %}><summary>{{ 'review rule' if reviewing_draft else 'manual setup or edit a rule' }}</summary>
 <div class="card" id="check-form-card">
-  <h2 id="check-form-heading">{{ 'edit check' if editing.id else ('review your draft · not saved yet' if assistant and assistant.status == 'ready' else 'create a custom check') }}</h2>
+  <h2 id="check-form-heading">{{ 'edit check' if editing.id else ('review your draft · not saved yet' if reviewing_draft else 'create a custom check') }}</h2>
   <p class="muted" id="reuse-hint" style="display:none;margin-bottom:10px"></p>
   <form id="check-form" action="/checks/save" method="post">
     {% if editing.id %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
-    {% if assistant and assistant.status == 'ready' %}<div class="card" id="draft-interpretation"><h3>{{ editing.name }}</h3><p>{{ sentence(editing) }}</p><p>applies to: {{ editing.channels|join(', ') if editing.channels else 'all channels' }} · {{ 'campaign names containing “' ~ editing.campaign ~ '”' if editing.campaign else 'all campaigns' }}</p><p>{{ editing.severity }} severity · {{ 'warning only' if editing.effect == 'advise' else 'blocks approval when it fails' }}</p><p class="muted">missing captured evidence is reported as could not verify.</p></div>{% endif %}
+    {% if reviewing_draft %}<div class="card" id="draft-interpretation"><h3>{{ editing.name }}</h3><p>{{ sentence(editing) }}</p><p>applies to: {{ editing.channels|join(', ') if editing.channels else 'all channels' }} · {{ 'campaign names containing “' ~ editing.campaign ~ '”' if editing.campaign else 'all campaigns' }}</p><p>{{ editing.severity }} severity · {{ 'warning only' if editing.effect == 'advise' else 'blocks approval when it fails' }}</p><p class="muted">missing captured evidence is reported as could not verify.</p></div>{% endif %}
     <details id="rule-fields" open><summary>edit rule details</summary>
     <div class="grid-two">
     <div>

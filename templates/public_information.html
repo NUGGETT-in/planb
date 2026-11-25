@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ "privacy policy" if privacy else "campaign checks" }} | waffled</title>
+{% include "brand-head.html" %}
+<style>
+  body { margin: 0; font: 1rem/1.65 system-ui, sans-serif; background: #fffaf6; color: #302321; }
+  header, main, footer { max-width: 42rem; margin: auto; padding: 1.25rem; }
+  header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid coral; }
+  .brand-mark { width: 1.8rem; vertical-align: middle; margin-right: .3rem; }
+  a { color: #803b28; }
+  h1 { font-size: clamp(2rem, 6vw, 3rem); line-height: 1.15; }
+  h2 { font-size: 1.2rem; margin-top: 2rem; }
+</style>
+</head>
+<body>
+<header><a href="/about" aria-label="waffled">{% include "brand-logo.html" %}</a><a href="/login">sign in</a></header>
+<main>
+{% if privacy %}
+<h1>privacy policy</h1>
+<h2>account and Google access</h2>
+<p>waffled uses your sign-in details to identify your account and workspace. Supabase handles authentication. Connecting Google Sheets is a separate step. waffled uses your Google account email to check the connection belongs to you and stores your short-lived Drive access token encrypted on the server.</p>
+<h2>campaign briefs and checks</h2>
+<p>waffled uses Google Drive to show available spreadsheets and read the workbook you choose to import. It saves the imported workbook and a brief snapshot for comparison with campaign drafts. The Chrome extension observes draft information in your MoEngage tab. Running a check sends campaign information to waffled and saves the verdict in your workspace history.</p>
+<p>waffled reads campaign briefs and drafts without editing them. If you use the rule-writing assistant, the configured model provider receives the rule description you type. Keep private campaign details out of that description.</p>
+<h2>storage and deletion</h2>
+<p>Railway hosts the application and Supabase provides authentication and database storage. Disconnect Google in the connections page to delete your saved Drive token. You can also revoke access in your Google account. Imported briefs, uploaded material and past checks stay in the workspace after disconnection.</p>
+<p>For privacy questions or to request deletion of stored information, contact <a href="mailto:pavan@nuggett.in">pavan@nuggett.in</a> with your workspace name.</p>
+{% else %}
+<h1>check a campaign draft before you send it</h1>
+<p>waffled helps lifecycle marketing teams compare MoEngage drafts with the campaign brief approved by their team.</p>
+<ol><li>sign in to your invited workspace and import your campaign brief from Google Sheets.</li>
+<li>open a draft in MoEngage and run a check from the waffled Chrome extension.</li>
+<li>review mismatches, see which details could not be verified, and revisit the verdict in your workspace history.</li></ol>
+<p>For help with the pilot, contact <a href="mailto:pavan@nuggett.in">pavan@nuggett.in</a>.</p>
+{% endif %}
+</main>
+<footer><a href="/about">about waffled</a> · <a href="/privacy">privacy policy</a></footer>
+</body>
+</html>

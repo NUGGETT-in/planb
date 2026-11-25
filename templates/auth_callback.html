@@ -91,7 +91,43 @@
       const body = await response.json().catch(() => ({}));
       throw new Error(body.detail || "could not complete sign-in. please try signing in again.");
     }
-    window.location.href = isSheets ? "/connections" : "/";
+    const config = isSheets && (await response.json()).picker;
+    if (!config) {
+      window.location.href = isSheets ? "/connections" : "/";
+      return;
+    }
+    status.textContent = "choose the Google Sheet to import.";
+    await new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      const failed = () => reject(new Error("the sheet picker could not load. return to connections and choose a sheet again."));
+      const timeout = setTimeout(failed, 15000);
+      script.onerror = failed;
+      script.onload = () => gapi.load("picker", {callback: () => {clearTimeout(timeout); resolve();}, onerror: failed});
+      script.src = "https://apis.google.com/js/api.js";
+      document.head.appendChild(script);
+    });
+    const picker = google.picker;
+    new picker.PickerBuilder()
+      .setAppId(config.appId)
+      .setDeveloperKey(config.developerKey)
+      .setOAuthToken(fragment.get("provider_token"))
+      .addView(picker.ViewId.SPREADSHEETS)
+      .setCallback(result => {
+        if (result.action === picker.Action.CANCEL) window.location.replace("/connections");
+        if (result.action !== picker.Action.PICKED) return;
+        const id = result.docs?.[0]?.id;
+        if (!id) return fail("choose a spreadsheet to import.");
+        const form = document.createElement("form");
+        form.method = "post";
+        form.action = "/connections/google/import";
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "sheet_id";
+        input.value = id;
+        form.appendChild(input);
+        document.body.appendChild(form);
+        form.submit();
+      }).build().setVisible(true);
   } catch (error) {
     fail(error.message);
   }

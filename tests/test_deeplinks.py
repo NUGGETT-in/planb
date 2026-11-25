@@ -366,6 +366,18 @@ def test_offline_runs_say_so_rather_than_passing():
     assert "offline" in item["reason"]
 
 
+@pytest.mark.parametrize("url", ["http://127.0.0.1:8321/private", "http://169.254.169.254/latest/meta-data/",
+                                 "https://example.test/redirect-to-private"])
+def test_production_does_not_fetch_campaign_supplied_urls(monkeypatch, url):
+    monkeypatch.setenv("ENV", "production")
+    monkeypatch.setattr(check_engine.httpx, "Client", lambda **kw: pytest.fail("must not open campaign URLs"))
+    verdict = run_checks(campaign([url]), network=True)
+    for rule_id in ("links_resolve", "deeplink_lands_on_content"):
+        state, item = outcome(verdict, rule_id)
+        assert state == "not_verified"
+        assert "not opened" in item["reason"]
+
+
 def test_the_link_checker_identifies_itself(monkeypatch):
     """a marketing site's operator should be able to see what this is in their
     logs. link checking is done in the open or not at all."""
