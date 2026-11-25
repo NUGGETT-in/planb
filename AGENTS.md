@@ -1,0 +1,32 @@
+# AGENTS.md
+
+For Cursor, Codex, Claude and any other AI coding tool working in this repo.
+
+`CLAUDE.md` is the rulebook. Read it in full before changing anything. It applies to every tool, not only Claude. This file adds how the team works day to day, and does not repeat it, so the two never drift apart.
+
+## green and red zones
+
+Every change is a pull request with exactly one of two labels.
+
+- **green**: how waffled looks, reads and flows. templates, styles, copy, error and empty states, new pages that show data the app already has, the order of steps in a flow, docs. ships when pavan approves the look, `pytest -q` passes, and an AI code review finds nothing serious. prasad or misha review afterwards.
+- **red**: anything a mistake would turn into a customer problem. the database and migrations, extension capture and permissions, sign-in and who can see what, the moengage and google connections, the check engine and how verdicts are decided, security, keys, hosting, CI. does not merge until prasad or misha approve it.
+
+If a change is unclear, it is red. `.github/red-zone.txt` lists the red files, and the `zone check` workflow fails a green pull request that touches one.
+
+## the shared database
+
+Each laptop's `.env` points at the shared hosted supabase project, which also holds real data.
+
+- never run `scripts/setup_supabase.py`, the database test suite, or a migration against it. write database changes into a red pull request; prasad or misha apply them.
+- name test accounts so they are easy to find and delete, for example `pavan+test-01@...`.
+
+## before opening a pull request
+
+1. `pytest -q`. database tests skip without a local supabase stack; CI runs them.
+2. run an AI code review on the diff and fix what it finds.
+3. fill in the pull request template, with before and after screenshots for anything visible.
+4. add the `green` or `red` label. never push to main directly.
+
+## running it on a mac
+
+Double-click `start-waffled.command`, or run `./start-waffled.command`. it opens http://127.0.0.1:8321.

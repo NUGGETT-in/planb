@@ -2,6 +2,8 @@
 
 This is the phase-1 codebase of the pivoted company (read-only QA and observability for lifecycle messaging). The source of truth is the onboarding pack one folder up (`../`); `09-prd.md` and `10-build-plan.md` win over everything, including this file.
 
+How the team works day to day (green and red zones, the shared database, what to do before a pull request) is in `AGENTS.md`. Read it too.
+
 ## V1 extension update, 9 September 2026
 
 Pavan explicitly requested (and on the day of the V1 review confirmed as the rule) automatic capture, no extension login after
