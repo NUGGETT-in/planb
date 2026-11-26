@@ -1,7 +1,9 @@
 // MoEngage-only panel and passive capture lifecycle. No dashboard requests,
-// navigation, reloads, automatic uploads or persistent campaign data.
+// navigation, reloads or persistent campaign data. Uploads happen on the run
+// click, or automatically only after the marketer's explicit yes (autocheck.js).
 importScripts("shared.js");
 importScripts("session.js");
+importScripts("autocheck.js");
 
 chrome.sidePanel.setOptions({ enabled: false }).catch(console.warn);
 chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false }).catch(console.warn);
@@ -97,7 +99,8 @@ async function bump(tabId, patch) {
 }
 
 async function clearTab(tabId) {
-  await chrome.storage.session.remove(["cap_" + tabId, "meta_" + tabId]);
+  planbCancelAutocheck(tabId);
+  await chrome.storage.session.remove(["cap_" + tabId, "meta_" + tabId, "auto_" + tabId]);
   await chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
   await chrome.tabs.sendMessage(tabId, { type: "planb_badge_reset" }).catch(() => {});
 }
@@ -185,7 +188,7 @@ async function bufferCapture(tabId, msg) {
   await bump(tabId, () => ({ error: "" }));
   await chrome.action.setBadgeBackgroundColor({ color: "#35644e" });
   await chrome.action.setBadgeText({ tabId, text: String(list.length) });
-  if (planbCampaignOf(msg.url)) chrome.tabs.sendMessage(tabId, { type: "planb_badge_capture" }).catch(() => {});
+  await planbAfterCapture(tabId, !!planbCampaignOf(msg.url));
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -199,6 +202,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.type === "planb_session") task = planbWebsiteSession(msg.forceRefresh === true, msg.previousAccess);
     if (msg.type === "planb_select_org") task = planbSelectOrg(msg.orgId);
     if (msg.type === "planb_capture_setting") task = setCapture(msg.enabled === true);
+    if (msg.type === "planb_autocheck_setting") task = planbSetAutocheck(msg.enabled === true, msg.tabId);
+    // the panel changed the answer on screen (a finding marked intentional).
+    // the worker, not the panel, still writes the badge line, from the view.
+    if (msg.type === "planb_badge_refresh" && Number.isInteger(msg.tabId) && msg.view) {
+      task = planbBadgeLine(msg.tabId, planbVerdictLine({ view: msg.view }));
+    }
     if (!task) return;
     task.then((session) => sendResponse({ session }), (error) => sendResponse({ error: error.message }));
     return true;
@@ -208,8 +217,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       (sender.documentLifecycle && sender.documentLifecycle !== "active")) return;
   const tabId = sender.tab.id;
   if (msg.type === "planb_badge_state") {
-    isArmed().then((armed) => sendResponse({ armed })).catch(() => sendResponse({ armed: false }));
+    Promise.all([isArmed(), chrome.storage.local.get("badgePlace")])
+      .then(([armed, got]) => sendResponse({ armed, place: got.badgePlace || null }))
+      .catch(() => sendResponse({ armed: false }));
     return true;
+  }
+  // where the marketer dragged the badge. only a side and a number are kept.
+  if (msg.type === "planb_badge_place") {
+    const side = msg.place && msg.place.side, bottom = Number(msg.place && msg.place.bottom);
+    if ((side === "left" || side === "right") && Number.isFinite(bottom) && bottom >= 0 && bottom <= 10000) {
+      chrome.storage.local.set({ badgePlace: { side, bottom: Math.round(bottom) } }).catch(() => {});
+    }
   }
   if (msg.type === "planb_open_panel") chrome.sidePanel.open({ tabId }).catch(console.warn);
   if (msg.type === "planb_ready") queue(async () => {

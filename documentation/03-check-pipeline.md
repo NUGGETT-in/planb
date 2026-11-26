@@ -141,7 +141,7 @@ by [`test_whatsapp_draft_extraction_joins_draft_and_template`](../tests/test_pip
 | `url_pattern` | `fnmatch` glob against the full response URL |
 | `root` | Dotted path to the object the field paths are relative to |
 | `fields` | Output name to input path, or to a list of fallback paths |
-| `derive` | Compute a field by substring-matching another field, lowercased |
+| `derive` | Compute a field by substring-matching another field, lowercased (`contains_map`), or from which fields were captured at all (`present_map`); `only_if_missing` makes an entry a fallback |
 | `harvest` | Pull every URL out of the named fields into a list field |
 | `identity` | Take the vendor's campaign id out of the source URL |
 | `note` | Provenance. Every ruleset says what real capture verified it |
@@ -173,7 +173,7 @@ passing them over an empty list.
 
 ### The shipped rulesets
 
-**[`moengage.json`](../rulesets/moengage.json)**, version 11. Three matchers. The
+**[`moengage.json`](../rulesets/moengage.json)**, version 12. Three matchers. The
 draft matcher pulls 26 fields covering content, sender identity, segmentation,
 and delivery controls. The template matcher reads `/template_meta/{id}` for
 WhatsApp template name, status, body, category, language, and provider.
@@ -186,6 +186,14 @@ A test asserts the filter response does not pollute them.
 The `derive` block maps campaign type labels to channels, so
 `"General Push Campaign"` becomes `push` and `"Email Campaign"` becomes `email`.
 Seven channels are mapped: push, email, sms, whatsapp, rcs, inapp, and card.
+
+Some labels name no channel. Event-triggered campaigns from the v4 editor are
+`"Autotrigger Campaign"`. A second derive entry, marked `only_if_missing`,
+then reads the channel from what was captured: an Android push title or body
+means push, a template id WhatsApp, a from address email, an SMS sender SMS
+(`present_map`, first hit wins). The label always wins when it names one.
+Those v4 drafts also keep push copy at `ANDROID.msgtitle` and `ANDROID.msg`,
+which the subject and body lists now read.
 
 All four shipped channels are verified against real captures from August 2026:
 push and WhatsApp from HAR exports, SMS and email from live extension captures.
@@ -285,7 +293,7 @@ Ten, each a fixed Python function selected by name. Nothing is `eval`'d.
 |---|---|---|
 | `field_present` | `path` | The field is `None`, `""`, or `[]` |
 | `regex_absent` | `path`, `pattern` | The pattern matches anywhere in the field |
-| `length_max` | `path`, `max` | The field is longer than `max` characters |
+| `length_max` | `path`, `max` | The field is longer than `max` characters. Templated text is measured as seen: template logic and suppress markers count as nothing, placeholders are counted separately (see below) |
 | `boolean_false` | `path` | The field is exactly `True` |
 | `value_in` | `path`, `allowed` | The value is not in the allowed list |
 | `sms_unicode_segments` | `path` | Non-GSM characters increase the billed segment count |
@@ -293,6 +301,13 @@ Ten, each a fixed Python function selected by name. Nothing is `eval`'d.
 | `urls_without_tokens` | `path` | A URL still carries an unresolved personalisation token |
 | `deeplinks_land` | `path` | A URL answers, but not from the page it pointed at |
 | `matches_brief` | `path`, `compare` | The field differs from what the campaign's brief asked for |
+
+**Length limits on templated text.** A title like `hi {{UserAttribute['First Name']}} {% if ... %}...{% endif %}`
+is mostly logic that prints nothing. `visible_length` in `personalisation.py` measures only the fixed text a
+recipient sees. Over the limit on that alone: a finding ("at least N characters"). Inside it with room for
+every placeholder at an assumed 15 characters each (`TYPICAL_DETAIL_CHARS`): a pass. In between: could not
+verify, asking for a preview with a real name. Both branches of an if/else are counted, so branching copy is
+estimated slightly high. Text with no template syntax is measured exactly as before.
 
 Findings carry placeholders the engine substitutes into the message: `{n}` for a
 match count, `{len}` and `{max}` for lengths, `{value}` for the offending value,

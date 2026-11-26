@@ -35,6 +35,7 @@ import yaml
 from app import deeplinks
 from app.brief import compare as brief_compare
 from app.extraction import dotted_get, load_ruleset
+from app.personalisation import TYPICAL_DETAIL_CHARS, visible_length
 from app.personalisation import analyse as analyse_placeholders
 
 RULEPACKS_DIR = Path(__file__).resolve().parent.parent / "rulepacks"
@@ -101,6 +102,7 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
     findings: list[dict] = []
     not_verified: list[dict] = []
     ran_clean = 0
+    passed: list[str] = []  # which rules ran and found nothing, for the panel's "passed" list
     link_cache: dict = {}
 
     # the vendor's template grammar, if its ruleset describes one. without it
@@ -183,6 +185,7 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
                             brief=brief, grammar=grammar)
         if outcome is None:
             ran_clean += 1
+            passed.append(rule["id"])
         elif outcome.get("could_not_verify"):
             not_verified.append({"rule_id": rule["id"], "reason": outcome["reason"]})
         else:
@@ -201,6 +204,7 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
         "checks_run": ran_clean + len(findings),
         "findings": findings,
         "not_verified": not_verified,
+        "passed": sorted(passed),
         # what this run was worth, and on what basis. the basis travels with
         # the figure so a customer reading "we saved you ₹18,400" can see the
         # sentence that produced it without asking anyone.
@@ -299,6 +303,26 @@ def _evaluate(rule: dict, fields: dict, network: bool,
     if kind == "length_max":
         value = str(dotted_get(fields, logic["path"]) or "")
         limit = int(logic["max"])
+        # a templated line is measured as the recipient sees it: template
+        # logic prints nothing, and a placeholder's filled length is unknown
+        # (26 nov 2026: a 218-character push title was ~50 visible characters
+        # of copy and 170 of {% if %} logic).
+        seen = visible_length(value, grammar)
+        if seen["templated"]:
+            floor, details = seen["static"], seen["placeholders"]
+            evidence = {"field": logic["path"], "visible_without_details": floor,
+                        "personal_details": details, "limit": limit, "raw_length": len(value)}
+            if floor > limit:
+                return make(
+                    rule.get("finding", "content is over the channel limit.")
+                    .replace("{len}", f"at least {floor}").replace("{max}", str(limit)),
+                    evidence)
+            if floor + TYPICAL_DETAIL_CHARS * details > limit:
+                return {"could_not_verify": True,
+                        "reason": f"it is {floor} characters before personal details are filled in, "
+                                  f"and {_plural(details, 'personal detail')} could take it past {limit}. "
+                                  "check the preview with a real name."}
+            return None
         if len(value) > limit:
             return make(
                 rule.get("finding", "content is over the channel limit.")

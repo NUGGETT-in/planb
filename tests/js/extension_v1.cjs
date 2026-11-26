@@ -396,14 +396,14 @@ test('badge handles synchronous context invalidation with a visible manual-reloa
   const made = [];
   const element = () => {
     const classes = new Set(), children = new Map();
-    const item = { handlers:{}, appendChild() {}, attachShadow:() => element(),
+    const item = { handlers:{}, style:{}, appendChild() {}, attachShadow:() => element(),
       querySelector:(key) => { if (!children.has(key)) children.set(key,element()); return children.get(key); },
       addEventListener:(key,fn) => { item.handlers[key]=fn; },
       classList:{add:(key) => classes.add(key),remove:(key) => classes.delete(key),
         toggle:(key,on) => on ? classes.add(key) : classes.delete(key)} };
     made.push(item); return item;
   };
-  const ctx = vm.createContext({window:{},document:{getElementById:() => null,createElement:element,body:element()},
+  const ctx = vm.createContext({window:{innerHeight:800,innerWidth:1200},document:{getElementById:() => null,createElement:element,body:element()},
     chrome:{runtime:{getURL:(p) => p,onMessage:event(),sendMessage:() => {throw Error('Extension context invalidated.');}}},
     setTimeout,clearTimeout});
   vm.runInContext(source('badge.js'),ctx);
@@ -411,7 +411,7 @@ test('badge handles synchronous context invalidation with a visible manual-reloa
   const badge = made.find(item => item.handlers.click);
   await badge.handlers.click();
   assert.match(badge.title,/save your draft, then reload/);
-  assert.match(badge.querySelector('.pill').textContent,/reload this tab/);
+  assert.match(badge.querySelector('.text').textContent,/reload this tab/);
 });
 
 test('manifest assets resolve and the panel contains no separate login form', () => {
@@ -473,13 +473,14 @@ test('panel signs in without credentials, sends a real HAR shape and clears a st
   const har = JSON.parse(await h.submitted[0].options.body.get('file').text());
   assert.equal(har.log.entries[0].request.url, draft('a').url);
   assert.equal(har.log.entries[0].response.content.text, draft('a').body);
-  assert.match(h.get('verdict').textContent, /review coverage/);
+  assert.equal(h.get('answer').hidden, false);
+  assert.match(h.get('verdict').className, /^headline tone-/);
   assert.equal(h.get('viewrun').dataset.url, SERVER + '/runs/saved');
   await new Promise((r) => setTimeout(r, 2));
   await h.send(draft('b')); await h.settle();
-  assert.equal(h.get('verdict').className, 'verdict');
+  assert.equal(h.get('answer').hidden, true);
   assert.equal(h.get('viewrun').hidden, true);
-  assert.match(h.get('step').textContent, /newer draft/);
+  assert.equal(h.get('idle').hidden, false);
 });
 
 test('panel is bound to one tab and never submits when a different tab is active', async () => {
@@ -499,7 +500,7 @@ test('new template metadata invalidates the displayed verdict even if the draft 
   await h.settle();
   assert.equal(h.chrome.storage.session.data.cap_7[0].at, before);
   assert.equal(h.get('viewrun').hidden, true);
-  assert.equal(h.get('verdict').className, 'verdict');
+  assert.equal(h.get('answer').hidden, true);
   assert.equal(h.get('run').disabled, false);
 });
 
@@ -521,7 +522,7 @@ test('website logout leaves Run explanatory and reconnect opens website sign-in'
   assert.equal(h.get('loginview').hidden, false); assert.equal(h.get('sessionview').hidden, true);
   assert.equal(h.get('run').disabled, false);
   await h.click('run');
-  assert.match(h.get('error').textContent, /sign in on the waffled website/);
+  assert.match(h.get('error').textContent, /sign in on the waffled website/i);
   assert.equal(h.submitted.length, 0);
   await h.click('reconnect');
   assert.deepEqual(opened, [SERVER + '/login']);
@@ -533,7 +534,7 @@ test('Run explains that a saved campaign draft is required', async () => {
   await h.settle();
   assert.equal(h.get('run').disabled, false);
   await h.click('run');
-  assert.match(h.get('step').textContent, /open a saved MoEngage campaign/);
+  assert.match(h.get('step').textContent, /open a saved campaign/i);
   assert.equal(h.submitted.length, 0);
 });
 

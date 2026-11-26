@@ -474,3 +474,69 @@ def test_long_subject_is_flagged_with_the_numbers():
     hits = [f for f in run_checks(email)["findings"] if f["rule_id"] == "email_subject_length"]
     assert len(hits) == 1
     assert "75" in hits[0]["message"] and "60" in hits[0]["message"]
+
+
+def _moengage_draft(draft: dict):
+    """one captured moengage draft response, shaped like the extension's har."""
+    har = {"log": {"version": "1.2", "creator": {"name": "test"}, "entries": [{
+        "request": {"method": "GET", "url": "https://dashboard-01.moengage.com/draft/campaigns/get/"
+                    + "6af0308d394965cbea08c487?api=1", "headers": []},
+        "response": {"status": 200, "headers": [], "content": {
+            "mimeType": "application/json",
+            "text": json.dumps({"data": {"campaign_draft": {"draft": draft}}})}}}]}}
+    return extract_campaign(parse_har(json.dumps(har).encode()), vendor="moengage")
+
+
+def test_an_event_triggered_v4_push_is_read_as_push():
+    """26 nov 2026, a real capture: 'Autotrigger Campaign' names no channel, and
+    the v4 editor keeps push copy at ANDROID.msgtitle/msg. it read as an
+    unknown campaign type, so no push check ran."""
+    fields = _moengage_draft({"campaignName": "AdidasProductview", "campaignType": "Autotrigger Campaign",
+                              "ANDROID": {"msgtitle": "New shoes for you", "msg": "Tap to see them"}})["fields"]
+    assert fields["channel"] == "push"
+    assert fields["subject"] == "New shoes for you"
+    assert fields["body"] == "Tap to see them"
+
+
+def test_a_label_that_names_the_channel_still_wins_over_the_content():
+    fields = _moengage_draft({"campaignType": "Email Campaign", "email_subject": "Hi",
+                              "ANDROID": {"msgtitle": "stray push block"}})["fields"]
+    assert fields["channel"] == "email"
+
+
+def _push_title(title: str) -> dict:
+    campaign = {"vendor": "moengage", "matched": True,
+                "fields": {"channel": "push", "campaign_name": "n", "subject": title, "body": "b"}}
+    result = run_checks(campaign)
+    return {"finding": [f for f in result["findings"] if f["rule_id"] == "push_title_length"],
+            "unverified": [n for n in result["not_verified"] if n["rule_id"] == "push_title_length"],
+            "passed": "push_title_length" in result["passed"]}
+
+
+LOGIC = ("{% if ProductSet.product_recommendations %}{% for p in ProductSet.product_recommendations %}"
+         "{% endfor %}{% else %}MOE_NOT_SEND{% endif %}")
+
+
+def test_template_logic_does_not_count_towards_a_length_limit():
+    """26 nov 2026, a real capture: a 218-character push title was 36 visible
+    characters plus one first name; the rest was {% if %} logic that prints
+    nothing. it was flagged as too long for phones."""
+    out = _push_title("hi {{UserAttribute['First Name']|default('there')}} see other shoes you like " + LOGIC)
+    assert out["passed"] and not out["finding"] and not out["unverified"]
+
+
+def test_visible_copy_over_the_limit_is_still_a_finding():
+    out = _push_title("x" * 70 + " {{UserAttribute['First Name']|default('there')}}" + LOGIC)
+    assert out["finding"]
+    assert "at least 70" in out["finding"][0]["message"]
+
+
+def test_a_templated_line_too_close_to_call_says_so_rather_than_passing():
+    out = _push_title("y" * 60 + " {{UserAttribute['First Name']|default('there')}}")
+    assert out["unverified"] and not out["passed"] and not out["finding"]
+    assert "personal detail" in out["unverified"][0]["reason"]
+
+
+def test_a_plain_line_is_measured_exactly_as_before():
+    assert _push_title("z" * 66)["finding"]
+    assert _push_title("z" * 65)["passed"]

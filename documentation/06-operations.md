@@ -74,14 +74,14 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-477 tests across 28 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+496 tests across 29 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
 
 | File | Tests | Covers |
 |---|---|---|
-| [`test_pipeline.py`](../tests/test_pipeline.py) | 32 | HAR parsing, both rulesets, the engine contract, the site end to end, the SMS and email rules |
+| [`test_pipeline.py`](../tests/test_pipeline.py) | 38 | HAR parsing, both rulesets, the engine contract, the site end to end, the SMS and email rules |
 | [`test_collector.py`](../tests/test_collector.py) | 16 | Pagination, nesting normalisation, enrichment, waste arithmetic, audit assembly |
 | [`test_report.py`](../tests/test_report.py) | 10 | Totals, cost ranking, required sections, escaping, the naming rule, the screen-only back toolbar, no pdf link |
 | [`test_report_ingest.py`](../tests/test_report_ingest.py) | 7 | Signature auth, zip and gzip unpacking, tolerant CSV headers, the directory bridge |
@@ -93,8 +93,9 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_brief_drive.py`](../tests/test_brief_drive.py) | 13 | A pasted google sheets link to xlsx bytes: id extraction never fetches the pasted url itself, sharing failures read as a fixable message, an access-denied html page is never mistaken for a spreadsheet |
 | [`test_acknowledge.py`](../tests/test_acknowledge.py) | 20 | The findings checklist: sinking without hiding, judgements following a campaign, and the stored verdict staying untouched |
 | [`test_deeplinks.py`](../tests/test_deeplinks.py) | 39 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
-| [`test_autocapture.py`](../tests/test_autocapture.py) | 19 | Automatic capture: the one-campaign buffer rule, the consent defaults, and that no part of the extension ever reloads a tab |
-| [`test_panel_render.py`](../tests/test_panel_render.py) | 8 | What the panel draws: the brief checks counted rather than repeated, an empty checklist saying why it is empty, and no finding ever filtered out |
+| [`test_autocapture.py`](../tests/test_autocapture.py) | 20 | Automatic capture: the one-campaign buffer rule, the consent defaults including the automatic-check gate, the badge's one-line answers, and that no part of the extension ever reloads a tab |
+| [`test_panel_render.py`](../tests/test_panel_render.py) | 7 | What the panel draws: the sheet checks counted rather than repeated, the couldn't-check list open and complete, an empty answer still saying how much ran, and no finding ever filtered out |
+| [`test_presentation.py`](../tests/test_presentation.py) | 12 | The sorted answer: problems, passed, didn't apply and couldn't check kept apart, every rule with plain words, and no check dropped while sorting |
 | [`test_invites.py`](../tests/test_invites.py) | 30 | Invite links: the token is unguessable and expires, an expired invite joins nobody, a bad link reveals nothing, the wrong signed-in person is refused, re-inviting replaces rather than stacks, signing up as an invited address without the link joins nothing (the 7 Oct takeover), opening the link before or after signing up joins, a forwarded link does not, anonymous callers cannot try tokens, inviting an existing member is refused, only an admin can invite or change a role, the last admin cannot demote themselves, and mail failures are reported rather than swallowed |
 | [`test_google_auth.py`](../tests/test_google_auth.py) | 11 | Google sign-in, callback safety and replacement of dead idle database connections before a request starts |
 | [`test_personalisation.py`](../tests/test_personalisation.py) | 15 | Placeholders read with MoEngage's own grammar: the real email that v1 wrongly blocked stays unblocked, comments, loops, auxiliary data and fallbacks are valid, broken syntax still blocks, unknown names and missing fallbacks warn |
@@ -103,7 +104,7 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_hosting.py`](../tests/test_hosting.py) | 13 | Hosting: the production proxy forwards each extra domain with its www and never a name the registries did not know, the guide checks exactly those domains, `scripts/check_hosted.py` passes a healthy site and names what is wrong with a broken one, and the helper that runs setup against another env file tells projects apart without a password and refuses the development database |
 | [`test_hardening.py`](../tests/test_hardening.py) | 28 | Found by attacking the app before hosting: a null byte or an unusual character in a search, rule or sign-in token is refused instead of crashing the server, a sign-in outage is a 503 rather than a logout or a 500, every file the Dockerfile copies survives the `.dockerignore` (a stylesheet every page includes did not), health probes answer HEAD, the interactive API docs are off unless asked for, pages cannot be framed, HSTS only on https, every form control has an accessible name, and a request larger than a route legitimately takes is refused before it is read |
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
-| [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
+| [`test_badge.py`](../tests/test_badge.py) | 14 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
 | [`test_extension_v1.py`](../tests/test_extension_v1.py) | 1 | extension runtime lifecycle and website session |
 | [`test_rule_drafting.py`](../tests/test_rule_drafting.py) | 23 | Model schema, provider boundaries, failures, one bounded retry on a malformed reply, admin/CSRF, review-before-save, and that a confirmed rule is announced by name and shown even when the page was left on a folder that would hide it |
 | [`test_v1.py`](../tests/test_v1.py) | 33 | Five-channel acceptance, custom rules and campaign scoping, immutability, Google protocol errors, tenant isolation and browser session security |
@@ -232,7 +233,7 @@ See [03-check-pipeline.md](03-check-pipeline.md) for the formats.
 | File | Controls |
 |---|---|
 | [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run (currently version 9, 28 rules) |
-| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 11) |
+| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 12) |
 | [`../rulesets/demo.json`](../rulesets/demo.json) | The synthetic test vendor |
 | [`../rates.yaml`](../rates.yaml) | Per-channel rupee rates for the waste arithmetic |
 

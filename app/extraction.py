@@ -114,9 +114,19 @@ def extract_campaign(capture: HarCapture, vendor: str) -> dict:
     # derived fields, driven by ruleset data (e.g. channel from the campaign type
     # label). interpreted, never evaluated.
     for derivation in ruleset.get("derive", []):
+        # a fallback derivation fills a field only when an earlier one could
+        # not, so a label that names the channel always wins over a guess
+        if derivation.get("only_if_missing") and result["fields"].get(derivation["out"]):
+            continue
         source_value = str(result["fields"].get(derivation.get("from", ""), "")).lower()
         for needle, out_value in (derivation.get("contains_map") or {}).items():
             if needle.lower() in source_value:
+                result["fields"][derivation["out"]] = out_value
+                break
+        # present_map: the first listed field that was captured decides the
+        # value (an android push block means push). first hit wins.
+        for field_name, out_value in (derivation.get("present_map") or {}).items():
+            if result["fields"].get(field_name) not in (None, "", [], {}):
                 result["fields"][derivation["out"]] = out_value
                 break
 

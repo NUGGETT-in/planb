@@ -83,14 +83,13 @@ for (const file of ["shared.js", "auth.js", "panel.js"]) {
 }
 
 const call = JSON.parse(callJson);
-const out = { lines: [], outstanding: null, logged: [] };
-if (call.not_verified) {
-  vm.runInContext("renderNotVerified(" + JSON.stringify(call.not_verified) + ")", context);
-  out.lines = byId.notverified.children.map((c) => c.textContent);
-}
-if (call.outstanding !== undefined) {
-  vm.runInContext("sayOutstanding(" + JSON.stringify(call.outstanding) + ", "
-                  + call.total + ", " + JSON.stringify(call.verdict) + ")", context);
+const out = { lines: [], groups: [], outstanding: null, logged: [] };
+const texts = (node) => [node.textContent].concat(...node.children.map(texts)).filter(Boolean);
+if (call.view !== undefined) {
+  vm.runInContext("renderNotVerified(" + JSON.stringify(call.view) + ")", context);
+  out.groups = byId.notverified.children.map((d) => ({ open: !!d.open, texts: texts(d) }));
+  out.lines = out.groups.flatMap((g) => g.texts);
+  vm.runInContext("sayOutstanding(" + JSON.stringify(call.view) + ")", context);
   out.outstanding = { text: byId.outstanding.textContent, hidden: byId.outstanding.hidden };
 }
 if (call.log) {
@@ -132,10 +131,18 @@ def _could_not_verify() -> list[dict]:
     return rows
 
 
+def _view(not_verified=None, passed=("campaign_named",), read=True):
+    """the server's sorted view for that capture, built by the real module."""
+    from app.presentation import build_view
+    run = {"fields": {"channel": "push", "subject": "Sale ends tonight"}, "matched": read, "verdict": "clean",
+           "created_at": 1764150000.0, "not_verified": _could_not_verify() if not_verified is None else not_verified,
+           "context": {"passed": list(passed)}}
+    return build_view(run, [])
+
+
 def test_the_brief_checks_are_one_line_not_six():
-    lines = _panel(not_verified=_could_not_verify())["lines"]
-    # the heading, the three real reasons, one line for the six briefs
-    assert len(lines) == 5, f"expected the briefs collapsed to one line, got {lines}"
+    lines = _panel(view=_view())["lines"]
+    assert [line for line in lines if line.startswith("6 sheet checks")], lines
     assert not [line for line in lines if NO_BRIEF in line], (
         "the identical brief sentence is spelled out on screen again"
     )
@@ -144,53 +151,34 @@ def test_the_brief_checks_are_one_line_not_six():
 def test_no_check_that_could_not_run_is_dropped_from_the_panel():
     """a check that could not run may get quieter. it may never go silent: the
     never-silently-pass rule is not satisfied by a console nobody opens."""
-    lines = _panel(not_verified=_could_not_verify())["lines"]
-    body = " ".join(lines)
-    for rule in ("links_resolve", "unresolved_tokens", "dnd_not_bypassed"):
-        assert rule in body, f"{rule} vanished from the panel entirely"
-    assert str(len(BRIEF_RULES)) in body, (
-        "the brief checks are counted, so the count has to be on screen"
-    )
+    view = _view()
+    out = _panel(view=view)
+    body = " ".join(out["lines"])
+    for row in view["couldnt_check"] + view["didnt_apply"] + view["passed"]:
+        assert row["name"] in body, f"{row['name']} vanished from the panel entirely"
+    couldnt = [g for g in out["groups"] if "Couldn't check" in g["texts"]]
+    assert couldnt and couldnt[0]["open"], "the real gaps must be open, not folded away"
 
 
-def test_one_brief_check_alone_is_not_called_checks():
-    lines = _panel(not_verified=[{"rule_id": "brief_copy_matches", "reason": NO_BRIEF}])["lines"]
-    assert [line for line in lines if "1 brief check:" in line], lines
+def test_a_check_that_did_not_apply_is_not_called_a_gap():
+    lines = _panel(view=_view())["lines"]
+    assert "There are no links in this message" in lines
 
 
 def test_nothing_that_could_not_run_draws_nothing():
-    assert _panel(not_verified=[])["lines"] == []
+    out = _panel(view=_view(not_verified=[], passed=()))
+    assert out["lines"] == []
 
 
-def test_an_empty_checklist_says_why_it_is_empty():
+def test_an_empty_answer_still_says_how_much_ran():
     """the bug this file exists for: zero findings drew literally nothing, and
     a panel drawing nothing reads as a panel that is broken."""
-    clean = _panel(outstanding=None, total=0, verdict="clean")["outstanding"]
-    assert clean["hidden"] is False, "an empty checklist went back to saying nothing"
-    assert "nothing to tick" in clean["text"]
-
-    incomplete = _panel(outstanding=None, total=0, verdict="incomplete")["outstanding"]
-    assert incomplete["hidden"] is False
-    assert incomplete["text"] != clean["text"], (
-        "'no rule found a problem' and 'not enough was captured to judge' are "
-        "opposite answers and must never read the same"
-    )
-    assert "captured" in incomplete["text"]
-
-
-def test_the_outstanding_line_still_counts_findings_the_way_it_did():
-    """the empty case is new; the counting cases are not, and must not shift."""
-    unmarked = {"acknowledged_count": 0, "live_count": 2}
-    assert _panel(outstanding=unmarked, total=2, verdict="blocked_findings")[
-        "outstanding"]["text"] == "2 findings to fix."
-    assert _panel(outstanding=unmarked, total=1, verdict="blocked_findings")[
-        "outstanding"]["text"] == "1 finding to fix."
-    assert _panel(outstanding={"acknowledged_count": 1, "live_count": 0}, total=1,
-                  verdict="blocked_findings")["outstanding"]["text"] == (
-        "all 1 marked intentional. nothing outstanding.")
-    assert _panel(outstanding={"acknowledged_count": 1, "live_count": 1}, total=2,
-                  verdict="blocked_findings")["outstanding"]["text"] == (
-        "1 still to fix, 1 marked intentional.")
+    clean = _panel(view=_view(not_verified=[], passed=("a", "b")))["outstanding"]
+    assert clean["hidden"] is False and clean["text"].startswith("2 checks passed")
+    none = _panel(view=_view(not_verified=[], passed=()))["outstanding"]
+    assert none["text"].startswith("No check passed")
+    unread = _panel(view=_view(not_verified=[], read=False))["outstanding"]
+    assert "passed" not in unread["text"], "a campaign that was not read cannot have passed"
 
 
 def test_the_console_carries_every_check_that_could_not_run():

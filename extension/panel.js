@@ -1,23 +1,9 @@
-// MoEngage panel. Capture is automatic and local; checking is a user click.
+// MoEngage panel. Capture is automatic and local. Checking is a user click, or
+// automatic once the marketer has said yes (the worker runs it, autocheck.js).
 const el = (id) => document.getElementById(id);
-
-// finding field -> where to fix it in the dashboard. heuristic, additive.
-const WHERE = [
-  [/template/i, "fix in: the whatsapp template picker (content step)"],
-  [/subject|title|body|message|content|subtitle/i, "fix in: the content step"],
-  [/segment|audience|filters/i, "fix in: step 1, the audience selection"],
-  [/bypass|dnd|frequency|ignore_fc|opt_in/i, "fix in: delivery controls on the last step"],
-  [/link|url/i, "fix in: the links inside your content"],
-];
 
 // PLANB_SCRIPTS, PLANB_SCRIPT_IDS, MOENGAGE_TAB, the buffer rule and the
 // freshness test all come from shared.js
-
-// the brief checks. with no sheet attached all six report could_not_verify for
-// the same one reason, so the panel said nothing six times over and the useful
-// lines underneath scrolled away. counted into one line here, spelled out in
-// full in the console.
-const BRIEF_RULE = /^brief_/;
 
 let tabId = null;
 let signedIn = false;
@@ -37,7 +23,7 @@ let sheetVersion = 0;
 async function loadSheets(more = false) {
   if (sheetBusy || !signedIn) return;
   const identity = accountIdentity, version = ++sheetVersion;
-  el("sheet-status").textContent = "loading your sheets...";
+  el("sheet-status").textContent = "Loading your sheets...";
   try {
     const response = await planbAuthedFetch(currentServer(), "/api/google/sheets" +
       (more && sheetPage ? "?page_token=" + encodeURIComponent(sheetPage) : ""), {}, identity);
@@ -48,7 +34,7 @@ async function loadSheets(more = false) {
     if (!more) {
       select.innerHTML = "";
       const empty = document.createElement("option");
-      empty.value = ""; empty.textContent = "choose a sheet"; select.appendChild(empty);
+      empty.value = ""; empty.textContent = "Choose a sheet"; select.appendChild(empty);
     }
     for (const file of data.files || []) {
       const option = document.createElement("option");
@@ -62,9 +48,9 @@ async function loadSheets(more = false) {
       selectedBriefId = data.snapshot.brief_id; selectedBriefName = data.snapshot.filename;
     }
     el("sheet-status").textContent = selectedBriefId
-      ? "selected snapshot: " + selectedBriefName + ". choose and load a sheet to change it."
-      : data.connection?.connected ? "choose a sheet, then load its approved campaign details."
-      : "connect Google on the website, then return here and refresh. saved snapshots remain usable.";
+      ? "Using " + selectedBriefName + ". Pick another sheet to change it."
+      : data.connection?.connected ? "Pick the sheet with your approved campaign details."
+      : "Connect Google on the website, then come back and refresh.";
   } catch (error) {
     if (identity === accountIdentity && version === sheetVersion) el("sheet-status").textContent = error.message;
   }
@@ -76,10 +62,10 @@ el("sheet-connect").addEventListener("click", () => chrome.tabs.create({url: cur
 el("sheet-load").addEventListener("click", async () => {
   if (!signedIn || sheetBusy || checking) return;
   const id = el("sheet-select").value;
-  if (!id) { el("sheet-status").textContent = "choose a sheet first."; return; }
+  if (!id) { el("sheet-status").textContent = "Choose a sheet first."; return; }
   const identity = accountIdentity, version = ++sheetVersion;
   sheetBusy = true; el("sheet-load").disabled = true;
-  el("sheet-status").textContent = "saving the selected sheet snapshot...";
+  el("sheet-status").textContent = "Saving a copy of this sheet...";
   await refresh();
   try {
     const body = new FormData(); body.append("sheet_id", id);
@@ -90,7 +76,7 @@ el("sheet-load").addEventListener("click", async () => {
     selectedBriefId = data.brief_id;
     selectedBriefName = data.filename;
     clearResult();
-    el("sheet-status").textContent = "selected snapshot: " + data.filename + " · " + data.campaigns + " campaigns. run the checks to compare.";
+    el("sheet-status").textContent = "Using " + data.filename + " · " + data.campaigns + " campaigns. Check again to compare.";
   } catch (error) {
     if (identity === accountIdentity && version === sheetVersion) el("sheet-status").textContent = error.message;
     } finally {
@@ -99,9 +85,6 @@ el("sheet-load").addEventListener("click", async () => {
       await refresh();
   }
 });
-// the verdict of the check on screen. acknowledging redraws the outstanding
-// line, and that line reads differently when there was nothing to tick.
-let lastVerdict = "";
 
 async function activeTab() {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
@@ -132,7 +115,7 @@ async function refresh() {
     (await chrome.storage.session.get("meta_" + tabId))["meta_" + tabId] || {};
   const on = await armed();
 
-  el("start").textContent = on ? "pause capture" : "resume capture";
+  el("start").textContent = on ? "Pause" : "Resume";
   // capturing is capturing regardless of which control armed it, so this
   // button always reflects and can end it - it never sits disabled while
   // active. stopping it also turns the checkbox off (see the click handler),
@@ -140,36 +123,51 @@ async function refresh() {
   el("start").disabled = false;
   el("start").title = "";
 
+  const draftAt = planbNewestDraft(list);
   let status, dotState;
   if (!on) {
-    status = "capture paused. resume whenever you are ready.";
+    status = "Paused on MoEngage.";
     dotState = "";
   } else if (!meta.ready) {
-    status = autocapture
-      ? "automatic capture is on. open or reload a campaign screen and it captures itself."
-      : "armed. reload the campaign page (ctrl+r) so the observer loads with it.";
+    status = autocapture ? "Watching. Open or reload a campaign." : "Reload the campaign page so Waffled can see it.";
     dotState = "armed";
   } else {
-    const at = planbNewestDraft(list);
-    status = at ? "draft captured at " + new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
-      : "watching this tab. open a saved campaign to capture its draft.";
+    status = draftAt ? "Saved draft seen at " + new Date(draftAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+      : "Watching this tab.";
     dotState = "active";
   }
   el("capcount").textContent = meta.error || status;
   el("dot").className = "dot" + (dotState ? " " + dotState : "");
-  el("run").textContent = "run the checks";
   const stamp = planbNewestCapture(list);
   if (resultStamp && stamp !== resultStamp && stamp !== lastCaptureStamp) {
     clearResult();
-    sayFreshness(stamp ? "a newer draft or template was captured. run the checks for an updated verdict." : "waiting for this campaign's draft.");
+    sayFreshness("");
   }
   lastCaptureStamp = stamp;
+
+  // no answer on screen: say what is happening instead, in the same shape.
+  if (!resultStamp) {
+    const auto = tabId == null ? null : (await chrome.storage.session.get("auto_" + tabId))["auto_" + tabId];
+    const autoOn = el("autocheck").checked;
+    // signed out: the sign-in card above already says it, once
+    if (!signedIn) el("idle").hidden = true;
+    else if (!on) setIdle("quiet", "Waffled is paused here", "Turn watching back on in settings to check campaigns.");
+    else if (!draftAt) setIdle("quiet", "Save as draft to check",
+      "Open a saved campaign, or save this one as a draft and reload the page. Waffled only reads saved drafts.");
+    else if (checking) setIdle("busy", "Checking...", "Usually a few seconds.");
+    else if (auto && auto.stamp === stamp && auto.error) setIdle("quiet", "Couldn't check. Try again", auto.error);
+    else if (autoOn) setIdle("busy", "Checking...", "Usually a few seconds.");
+    else setIdle("ask", "Ready to check", "Click Check now. Or let Waffled check for you, in settings.");
+  }
+  el("run").textContent = resultStamp ? "Check again" : "Check now";
   // Keep the CTA actionable when a prerequisite is missing: a click explains
   // what to do instead of leaving a disabled control with no explanation.
   el("run").disabled = checking || sheetBusy;
-  el("run").title = !signedIn ? "sign in on the waffled website first"
-    : !planbNewestDraft(list) ? "open a saved MoEngage campaign to capture its draft first" : "";
+  el("run").title = !signedIn ? "Sign in on the Waffled website first"
+    : !draftAt ? "Open a saved MoEngage campaign first" : "";
   el("clear").disabled = checking || !list.length;
+  el("clear").hidden = !resultStamp;
+  el("run").hidden = !signedIn;
 }
 
 // what the last check was told about its own freshness. a refresh that did not
@@ -179,58 +177,85 @@ function sayFreshness(text) {
   const line = el("step");
   line.textContent = text || "";
   line.hidden = !text;
-  line.className = "step" + (text && text.indexOf("could not") === 0 ? " stale" : "");
+  line.className = "step" + (text && /^(could not|the draft changed)/i.test(text) ? " stale" : "");
 }
 
-function toHar(list) {
-  return {
-    log: {
-      version: "1.2",
-      creator: { name: "waffled extension", version: "0.2.8" },
-      entries: list.map((e) => ({
-        request: { method: "GET", url: e.url, headers: [] },
-        response: {
-          status: 200, headers: [],
-          content: { mimeType: "application/json", text: e.body, size: e.body.length },
-        },
-      })),
-    },
-  };
+// the answer on screen, and the view it came from. marking a finding
+// intentional changes the view in place and redraws the headline from it.
+let currentView = null;
+let currentRun = { id: "", server: "" };
+
+const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+const clock = (seconds) => seconds
+  ? new Date(seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) : "";
+
+// what the panel says when there is no answer to show yet. one line, a dot,
+// and a sentence under it: the same shape as an answer, so nothing jumps.
+function setIdle(tone, text, sub) {
+  el("idle").hidden = false;
+  el("idle-line").className = "headline tone-" + tone;
+  el("idle-text").textContent = text;
+  el("idle-sub").textContent = sub || "";
 }
 
-function whereFor(finding) {
-  const field = (finding.evidence && finding.evidence.field) || "";
-  for (const [pattern, hint] of WHERE) if (pattern.test(field)) return hint;
-  return "";
+function drawHeadline() {
+  const head = planbHeadline(currentView);
+  el("verdict").className = "headline tone-" + head.tone;
+  el("headline-text").textContent = head.text;
+  sayOutstanding(currentView);
+  return head;
 }
 
-// one finding as a checklist row. ticked means still to fix; unticking says the
-// finding is deliberate, which sinks it to the bottom and greys it out. nothing
-// is removed, and the verdict chip keeps saying what the rules found.
-function findingCard(f, runId, server) {
+// the line under the answer. an empty list and a broken one look identical
+// when both draw nothing, so it always says how much ran.
+function sayOutstanding(view) {
+  const line = el("outstanding");
+  line.hidden = false;
+  const parts = [];
+  const passed = ((view && view.passed) || []).length;
+  const marked = ((view && view.problems) || []).filter((p) => p.acknowledged).length;
+  if (view && view.read && view.read.ok) {
+    parts.push(passed ? plural(passed, "check", "checks") + " passed" : "No check passed");
+  }
+  if (marked) parts.push(marked + " marked intentional");
+  const at = clock(view && view.checked_at);
+  if (at) parts.push("checked " + at);
+  line.textContent = parts.join(" · ");
+}
+
+// one problem: what is wrong, why it matters, where to fix it, and when it
+// was checked. marking it intentional dims it and sinks it, never removes it.
+function findingCard(f, problem, runId, server) {
+  const p = problem || { title: f.message, why: "", where: "", strict: f.determinism !== "advisory",
+    not_ready: "", acknowledged: !!f.acknowledged };
   const div = document.createElement("div");
-  div.className = "finding" + (f.acknowledged ? " acknowledged" : "");
+  div.className = "finding" + (p.not_ready ? " notready" : !p.strict ? " advisory" : "")
+    + (p.acknowledged ? " acknowledged" : "");
   div.dataset.rule = f.rule_id || "";
-  const where = whereFor(f);
-  div.innerHTML = '<input class="tick" type="checkbox">'
-    + '<div class="fbody">'
-    + '<div class="findhead"><span class="chip"></span><span class="rulename"></span>'
-    + '<span class="intentional">intentional</span></div>'
-    + '<div class="msg"></div>' + (where ? '<div class="where"></div>' : "")
-    + "</div>";
-
-  const tick = div.querySelector(".tick");
-  tick.checked = !f.acknowledged;
-  tick.title = "untick if this one is deliberate";
-
-  const chip = div.querySelector(".chip");
-  chip.classList.add(f.severity || "medium");
-  chip.textContent = f.determinism === "advisory" ? f.severity + " · advisory" : f.severity;
-  div.querySelector(".rulename").textContent = f.display_name || (f.rule_id || "").replace(/_/g, " ");
-  div.querySelector(".msg").textContent = f.message;
-  if (where) div.querySelector(".where").textContent = where;
-
-  tick.addEventListener("change", () => acknowledge(div, tick, runId, server));
+  const add = (cls, text, tag = "div") => {
+    if (!text) return null;
+    const node = document.createElement(tag);
+    node.className = cls;
+    node.textContent = text;
+    div.appendChild(node);
+    return node;
+  };
+  add("kind", p.not_ready ? "Not ready yet" : p.strict ? "To fix" : "Worth a look");
+  add("ftitle", p.title || f.message);
+  add("msg", p.why);
+  add("where", p.where);
+  const meta = document.createElement("div");
+  meta.className = "fmeta";
+  const when = document.createElement("span");
+  when.textContent = clock(currentView && currentView.checked_at) ? "Checked " + clock(currentView.checked_at) : "";
+  const mark = document.createElement("button");
+  mark.className = "link mark";
+  mark.textContent = p.acknowledged ? "Undo intentional" : "Mark as intentional";
+  meta.appendChild(when);
+  if (when.textContent) meta.appendChild(document.createTextNode("·"));
+  meta.appendChild(mark);
+  div.appendChild(meta);
+  mark.addEventListener("click", () => acknowledge(div, mark, runId, server));
   return div;
 }
 
@@ -241,33 +266,10 @@ function sinkAcknowledged() {
     .forEach((card) => list.appendChild(card));
 }
 
-// an empty checklist and a broken one look identical when both draw nothing,
-// which is how a panel that had no findings to show got reported as a panel
-// whose checklist would not render. say which it is, always.
-function sayOutstanding(outstanding, total, verdict) {
-  const line = el("outstanding");
-  line.hidden = false;
-  if (!total) {
-    line.textContent = verdict === "incomplete"
-      ? "nothing to tick: not enough was captured to judge this campaign."
-      : "nothing to tick: no rule found a problem with this campaign.";
-    return;
-  }
-  const marked = (outstanding && outstanding.acknowledged_count) || 0;
-  const live = outstanding ? outstanding.live_count : total;
-  if (!marked) {
-    line.textContent = total + (total === 1 ? " finding" : " findings") + " to fix.";
-  } else if (!live) {
-    line.textContent = "all " + marked + " marked intentional. nothing outstanding.";
-  } else {
-    line.textContent = live + " still to fix, " + marked + " marked intentional.";
-  }
-}
-
-async function acknowledge(card, tick, runId, server) {
+async function acknowledge(card, button, runId, server) {
   if (!runId || !server) return;
-  const acknowledged = !tick.checked;
-  tick.disabled = true;
+  const acknowledged = !card.classList.contains("acknowledged");
+  button.disabled = true;
   el("error").textContent = "";
   try {
     const body = new FormData();
@@ -278,14 +280,19 @@ async function acknowledge(card, tick, runId, server) {
     if (!resp.ok) throw new Error("the server answered http " + resp.status);
     const result = await resp.json();
     card.classList.toggle("acknowledged", result.acknowledged);
+    button.textContent = result.acknowledged ? "Undo intentional" : "Mark as intentional";
+    for (const p of (currentView && currentView.problems) || []) {
+      if (p.rule_id === card.dataset.rule) p.acknowledged = result.acknowledged;
+    }
     sinkAcknowledged();
-    sayOutstanding(result.outstanding, el("findings").children.length, lastVerdict);
+    drawHeadline();
+    // the badge says the same thing as the panel. the worker writes it.
+    chrome.runtime.sendMessage({ type: "planb_badge_refresh", tabId, view: currentView }).catch(() => {});
   } catch (problem) {
     // never show a state that was not saved
-    tick.checked = !tick.checked;
-    el("error").textContent = "could not save that: " + problem.message;
+    el("error").textContent = "Could not save that: " + problem.message;
   }
-  tick.disabled = false;
+  button.disabled = false;
 }
 
 function render(result, server) {
@@ -298,126 +305,142 @@ function render(result, server) {
     link.hidden = true;
     delete link.dataset.url;
   }
-  const verdict = el("verdict");
-  const labels = {
-    blocked_findings: ["blocked", "do not send - findings below"],
-    advisory_only: ["advisory", "sendable, but read the notes below"],
-    clean: ["clean", (result.not_verified || []).length ? "no findings in completed checks; review coverage below" : "all completed checks passed"],
-    incomplete: ["incomplete", "not enough captured to judge - reload the campaign screen"],
-  };
-  lastVerdict = result.verdict;
   logResult(result);
-  const [cls, text] = labels[result.verdict] || ["incomplete", result.verdict];
-  const channel = (result.capture && result.capture.channel) || "";
-  const name = (result.capture && result.capture.campaign_name) || "";
-  verdict.className = "verdict " + cls;
-  verdict.textContent = (channel ? channel + " campaign · " : "")
-    + `${text} (${result.checks_run} check${result.checks_run === 1 ? "" : "s"}, `
-    + `${result.duration_ms} ms)`;
-  // with capture running unattended, say which campaign this verdict is about:
-  // it is the one line that catches a stale buffer before anyone acts on it
-  const which = el("which");
-  which.textContent = name ? "checked: " + name : "";
-  which.hidden = !name;
+  currentRun = { id: result.run_id || "", server };
+  currentView = result.view || null;
+  el("answer").hidden = false;
+  el("idle").hidden = true;
 
+  // with capture running unattended, say which campaign this answer is about:
+  // it is the one line that catches a stale buffer before anyone acts on it
+  const view = currentView || {};
+  const name = view.campaign_name || (result.capture && result.capture.campaign_name) || "";
+  const channel = view.channel || (result.capture && result.capture.channel) || "";
+  el("which").textContent = [channel, name].filter(Boolean).join(" · ");
+  el("which").hidden = false;
+  drawHeadline();
+
+  const read = view.read || { ok: false, why: "This server sent no readable answer.", todo: "Open the full report." };
+  el("unread").hidden = read.ok;
+  el("unread-why").textContent = read.why || "";
+  el("unread-todo").textContent = read.todo || "";
+
+  const problems = view.problems || [];
   el("findings").innerHTML = "";
   for (const f of result.findings || []) {
-    const custom = (result.context?.custom_checks || []).find((check) => check.rule_id === f.rule_id);
-    el("findings").appendChild(findingCard({ ...f, display_name: custom?.name }, result.run_id, server));
+    const problem = problems.find((p) => p.rule_id === f.rule_id);
+    el("findings").appendChild(findingCard(f, problem, result.run_id, server));
   }
   sinkAcknowledged();
-  sayOutstanding(result.outstanding, (result.findings || []).length, result.verdict);
 
-  // the review list: everything captured, grouped by dashboard step, read-only.
-  // the marketer eyeballs the whole campaign here and knows where to change what.
-  const summary = el("summary");
-  summary.innerHTML = "";
-  if ((result.summary || []).length) {
-    // collapsed by default: this is the whole captured campaign, read-only and
-    // often long, sitting under the verdict and findings that actually need
-    // acting on. a native disclosure keeps it one click away without
-    // competing with them for space every time the panel renders.
-    const details = document.createElement("details");
-    details.className = "sumdetails";
-    const head = document.createElement("summary");
-    head.className = "sumhead";
-    head.textContent = "campaign review - what we captured, and where to change it";
-    details.appendChild(head);
-    for (const g of result.summary) {
-      const box = document.createElement("div");
-      box.className = "sumgroup";
-      const title = document.createElement("div");
-      title.className = "sumtitle";
-      title.innerHTML = "<b></b><span></span>";
-      title.querySelector("b").textContent = g.title;
-      title.querySelector("span").textContent = g.where;
-      box.appendChild(title);
-      for (const r of g.rows) {
-        const rowEl = document.createElement("div");
-        rowEl.className = "sumrow" + (r.warn ? " warn" : "");
-        rowEl.innerHTML = '<span class="k"></span><span class="v"></span>';
-        rowEl.querySelector(".k").textContent = r.label;
-        rowEl.querySelector(".v").textContent = r.value;
-        box.appendChild(rowEl);
-      }
-      details.appendChild(box);
-    }
-    summary.appendChild(details);
-  }
+  renderNotVerified(view);
+  renderSummary(result.summary || []);
+  // the answer is about the draft as last saved, never half-typed edits
+  sayFreshness("This is your last saved draft. To check new edits, save them in MoEngage and reload the page.");
 
-  renderNotVerified(result.not_verified || []);
   const context = result.context || {};
-  const custom = context.custom_checks || [];
-  el("coverage").textContent = (context.brief_matched ? "matched sheet: " + (context.brief_filename || "campaign brief")
-    : "no matching brief yet; connect or select the sheet on the website")
-    + (custom.length ? " · " + custom.filter((c) => c.status === "passed").length + "/" + custom.length + " custom checks passed" : "");
-  el("coverage").hidden = false;
+  el("coverage").textContent = context.brief_matched
+    ? "Compared with your sheet: " + (context.brief_filename || "campaign sheet") : "";
+  el("coverage").hidden = !context.brief_matched;
 }
 
-// the checks that could not run.
-//
-// the six brief checks all report the same one reason when no sheet is
-// attached, so the panel repeated a single sentence six times and pushed
-// everything else out of a strip 320px wide. they are counted into one line
-// here and printed in full to the console.
-//
-// counted, not dropped: a check that could not run may get quieter, never
-// silent. the number stays on screen, the run page still lists every one, and
-// the console carries the detail for anyone who wants it.
-function renderNotVerified(list) {
+// the three lists under the problems. couldn't check is open, because it is
+// the one that keeps the answer from being a plain "good to go". passed and
+// didn't apply are folded: true, quiet, one click away. nothing that could
+// not run is ever dropped: every row the server sorted is drawn here.
+function renderNotVerified(view) {
   const nv = el("notverified");
   nv.innerHTML = "";
-  if (!list.length) return;
-
-  const head = document.createElement("div");
-  head.className = "nv-head";
-  head.textContent = "could not verify";
-  nv.appendChild(head);
-
-  const say = (text) => {
-    const line = document.createElement("div");
-    line.className = "nv";
-    line.textContent = text;
-    nv.appendChild(line);
-  };
-
-  const briefs = list.filter((item) => BRIEF_RULE.test(item.rule_id || ""));
-  for (const item of list) {
-    if (!BRIEF_RULE.test(item.rule_id || "")) {
-      say((item.rule_id || "").startsWith("custom_") ? item.reason : `${item.rule_id}: ${item.reason}`);
+  const group = (label, dot, rows, open) => {
+    if (!rows.length) return;
+    const details = document.createElement("details");
+    details.className = "group";
+    details.open = !!open;
+    const head = document.createElement("summary");
+    const mark = document.createElement("span");
+    mark.className = "gdot " + dot;
+    const title = document.createElement("span");
+    title.textContent = label;
+    const count = document.createElement("span");
+    count.className = "count";
+    count.textContent = String(rows.length);
+    head.appendChild(mark); head.appendChild(title); head.appendChild(count);
+    details.appendChild(head);
+    for (const row of rows) {
+      const item = document.createElement("div");
+      item.className = "item";
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = row.name;
+      if (row.reason) {
+        const why = document.createElement("span");
+        why.className = "why";
+        why.textContent = row.reason;
+        name.appendChild(why);
+      }
+      item.appendChild(name);
+      const action = ACTIONS[row.action];
+      if (action) {
+        const button = document.createElement("button");
+        button.className = "link";
+        button.textContent = action[0];
+        button.addEventListener("click", action[1]);
+        item.appendChild(button);
+      }
+      details.appendChild(item);
     }
-  }
-  const reasons = new Map();
-  for (const brief of briefs) reasons.set(brief.reason, (reasons.get(brief.reason) || 0) + 1);
-  for (const [reason, count] of reasons) {
-    const label = reason.startsWith("no brief is attached") ? "no matching brief is attached. open the full report to select one." : reason;
-    say(`${count} brief check${count === 1 ? "" : "s"}: ${label}`);
-  }
+    nv.appendChild(details);
+  };
+  if (!view) return;
+  group("Couldn't check", "amber", view.couldnt_check || [], true);
+  group(view.read && view.read.ok ? "Passed" : "What it could check", "green", view.passed || [], false);
+  group("Didn't apply", "grey", view.didnt_apply || [], false);
 }
 
-// the panel is a narrow strip and every line competes for it. the whole answer
-// goes to the console, where it costs no room: right-click the panel and pick
-// inspect to read it.
+// the fixes a "didn't apply" row can point at. each only opens something.
+const ACTIONS = {
+  connect_sheet: ["Connect a sheet", () => openSettings()],
+  open_sheet: ["Open sheets", () => chrome.tabs.create({ url: currentServer() + "/connections" })],
+  livelinks: ["Turn on", () => openSettings()],
+  settings: ["Settings", () => chrome.tabs.create({ url: currentServer() + "/checks" })],
+};
+
+// the review list: everything captured, grouped by dashboard step, read-only.
+function renderSummary(groups) {
+  const summary = el("summary");
+  summary.innerHTML = "";
+  if (!groups.length) return;
+  const details = document.createElement("details");
+  details.className = "sumdetails";
+  const head = document.createElement("summary");
+  head.textContent = "What Waffled read from this campaign";
+  details.appendChild(head);
+  for (const g of groups) {
+    const box = document.createElement("div");
+    box.className = "sumgroup";
+    const title = document.createElement("div");
+    title.className = "sumtitle";
+    const b = document.createElement("b");
+    b.textContent = g.title;
+    const where = document.createElement("span");
+    where.textContent = g.where;
+    title.appendChild(b); title.appendChild(where);
+    box.appendChild(title);
+    for (const r of g.rows) {
+      const rowEl = document.createElement("div");
+      rowEl.className = "sumrow" + (r.warn ? " warn" : "");
+      const k = document.createElement("span"); k.className = "k"; k.textContent = r.label;
+      const v = document.createElement("span"); v.className = "v"; v.textContent = r.value;
+      rowEl.appendChild(k); rowEl.appendChild(v);
+      box.appendChild(rowEl);
+    }
+    details.appendChild(box);
+  }
+  summary.appendChild(details);
+}
+
+// the whole answer also goes to the console, where it costs no room:
+// right-click the panel and pick inspect to read it.
 function logResult(result) {
   const findings = result.findings || [];
   const notVerified = result.not_verified || [];
@@ -443,23 +466,31 @@ function logResult(result) {
 
 function clearResult() {
   resultStamp = 0;
-  el("verdict").className = "verdict";
-  el("which").hidden = true;
+  currentView = null;
+  currentRun = { id: "", server: "" };
+  el("answer").hidden = true;
   el("which").textContent = "";
   el("viewrun").hidden = true;
   delete el("viewrun").dataset.url;
   el("findings").innerHTML = "";
-  el("outstanding").hidden = true;
+  el("outstanding").textContent = "";
   el("notverified").innerHTML = "";
   el("summary").innerHTML = "";
   el("coverage").hidden = true;
 }
 
+function openSettings(open = true) {
+  el("settings").hidden = !open;
+  el("settings-toggle").setAttribute("aria-expanded", String(open));
+  el("settings-toggle").textContent = open ? "Done" : "Settings";
+}
+el("settings-toggle").addEventListener("click", () => openSettings(el("settings").hidden));
+
 el("start").addEventListener("click", async () => {
   el("error").textContent = "";
   el("start").disabled = true;
   try { await setCaptureState(!(await armed())); }
-  catch (e) { el("error").textContent = "could not change capture: " + e.message; }
+  catch (e) { el("error").textContent = "Could not change that: " + e.message; }
   await refresh();
 });
 
@@ -473,11 +504,11 @@ el("clear").addEventListener("click", async () => {
 el("run").addEventListener("click", async () => {
   if (checking || sheetBusy) return;
   if (!signedIn) {
-    el("error").textContent = "sign in on the waffled website in this Chrome profile, then return here.";
+    el("error").textContent = "Sign in on the Waffled website in this Chrome profile, then come back here.";
     return;
   }
   if (!planbNewestDraft(await captures())) {
-    sayFreshness("open a saved MoEngage campaign to capture its draft. New campaign creation screens cannot be checked yet.");
+    sayFreshness("Open a saved campaign first. New campaigns can be checked once saved as a draft.");
     return;
   }
   checking = true;
@@ -491,13 +522,14 @@ el("run").addEventListener("click", async () => {
     if (!tab || tab.id !== checkingTab || !MOENGAGE_TAB.test(tab.url || "")) {
       throw new Error("open this panel on the MoEngage tab you want to check");
     }
-    sayFreshness("checking the captured draft. save changes in MoEngage and reload there before checking edits.");
+    sayFreshness("");
+    await refresh();
     const list = await captures();
     const stamp = planbNewestCapture(list);
     if (!planbNewestDraft(list)) throw new Error("no campaign draft captured yet. open a saved campaign first");
     const server = currentServer();
     const body = new FormData();
-    body.append("file", new Blob([JSON.stringify(toHar(list))], { type: "application/json" }), "extension-capture.har");
+    body.append("file", new Blob([JSON.stringify(planbToHar(list))], { type: "application/json" }), "extension-capture.har");
     body.append("vendor", "moengage");
     if (selectedBriefId) body.append("brief_id", selectedBriefId);
     if (el("livelinks").checked) body.append("network", "1");
@@ -509,13 +541,13 @@ el("run").addEventListener("click", async () => {
     const result = await response.json();
     if (identity !== accountIdentity || !signedIn) return;
     if (stamp !== planbNewestCapture(await captures())) {
-      sayFreshness("the draft changed while checking. that run is saved in history; check the latest capture now.");
+      sayFreshness("The draft changed while checking. Check again for the latest version.");
       return;
     }
     resultStamp = stamp;
     render(result, server);
   } catch (e) {
-    el("error").textContent = "check failed: " + e.message;
+    el("error").textContent = "Couldn't check: " + e.message;
   } finally {
     checking = false;
     await refresh();
@@ -529,10 +561,58 @@ el("viewrun").addEventListener("click", (event) => {
   if (url) chrome.tabs.create({ url });
 });
 
+// the one-time question and the switch. the worker owns the setting and
+// the checking; the panel only records the marketer's answer.
+async function setAutocheck(enabled) {
+  const reply = await chrome.runtime.sendMessage({ type: "planb_autocheck_setting", enabled, tabId });
+  if (reply?.error) throw new Error(reply.error);
+}
+
+function showAutocheck(value) {
+  el("autocheck").checked = value === true;
+  el("autocheck-ask").hidden = value === true || value === false;
+}
+
+for (const [id, enabled] of [["autocheck-yes", true], ["autocheck-no", false]]) {
+  el(id).addEventListener("click", async () => {
+    el("error").textContent = "";
+    try { await setAutocheck(enabled); }
+    catch (e) { el("error").textContent = "Could not save that: " + e.message; }
+  });
+}
+
+el("autocheck").addEventListener("change", async () => {
+  el("error").textContent = "";
+  try { await setAutocheck(el("autocheck").checked); }
+  catch (e) {
+    el("error").textContent = "Could not save that: " + e.message;
+    el("autocheck").checked = !el("autocheck").checked;
+  }
+});
+
+// an automatic check's answer, drawn when it belongs to the newest capture and
+// to the account this panel is signed in as. never drawn over a manual run.
+let shownAutoAt = 0;
+async function showAutoResult() {
+  if (tabId == null || checking) return;
+  const auto = (await chrome.storage.session.get("auto_" + tabId))["auto_" + tabId];
+  if (!auto || auto.stamp !== planbNewestCapture(await captures())) return;
+  if (auto.error) {
+    await refresh(); // the idle line says it could not check, and why
+    return;
+  }
+  if (!signedIn || auto.identity !== accountIdentity || auto.at === shownAutoAt) return;
+  shownAutoAt = auto.at;
+  el("error").textContent = "";
+  sayFreshness("");
+  resultStamp = auto.stamp;
+  render(auto.result, auto.server);
+}
+
 el("autocapture").addEventListener("change", async () => {
   el("error").textContent = "";
   try { await setCaptureState(el("autocapture").checked); }
-  catch (e) { el("error").textContent = "could not change capture: " + e.message; }
+  catch (e) { el("error").textContent = "Could not change that: " + e.message; }
   await refresh();
 });
 
@@ -542,11 +622,11 @@ function setSignedOut(message) {
   selectedBriefId = ""; selectedBriefName = ""; sheetPage = ""; ++sheetVersion;
   el("sheet-select").innerHTML = "";
   el("sheet-select").disabled = true; el("sheet-load").disabled = true;
-  el("sheet-status").textContent = "connect your website account to choose a sheet.";
+  el("sheet-status").textContent = "Sign in to choose a sheet.";
   clearResult();
   el("loginview").hidden = false;
   el("sessionview").hidden = true;
-  el("login-error").textContent = message || "sign in on the waffled website in this Chrome profile. click reconnect to open sign-in.";
+  el("login-error").textContent = message || "Sign in on the Waffled website in this Chrome profile. Waffled uses that sign-in, so there is no second login.";
   el("run").disabled = checking || sheetBusy;
 }
 
@@ -558,7 +638,7 @@ function setSignedIn(me) {
       el("sheet-select").innerHTML = "";
       el("sheet-select").disabled = true; el("sheet-load").disabled = true;
       el("sheet-more").hidden = true;
-      el("sheet-status").textContent = "loading your sheets...";
+      el("sheet-status").textContent = "Loading your sheets...";
     }
   accountIdentity = identity;
   signedIn = true;
@@ -591,12 +671,12 @@ async function bootAuth() {
     if (!session) { setSignedOut(); return; }
     el("server").value = session.server;
     if (!session.me.org_id) {
-      setSignedOut("finish creating or joining a workspace on the waffled website. then return here; no second login is needed.");
+      setSignedOut("Finish creating or joining a workspace on the Waffled website, then come back here.");
       return;
     }
     setSignedIn(session.me);
   } catch (error) {
-    if (version === authVersion) setSignedOut("could not connect: " + error.message + ". check that the waffled server is running.");
+    if (version === authVersion) setSignedOut("Could not connect: " + error.message + ". Check that the Waffled server is running.");
   } finally {
     if (version === authVersion) await refresh();
   }
@@ -613,7 +693,7 @@ el("reconnect").addEventListener("click", async () => {
     if (signedIn) return;
     await chrome.tabs.create({ url: currentServer() + "/login" });
   } catch (error) {
-    el("login-error").textContent = "could not open sign-in: " + error.message;
+    el("login-error").textContent = "Could not open sign-in: " + error.message;
   }
 });
 el("org-select").addEventListener("change", async () => {
@@ -642,8 +722,10 @@ chrome.cookies.onChanged.addListener(({ cookie, cause }) => {
 });
 chrome.storage.session.onChanged.addListener((changes) => {
   if (changes["cap_" + tabId] || changes["meta_" + tabId]) refresh();
+  if (changes["auto_" + tabId]?.newValue) showAutoResult();
 });
 chrome.storage.local.onChanged.addListener((changes) => {
+  if (changes.autocheck) showAutocheck(changes.autocheck.newValue);
   if (changes.autocapture) {
     autocapture = changes.autocapture.newValue;
     el("autocapture").checked = autocapture;
@@ -655,7 +737,8 @@ chrome.tabs.onActivated.addListener(async (info) => {
 });
 
 (async () => {
-  const got = await chrome.storage.local.get(["server", "livelinks", "autocapture"]);
+  const got = await chrome.storage.local.get(["server", "livelinks", "autocapture", "autocheck"]);
+  showAutocheck(got.autocheck);
   try { el("server").value = planbConfiguredServer(got.server || PLANB_CONFIG.defaultServer); }
   catch (_) { el("server").value = PLANB_CONFIG.defaultServer; }
   el("server").readOnly = PLANB_CONFIG.origins.length === 1;
@@ -674,10 +757,11 @@ chrome.tabs.onActivated.addListener(async (info) => {
   const tab = bound ? await chrome.tabs.get(Number(bound)) : await activeTab();
   if (!tab || !MOENGAGE_TAB.test(tab.url || "")) {
     el("mainui").hidden = true;
-    setSignedOut("waffled is available on MoEngage tabs.");
+    setSignedOut("Waffled works on MoEngage tabs.");
     return;
   }
   tabId = tab.id;
   await refresh();
   await bootAuth();
+  await showAutoResult();
 })().catch((error) => setSignedOut(error.message));

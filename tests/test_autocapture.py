@@ -454,26 +454,110 @@ def test_link_checks_are_on_by_default_and_an_explicit_off_is_kept():
     assert 'id="livelinks" checked' in html
 
 
-def test_a_capture_only_ever_leaves_the_browser_on_the_run_click():
-    """the consent line that still stands after capture became automatic on
-    install (pavan, 9 sep 2026): observing is automatic, SENDING is a
-    per-run click. nothing tested it until 30 sep 2026 - the test that used
-    to cover consent pinned the old capture default and was retired with it.
+def test_a_capture_only_leaves_the_browser_with_consent():
+    """observing is automatic (pavan, 9 sep 2026). SENDING needs consent: the
+    run click, or since 26 nov 2026 (canon v3.3) the marketer's explicit
+    standing yes to automatic checks, asked once and off until answered.
 
-    exactly one place in the extension posts a capture to the server, and it
-    sits inside the run button's own click handler. nothing presses that
-    button programmatically."""
+    exactly two places post a capture to the server. one sits inside the run
+    button's own click handler, and nothing presses that button
+    programmatically. the other is the worker's automatic check, whose first
+    act is the consent gate, and that gate accepts an explicit true only."""
     sources = {path.name: path.read_text(encoding="utf-8") for path in EXT.glob("*.js")}
     senders = sorted(name for name, text in sources.items() if "/api/check" in text)
-    assert senders == ["panel.js"], senders
+    assert senders == ["autocheck.js", "panel.js"], senders
 
     panel = sources["panel.js"]
     assert panel.count("/api/check") == 1
     handler = panel.index('el("run").addEventListener("click"')
     next_listener = panel.index("\nel(", handler + 1)
     assert handler < panel.index("/api/check") < next_listener, \
-        "the capture upload must live inside the run button's click handler"
+        "the panel's capture upload must live inside the run button's click handler"
 
     for name, text in sources.items():
         assert not re.search(r'el\("run"\)\.(click|dispatchEvent)\(', text), name
         assert "dispatchEvent(new MouseEvent" not in text, name
+
+    auto = sources["autocheck.js"]
+    assert auto.count("/api/check") == 1
+    body = auto.index("async function planbAutocheck(tabId) {")
+    assert body < auto.index("/api/check") < auto.index("\nasync function", body + 1), \
+        "the automatic upload must live inside planbAutocheck"
+    first = auto[body:].splitlines()[1].strip()
+    assert first.startswith("if (!(await planbAutocheckOn())) return;"), first
+    gate = auto[auto.index("async function planbAutocheckOn()"):auto.index("async function planbAutocheckAsked()")]
+    assert "return got.autocheck === true;" in gate, "consent must be an explicit true, never a default"
+
+    # only the panel's answer can turn it on: one writer, reachable only from
+    # the panel-only branch of the worker's message handler.
+    writers = sorted(name for name, text in sources.items() if "autocheck:" in text and "storage.local.set" in text)
+    assert writers == ["autocheck.js"], writers
+    assert auto.count("chrome.storage.local.set({ autocheck: enabled })") == 1
+    worker = sources["background.js"]
+    route = worker.index('msg.type === "planb_autocheck_setting"')
+    assert worker.index("if (fromPanel) {") < route < worker.index("if (!task) return;"), \
+        "only the extension's own panel may change the automatic-check setting"
+
+
+VERDICT_HARNESS = """
+const fs = require("fs"), vm = require("vm"), path = require("path");
+const [ , , extDir, casesJson] = process.argv;
+const sandbox = { self: {}, console };
+vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync(path.join(extDir, "shared.js"), "utf8"), sandbox);
+const out = JSON.parse(casesJson).map((r) => sandbox.self.planbVerdictLine(r));
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def _verdict_lines(results):
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    with tempfile.NamedTemporaryFile("w", suffix=".js", delete=False) as script:
+        script.write(VERDICT_HARNESS)
+    done = subprocess.run([node, script.name, str(EXT), json.dumps(results)],
+                          capture_output=True, text=True, check=True)
+    return json.loads(done.stdout)
+
+
+def _view(problems=(), couldnt=0, read=True):
+    return {"view": {
+        "read": {"ok": read, "why": "", "todo": ""},
+        "problems": [dict({"strict": True, "not_ready": "", "acknowledged": False}, **p) for p in problems],
+        "passed": [{"rule_id": "a", "name": "A"}],
+        "didnt_apply": [{"name": "links", "reason": "none", "rule_ids": ["links_resolve"], "count": 1}],
+        "couldnt_check": [{"rule_id": "x", "name": "X", "reason": "y"}] * couldnt,
+    }}
+
+
+def test_the_badge_only_says_good_to_go_when_every_check_ran_and_passed():
+    """green means green (product vision, 26 nov 2026). the answer is green
+    only when the campaign was read, nothing is left open, and no check that
+    should have run was left unrun. a check that did not apply (no links to
+    open) does not hold it back: that is not a gap. never silently pass."""
+    template = {"not_ready": "pick a template"}
+    lines = _verdict_lines([
+        _view(),                                                   # all passed
+        _view(couldnt=1),                                          # a real gap
+        _view(problems=[{}, {}]),                                  # two to fix
+        _view(problems=[{"acknowledged": True}]),                  # marked intentional
+        _view(problems=[{"strict": False}]),                       # advisory only
+        _view(problems=[template]),                                # still being set up
+        _view(problems=[template, {}]),                            # set up and a real problem
+        _view(read=False),                                         # could not read it
+        {"verdict": "clean", "findings": []},                      # older server, no view
+    ])
+    assert lines == [
+        {"tone": "good", "text": "Good to go"},
+        {"tone": "quiet", "text": "No problems found. 1 check couldn't run"},
+        {"tone": "fix", "text": "2 things to fix before sending"},
+        {"tone": "good", "text": "Good to go. 1 marked intentional"},
+        {"tone": "wait", "text": "Good to send. 1 thing to look at"},
+        {"tone": "wait", "text": "Not ready yet: pick a template"},
+        {"tone": "fix", "text": "2 things to fix before sending"},
+        {"tone": "quiet", "text": "Couldn't read this campaign"},
+        {"tone": "quiet", "text": "Checked. Open Waffled for details"},
+    ]
+    good = [line for line in lines if line["tone"] == "good"]
+    assert len(good) == 2 and all(line["text"].startswith("Good to go") for line in good)

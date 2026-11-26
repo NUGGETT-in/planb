@@ -144,3 +144,33 @@ def analyse(text, grammar: dict | None) -> dict:
             add("no_fallback", written)
 
     return out
+
+
+# what a personal detail is assumed to add once filled in, when deciding whether
+# a templated line is safely inside a length limit. a first name or a city is
+# usually under this; a long product name may not be, which is why a line that
+# only fits on this assumption is reported as could-not-verify, never a pass.
+# an assumption, stated (pavan, 26 nov 2026).
+TYPICAL_DETAIL_CHARS = 15
+
+
+def visible_length(text, grammar: dict | None) -> dict:
+    """how long a templated line is as a recipient sees it, as far as can be
+    known before send. template logic ({% if %}, {% for %}, comments) prints
+    nothing and the vendor's suppress markers stop the send rather than print,
+    so neither counts. each placeholder's filled-in length is unknown, so it is
+    counted as zero here and reported separately.
+
+    -> {templated, static, placeholders}. `static` is the text that is always
+    there. both branches of an if/else are counted, so for branching copy it is
+    an upper estimate of the fixed text, not an exact figure. a vendor with no
+    grammar gets the raw length, unchanged."""
+    text = _text(text)
+    if not grammar or grammar.get("syntax") != "jinja" or not re.search(r"\{\{|\{%|\{#", text):
+        return {"templated": False, "static": len(text), "placeholders": 0}
+    stripped = _STATEMENT.sub("", _COMMENT.sub("", text))
+    placeholders = len(_EXPRESSION.findall(stripped))
+    stripped = _EXPRESSION.sub("", stripped)
+    for marker in grammar.get("suppress_markers") or ():
+        stripped = stripped.replace(marker, "")
+    return {"templated": True, "static": len(stripped.strip()), "placeholders": placeholders}
