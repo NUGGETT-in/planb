@@ -91,7 +91,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 1261 | FastAPI app, 60 routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 1264 | FastAPI app, 61 routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 274 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
 | [`db.py`](../app/db.py) | 84 | The connection pool. Validates idle connections before checkout. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |
@@ -106,12 +106,12 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`custom_checks.py`](../app/custom_checks.py) | 181 | Validated, versioned client rules, organisation storage and deterministic evaluation. |
+| [`custom_checks.py`](../app/custom_checks.py) | 232 | Validated, versioned client rules, organisation storage and deterministic evaluation, plus each workspace's edits to built-in checks. |
 | [`google_sheets.py`](../app/google_sheets.py) | 149 | Encrypted personal Google grants; official read-only spreadsheet listing and export. |
 | [`demo.py`](../app/demo.py) | 38 | Synthetic approved brief and wrong/corrected captures for five channels. |
 | [`welcome.py`](../app/welcome.py) | 83 | The first-run checklist on `/welcome`: each step's state is read from what the organisation has, never from a click. |
 | [`rule_drafting.py`](../app/rule_drafting.py) | 170 | Local or hosted LLM drafting with bounded schema validation, one more attempt on a malformed reply (a markdown-fenced reply is read, not rejected); no persistence or verdict evaluation. |
-| [`v1.py`](../app/v1.py) | 457 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |
+| [`v1.py`](../app/v1.py) | 477 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |
 
 ## Request flow: a capture reaches the pipeline
 
@@ -506,7 +506,15 @@ edits and state changes increment custom rule versions. Campaign runs snapshot
 built-in override states and versions, and report applicable exclusions in
 `not_verified`. Brief-quality diagnostics intentionally retain the standard pack.
 
+Since 26 November 2026 a workspace can also change a built-in check's numbers,
+block-or-warn and importance (`builtin_check_setting.overrides`, migration
+`20261126010000_builtin_check_overrides.sql`). Only what the rule declares
+`tunable`, within its bounds; never the logic. Until that migration runs,
+checks run on their defaults and saving an edit says the database update is
+missing, rather than failing every check.
+
 | POST | `/checks/state` | Admin-only enable, disable, remove or restore in the current workspace. |
+| POST | `/checks/builtin` | Admin-only: a built-in check's numbers, block or warn, and importance for this workspace, within the bounds the rule declares. `reset` puts it back to defaults. |
 | POST | `/checks/test` | Admin-only, unsaved evaluation of a validated draft against sample input. |
 
 | [`request_limits.py`](../app/request_limits.py) | 39 | Enforces per-route byte limits for declared and streamed request bodies before parsers can consume oversized input. |

@@ -28,7 +28,7 @@ back.
 
 | Check | What it catches | Strictness | Group |
 |---|---|---|---|
-| `campaign_named` | an unnamed campaign nobody can find later | warn | built |
+| `campaign_named` | an unnamed campaign nobody can find later | block | built |
 | `leftover_draft_text` | "lorem ipsum", "TBD", "[insert name]", "xxx" left in the copy | block | built |
 | `repeated_word` | "the the", "your your": the typo nobody reads twice | warn | built |
 | `unresolved_tokens` and the other placeholder checks | personal details that cannot fill in, have no fallback, or use an unknown name | block / warn | built |
@@ -51,7 +51,7 @@ back.
 | Check | What it catches | Strictness | Group |
 |---|---|---|---|
 | `body_present` | an empty message | block | built |
-| `push_title_length` | a title cut off on phones (65 characters) | warn | built |
+| `push_title_length` | a title cut off on phones (65 characters) | block | built |
 | `push_body_length` | a message longer than an iPhone lock screen shows (178 characters) | warn | built |
 | `push_title_repeats_body` | title and message say the same thing, wasting one of the two lines | warn | built |
 | `push_tap_destination_valid` | a tap-through link with no `https://` or app scheme, like `google.com`, which does not open | block | built |

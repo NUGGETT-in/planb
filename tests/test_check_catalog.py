@@ -183,3 +183,92 @@ def test_every_tunable_default_sits_inside_its_own_bounds():
             assert key in rule["logic"], (rule["id"], key)
             assert bounds["min"] <= rule["logic"][key] <= bounds["max"], (rule["id"], key)
             assert bounds.get("label"), (rule["id"], key)
+
+
+# --- storing a company's edits (no database: a stand-in connection) ---------
+
+class _Conn:
+    """records the writes save_override makes; answers the one schema question."""
+    def __init__(self, migrated=True, rows=()):
+        self.migrated, self.rows, self.writes = migrated, list(rows), []
+
+    def execute(self, sql, params=()):
+        self.last = sql
+        if "information_schema.columns" in sql:
+            return _Result([{"?": 1}] if self.migrated else [])
+        if sql.lstrip().upper().startswith("SELECT"):
+            return _Result(self.rows)
+        self.writes.append((sql, params))
+        return _Result([])
+
+
+class _Result:
+    def __init__(self, rows):
+        self.rows = rows
+
+    def fetchone(self):
+        return self.rows[0] if self.rows else None
+
+    def fetchall(self):
+        return self.rows
+
+
+def test_saving_an_edit_stores_only_what_differs_from_the_default():
+    from app.custom_checks import save_override
+    conn = _Conn()
+    saved = save_override(conn, "org", "user", "push_title_length",
+                          {"max": "40", "effect": "block", "severity": "medium"})
+    assert saved == {"max": 40}  # block and medium are this rule's defaults already
+    assert conn.writes and conn.writes[0][1][3].obj == {"max": 40}
+
+
+def test_back_to_default_stores_an_empty_override():
+    from app.custom_checks import save_override
+    conn = _Conn()
+    assert save_override(conn, "org", "user", "push_title_length", {}) == {}
+
+
+def test_a_bad_edit_is_refused_before_anything_is_written():
+    from app.custom_checks import save_override
+    conn = _Conn()
+    with pytest.raises(ValueError):
+        save_override(conn, "org", "user", "push_title_length", {"max": "5"})
+    with pytest.raises(ValueError):
+        save_override(conn, "org", "user", "no_such_check", {"max": "40"})
+    assert conn.writes == []
+
+
+def test_before_the_database_update_saving_says_so_and_checks_still_run():
+    from app.custom_checks import builtin_settings, save_override
+    conn = _Conn(migrated=False, rows=[{"rule_id": "sms_length", "state": "disabled", "version": 2}])
+    with pytest.raises(ValueError, match="database update"):
+        save_override(conn, "org", "user", "push_title_length", {"max": "40"})
+    assert conn.writes == []
+    assert builtin_settings(conn, "org") == {"sms_length": {"state": "disabled", "version": 2, "overrides": {}}}
+
+
+def test_the_catalog_shows_the_running_numbers_and_the_defaults():
+    from app.custom_checks import builtin_catalog
+    conn = _Conn(rows=[{"rule_id": "push_title_length", "state": "enabled", "version": 3,
+                        "overrides": {"max": 40, "effect": "block"}}])
+    row = next(c for c in builtin_catalog(conn, "org") if c["id"] == "push_title_length")
+    assert row["logic"]["max"] == 40 and row["determinism"] == "strict"
+    assert row["defaults"]["logic"]["max"] == 65 and row["overrides"] == {"max": 40, "effect": "block"}
+
+
+def test_the_checks_page_offers_the_edit_form_and_says_what_changed():
+    from jinja2 import Environment, FileSystemLoader
+    from app.custom_checks import builtin_catalog
+    conn = _Conn(rows=[{"rule_id": "push_title_length", "state": "enabled", "version": 3,
+                        "overrides": {"max": 40}}])
+    env = Environment(loader=FileSystemLoader(str(ROOT / "templates")))
+    source = env.loader.get_source(env, "checks.html")[0]
+    start = source.index("{% for check in builtins %}")
+    block = source[start:source.index('<div class="card empty-state"', start)]
+    macros = source[source.index("{% macro controls"):source.index("{% set campaigns")]
+    html = env.from_string(macros + block).render(builtins=builtin_catalog(conn, "org"), current_role="admin")
+    assert 'action="/checks/builtin"' in html
+    assert "changed for your workspace." in html and "characters 40 (default: 65)" in html
+    assert "back to default" in html
+    readonly = env.from_string(macros + block).render(builtins=builtin_catalog(conn, "org"), current_role="member")
+    assert 'action="/checks/builtin"' not in readonly

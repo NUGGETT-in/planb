@@ -24,7 +24,7 @@ Each laptop's `.env` points at the shared hosted supabase project, which also ho
 
 ## before opening a pull request
 
-1. `pytest -q`. database tests skip without a local supabase stack; CI runs them.
+1. `SUPABASE_URL=http://127.0.0.1:9 SUPABASE_ANON_KEY=dummy-anon-key-not-real SUPABASE_SERVICE_ROLE_KEY=dummy-service-key-not-real DATABASE_URL= pytest -q`. a plain `pytest -q` is not safe: the test setup loads `.env`, which points at the shared database, so the database tests run there and create (and usually delete) real accounts. a dead address and dummy keys skip them while the sign-in tests still have something to mock; check the summary says "skipped". CI runs them (found 26 nov 2026, when two test accounts were left behind).
 2. run an AI code review on the diff and fix what it finds.
 3. fill in the pull request template, with before and after screenshots for anything visible.
 4. add the `green` or `red` label. never push to main directly.
