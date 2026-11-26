@@ -53,7 +53,7 @@
       margin-right: 0; opacity: 0;
       transition: max-width .25s ease, padding .25s ease, margin-right .25s ease,
                   opacity .2s ease; }
-    .wrap.detected .pill { max-width: 280px; padding: 10px 14px; margin-right: 8px;
+    .wrap.detected .pill { max-width: 380px; padding: 10px 14px; margin-right: 8px;
       opacity: 1; }
     .wrap.tone-good .pill { background: #2f6b4f; }
     .wrap.tone-fix .pill { background: #b42318; }
