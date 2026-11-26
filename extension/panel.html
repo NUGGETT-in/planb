@@ -178,6 +178,14 @@
   <a href="#" id="openweb">open workspace, sheets &amp; history →</a>
 
   <div id="mainui">
+  <div class="card" id="autocheck-ask" hidden>
+    <p class="cardtitle">Check campaigns automatically?</p>
+    <p class="hint">Waffled will check each campaign as it loads and show the answer on the badge, so you never have to click run. Campaign details are sent to Waffled only after you say yes. You can turn this off below at any time.</p>
+    <div class="row">
+      <button id="autocheck-yes">Yes, check automatically</button>
+      <button id="autocheck-no" class="ghost">Not now</button>
+    </div>
+  </div>
   <div class="card">
     <p class="cardtitle">approved sheet</p>
     <p id="sheet-status" class="hint" role="status" aria-live="polite">connect your website account to choose a sheet.</p>
@@ -203,7 +211,11 @@
       <input type="checkbox" id="autocapture">
       <span>capture automatically on MoEngage</span>
     </label>
-    <p class="hint" id="hint">open a saved campaign as usual. waffled captures the draft that MoEngage loads. it stays in this browser until you run a check.</p>
+    <label class="auto">
+      <input type="checkbox" id="autocheck">
+      <span>check campaigns automatically</span>
+    </label>
+    <p class="hint" id="hint">open a saved campaign as usual. waffled captures the draft that MoEngage loads. it stays in this browser until you run a check, or until it is checked automatically if you turned that on.</p>
     <details>
       <summary>checking your latest edits</summary>
       <p class="hint">save your changes in MoEngage first, then reload the campaign (ctrl+r) to capture its updated draft before running the checks.</p>

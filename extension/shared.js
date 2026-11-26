@@ -111,8 +111,58 @@ function planbNewestDraft(list) {
   return newest;
 }
 
+// the buffer as the har file the server checks. one copy, used by the panel's
+// run button and by the worker's automatic check, so both send the same thing.
+function planbToHar(list) {
+  let version = "";
+  try { version = chrome.runtime.getManifest().version; } catch (_) { /* tests */ }
+  return {
+    log: {
+      version: "1.2",
+      creator: { name: "waffled extension", version },
+      entries: (list || []).map((e) => ({
+        request: { method: "GET", url: e.url, headers: [] },
+        response: {
+          status: 200, headers: [],
+          content: { mimeType: "application/json", text: e.body, size: e.body.length },
+        },
+      })),
+    },
+  };
+}
+
+// the one line the on-page badge shows for a finished check. "good to go" is
+// only said when every check ran and found nothing: a check that could not run
+// keeps the line from going green (never silently pass, CLAUDE.md).
+function planbVerdictLine(result) {
+  const findings = (result && result.findings) || [];
+  const live = result && result.outstanding ? result.outstanding.live_count : findings.length;
+  const unchecked = ((result && result.not_verified) || []).length;
+  const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
+  switch (result && result.verdict) {
+    case "blocked_findings":
+      return live
+        ? { tone: "fix", text: plural(live, "thing", "things") + " to fix before sending" }
+        : { tone: "note", text: "Every finding is marked intentional" };
+    case "advisory_only":
+      return live
+        ? { tone: "note", text: "Good to send. " + plural(live, "note", "notes") + " to read" }
+        : { tone: "note", text: "Good to send. Notes marked intentional" };
+    case "clean":
+      return unchecked
+        ? { tone: "note", text: "No problems found. " + plural(unchecked, "check", "checks") + " could not run" }
+        : { tone: "good", text: "Good to go" };
+    case "incomplete":
+      return { tone: "note", text: "Could not check yet. Reload the campaign" };
+    default:
+      return { tone: "note", text: "Checked. Open Waffled for details" };
+  }
+}
+
 // the worker has no window; the panel has no importScripts. this covers both.
 if (typeof self !== "undefined") {
+  self.planbToHar = planbToHar;
+  self.planbVerdictLine = planbVerdictLine;
   self.PLANB_SCRIPTS = PLANB_SCRIPTS;
   self.PLANB_SCRIPT_IDS = PLANB_SCRIPT_IDS;
   self.PLANB_AUTOCAPTURE_DEFAULT = PLANB_AUTOCAPTURE_DEFAULT;

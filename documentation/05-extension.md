@@ -20,6 +20,7 @@ The website also packages the runtime at `GET /extension/download`.
 | `tap.js` | Passive wrappers around fetch/XHR in the page world; successful matching responses only |
 | `bridge.js` | Idempotent isolated-world relay; immediate pause/resume control |
 | `badge.js` | Self-contained shadow DOM presence; no host-page reads, requests or navigation |
+| `autocheck.js` | Worker-only automatic checks after the marketer's one-time yes; sends the same capture as the run button and reports one line to the badge |
 | `panel.html` / `panel.js` | Capture state, user-triggered checks, verdict/coverage/brief summary, history link |
 
 ## Capture lifecycle
@@ -36,7 +37,12 @@ Classic and in-app draft IDs scope the buffer to one campaign. Newer draft
 requests replace old query variants; late replies to older requests are ignored.
 Navigation clears the old buffer. Tab closure clears storage. Quota pressure
 clears older tabs and records a visible explanation rather than silently stopping
-capture. Nothing uploads until the marketer clicks **run the checks**.
+capture. Nothing uploads until the marketer clicks **run the checks**, or, since
+v0.3.0, until they have answered yes to "check campaigns automatically?". With
+automatic checks on, `autocheck.js` in the worker checks the buffer two seconds
+after its last capture settles and the badge shows one line: "Good to go", "2
+things to fix before sending", and so on (`planbVerdictLine` in `shared.js`).
+"Good to go" is only shown when every check ran.
 
 The tap does not read unsaved DOM state. After edits, the marketer saves and
 reloads in MoEngage (ctrl+r) before running the checks. No part of the

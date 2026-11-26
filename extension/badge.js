@@ -14,6 +14,11 @@
 // watched right now, and, on a capture, that "campaign detected" is never a
 // new read: it rides the same signal that already drives the toolbar badge
 // count, from inside background.js's real capture handler.
+//
+// since 26 nov 2026 (canon v3.3) it may also show one line about a check: the
+// one-time "check automatically?" question, "checking", or the answer the
+// waffled server returned for the drafts the tap already captured. still never
+// a read of the page: every word comes from the worker.
 
 (() => {
   if (window.__planbBadge) return;
@@ -48,8 +53,10 @@
       margin-right: 0; opacity: 0;
       transition: max-width .25s ease, padding .25s ease, margin-right .25s ease,
                   opacity .2s ease; }
-    .wrap.detected .pill { max-width: 260px; padding: 10px 14px; margin-right: 8px;
+    .wrap.detected .pill { max-width: 280px; padding: 10px 14px; margin-right: 8px;
       opacity: 1; }
+    .wrap.tone-good .pill { background: #2f6b4f; }
+    .wrap.tone-fix .pill { background: #b42318; }
   `;
 
   const wrap = document.createElement("div");
@@ -74,11 +81,24 @@
 
   // idle -> detected -> idle. no polling: this only ever fires off a message.
   let collapseTimer = null;
+  const TONES = ["tone-good", "tone-fix", "tone-note", "tone-busy", "tone-ask"];
+  const clearDetected = () => {
+    clearTimeout(collapseTimer);
+    wrap.classList.remove("detected", ...TONES);
+  };
   const detect = () => {
+    clearDetected();
     pill.textContent = "campaign detected - click for insights";
     wrap.classList.add("detected");
-    clearTimeout(collapseTimer);
     collapseTimer = setTimeout(() => wrap.classList.remove("detected"), 6000);
+  };
+  // a check's line stays up until the next capture, reset or answer replaces it
+  const showLine = (tone, text) => {
+    if (typeof text !== "string" || !text) return;
+    clearDetected();
+    pill.textContent = text.slice(0, 80);
+    if (TONES.includes("tone-" + tone)) wrap.classList.add("tone-" + tone);
+    wrap.classList.add("detected");
   };
 
   // content scripts cannot open the side panel directly; the worker does it,
@@ -99,12 +119,13 @@
   chrome.runtime.onMessage.addListener((msg) => {
     if (!msg) return;
     if (msg.type === "planb_badge_capture") detect();
-    if (msg.type === "planb_badge_reset") wrap.classList.remove("detected");
+    if (msg.type === "planb_badge_verdict") showLine(msg.tone, msg.text);
+    if (msg.type === "planb_badge_reset") clearDetected();
     if (msg.type === "planb_badge_armed") setArmed(true);
     if (msg.type === "planb_badge_disarmed") {
       setArmed(false);
-      wrap.classList.remove("detected");
       clearTimeout(collapseTimer);
+      wrap.classList.remove("detected", ...TONES);
     }
   });
 

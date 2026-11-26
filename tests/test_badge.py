@@ -18,6 +18,7 @@ EXT = Path(__file__).resolve().parent.parent / "extension"
 BADGE = (EXT / "badge.js").read_text(encoding="utf-8")
 SHARED = (EXT / "shared.js").read_text(encoding="utf-8")
 WORKER = (EXT / "background.js").read_text(encoding="utf-8")
+AUTO = (EXT / "autocheck.js").read_text(encoding="utf-8")
 PANEL = (EXT / "panel.js").read_text(encoding="utf-8")
 
 # badge.js documents the rule it follows in its header comment, in the same
@@ -128,11 +129,16 @@ def test_badge_detection_rides_the_existing_capture_signal():
     fetched") has to stay true with the badge on screen too - so "campaign
     detected" cannot be a new read; it has to ride the message background.js
     already sends from inside the handler that processes a real capture."""
-    assert "planb_badge_capture" in WORKER
+    # since 26 nov 2026 the handler hands the capture to planbAfterCapture,
+    # which either says "detected", asks the one-time question or schedules
+    # the automatic check. every badge line still starts from a real capture.
+    assert "planb_badge_capture" in AUTO
     assert "planb_badge_capture" in BADGE
     assert 'msg.type === "planb_captured") queue(() => bufferCapture(tabId, msg))' in WORKER
     handler = WORKER.split("async function bufferCapture")[1].split("chrome.runtime.onMessage")[0]
-    assert "planb_badge_capture" in handler
+    assert "planbAfterCapture(tabId" in handler
+    after = AUTO.split("async function planbAfterCapture")[1].split("\nasync function")[0]
+    assert "planb_badge_capture" in after
 
 
 

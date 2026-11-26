@@ -1,4 +1,5 @@
-// MoEngage panel. Capture is automatic and local; checking is a user click.
+// MoEngage panel. Capture is automatic and local. Checking is a user click, or
+// automatic once the marketer has said yes (the worker runs it, autocheck.js).
 const el = (id) => document.getElementById(id);
 
 // finding field -> where to fix it in the dashboard. heuristic, additive.
@@ -161,7 +162,9 @@ async function refresh() {
   const stamp = planbNewestCapture(list);
   if (resultStamp && stamp !== resultStamp && stamp !== lastCaptureStamp) {
     clearResult();
-    sayFreshness(stamp ? "a newer draft or template was captured. run the checks for an updated verdict." : "waiting for this campaign's draft.");
+    sayFreshness(!stamp ? "waiting for this campaign's draft."
+      : el("autocheck").checked ? "a newer draft or template was captured. checking it automatically."
+      : "a newer draft or template was captured. run the checks for an updated verdict.");
   }
   lastCaptureStamp = stamp;
   // Keep the CTA actionable when a prerequisite is missing: a click explains
@@ -180,22 +183,6 @@ function sayFreshness(text) {
   line.textContent = text || "";
   line.hidden = !text;
   line.className = "step" + (text && text.indexOf("could not") === 0 ? " stale" : "");
-}
-
-function toHar(list) {
-  return {
-    log: {
-      version: "1.2",
-      creator: { name: "waffled extension", version: "0.2.8" },
-      entries: list.map((e) => ({
-        request: { method: "GET", url: e.url, headers: [] },
-        response: {
-          status: 200, headers: [],
-          content: { mimeType: "application/json", text: e.body, size: e.body.length },
-        },
-      })),
-    },
-  };
 }
 
 function whereFor(finding) {
@@ -497,7 +484,7 @@ el("run").addEventListener("click", async () => {
     if (!planbNewestDraft(list)) throw new Error("no campaign draft captured yet. open a saved campaign first");
     const server = currentServer();
     const body = new FormData();
-    body.append("file", new Blob([JSON.stringify(toHar(list))], { type: "application/json" }), "extension-capture.har");
+    body.append("file", new Blob([JSON.stringify(planbToHar(list))], { type: "application/json" }), "extension-capture.har");
     body.append("vendor", "moengage");
     if (selectedBriefId) body.append("brief_id", selectedBriefId);
     if (el("livelinks").checked) body.append("network", "1");
@@ -528,6 +515,54 @@ el("viewrun").addEventListener("click", (event) => {
   const url = el("viewrun").dataset.url;
   if (url) chrome.tabs.create({ url });
 });
+
+// the one-time question and the switch. the worker owns the setting and
+// the checking; the panel only records the marketer's answer.
+async function setAutocheck(enabled) {
+  const reply = await chrome.runtime.sendMessage({ type: "planb_autocheck_setting", enabled, tabId });
+  if (reply?.error) throw new Error(reply.error);
+}
+
+function showAutocheck(value) {
+  el("autocheck").checked = value === true;
+  el("autocheck-ask").hidden = value === true || value === false;
+}
+
+for (const [id, enabled] of [["autocheck-yes", true], ["autocheck-no", false]]) {
+  el(id).addEventListener("click", async () => {
+    el("error").textContent = "";
+    try { await setAutocheck(enabled); }
+    catch (e) { el("error").textContent = "could not save that: " + e.message; }
+  });
+}
+
+el("autocheck").addEventListener("change", async () => {
+  el("error").textContent = "";
+  try { await setAutocheck(el("autocheck").checked); }
+  catch (e) {
+    el("error").textContent = "could not save that: " + e.message;
+    el("autocheck").checked = !el("autocheck").checked;
+  }
+});
+
+// an automatic check's answer, drawn when it belongs to the newest capture and
+// to the account this panel is signed in as. never drawn over a manual run.
+let shownAutoAt = 0;
+async function showAutoResult() {
+  if (tabId == null || checking) return;
+  const auto = (await chrome.storage.session.get("auto_" + tabId))["auto_" + tabId];
+  if (!auto || auto.stamp !== planbNewestCapture(await captures())) return;
+  if (auto.error) {
+    el("error").textContent = "automatic check failed: " + auto.error;
+    return;
+  }
+  if (!signedIn || auto.identity !== accountIdentity || auto.at === shownAutoAt) return;
+  shownAutoAt = auto.at;
+  el("error").textContent = "";
+  sayFreshness("");
+  resultStamp = auto.stamp;
+  render(auto.result, auto.server);
+}
 
 el("autocapture").addEventListener("change", async () => {
   el("error").textContent = "";
@@ -642,8 +677,10 @@ chrome.cookies.onChanged.addListener(({ cookie, cause }) => {
 });
 chrome.storage.session.onChanged.addListener((changes) => {
   if (changes["cap_" + tabId] || changes["meta_" + tabId]) refresh();
+  if (changes["auto_" + tabId]?.newValue) showAutoResult();
 });
 chrome.storage.local.onChanged.addListener((changes) => {
+  if (changes.autocheck) showAutocheck(changes.autocheck.newValue);
   if (changes.autocapture) {
     autocapture = changes.autocapture.newValue;
     el("autocapture").checked = autocapture;
@@ -655,7 +692,8 @@ chrome.tabs.onActivated.addListener(async (info) => {
 });
 
 (async () => {
-  const got = await chrome.storage.local.get(["server", "livelinks", "autocapture"]);
+  const got = await chrome.storage.local.get(["server", "livelinks", "autocapture", "autocheck"]);
+  showAutocheck(got.autocheck);
   try { el("server").value = planbConfiguredServer(got.server || PLANB_CONFIG.defaultServer); }
   catch (_) { el("server").value = PLANB_CONFIG.defaultServer; }
   el("server").readOnly = PLANB_CONFIG.origins.length === 1;
@@ -680,4 +718,5 @@ chrome.tabs.onActivated.addListener(async (info) => {
   tabId = tab.id;
   await refresh();
   await bootAuth();
+  await showAutoResult();
 })().catch((error) => setSignedOut(error.message));
