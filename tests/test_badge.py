@@ -184,3 +184,15 @@ def test_the_manifest_still_asks_for_no_new_permissions():
     blob = json.dumps(manifest)
     for banned in ("webRequest", "declarativeNetRequest", "debugger", "<all_urls>"):
         assert banned not in blob, "manifest gained " + banned
+
+
+def test_a_dragged_badge_is_remembered_by_the_worker_not_the_page():
+    """pavan, 26 nov 2026: the badge sat on MoEngage's own Next button. it can
+    now be dragged, and the spot is kept by the worker in extension storage,
+    validated to a side and a number, never in the page's storage."""
+    assert "planb_badge_place" in BADGE and "planb_badge_place" in WORKER
+    handler = WORKER[WORKER.index('msg.type === "planb_badge_place"'):][:500]
+    assert 'side === "left" || side === "right"' in handler
+    assert "Number.isFinite(bottom)" in handler
+    assert "chrome.storage.local.set({ badgePlace" in handler
+    assert "suppressClick" in BADGE, "a drag must not also open the panel"

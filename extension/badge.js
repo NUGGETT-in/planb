@@ -39,8 +39,14 @@
   style.textContent = `
     :host, .wrap, .wrap * { all: initial; box-sizing: border-box;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
-    .wrap { position: fixed; right: 20px; bottom: 20px; z-index: 2147483647;
-      display: flex; align-items: center; cursor: pointer; user-select: none; }
+    .wrap { position: fixed; right: 20px; bottom: 88px; z-index: 2147483647;
+      display: flex; align-items: center; cursor: pointer; user-select: none;
+      touch-action: none; }
+    .wrap.left { right: auto; left: 20px; flex-direction: row-reverse; }
+    .wrap.left .pill { margin-right: 0; }
+    .wrap.left.detected .pill { margin-left: 8px; }
+    .wrap.dragging { cursor: grabbing; }
+    .wrap.dragging .icon { transform: scale(1.08); }
     .icon { width: 40px; height: 40px; border-radius: 12px; background: #ea580c;
       box-shadow: 0 2px 8px rgba(0,0,0,.25); display: flex; align-items: center;
       justify-content: center; flex: none; opacity: .45;
@@ -88,8 +94,8 @@
   const setArmed = (value) => {
     armed = value;
     wrap.classList.toggle("armed", armed);
-    wrap.title = armed ? "waffled - watching this tab. click for insights"
-                        : "waffled - not watching. click to start a capture";
+    wrap.title = armed ? "Waffled is watching this tab. Click for details, drag to move"
+                        : "Waffled is not watching. Click to open, drag to move";
   };
   setArmed(false);
 
@@ -115,10 +121,55 @@
     wrap.classList.add("detected");
   };
 
+  // where the badge sits. the marketer can drag it anywhere up or down either
+  // edge, so it never covers a button they need (pavan, 26 nov 2026: it sat on
+  // MoEngage's own "Next"). the spot is remembered by the worker, never in the
+  // page's storage. the default sits above MoEngage's sticky footer.
+  let place = { side: "right", bottom: 88 };
+  const clampBottom = (value) => Math.max(8, Math.min(window.innerHeight - 56, Math.round(value)));
+  const applyPlace = () => {
+    wrap.classList.toggle("left", place.side === "left");
+    wrap.style.bottom = clampBottom(place.bottom) + "px";
+  };
+  applyPlace();
+  let drag = null;
+  let suppressClick = false;
+  wrap.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    drag = { x: event.clientX, y: event.clientY, bottom: clampBottom(place.bottom), moved: false };
+    wrap.setPointerCapture(event.pointerId);
+  });
+  wrap.addEventListener("pointermove", (event) => {
+    if (!drag) return;
+    const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+    if (!drag.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+    drag.moved = true;
+    wrap.classList.add("dragging");
+    wrap.style.bottom = clampBottom(drag.bottom - dy) + "px";
+    wrap.classList.toggle("left", event.clientX < window.innerWidth / 2);
+  });
+  const endDrag = (event) => {
+    if (!drag) return;
+    const moved = drag.moved;
+    if (moved) {
+      place = { side: event.clientX < window.innerWidth / 2 ? "left" : "right",
+                bottom: clampBottom(drag.bottom - (event.clientY - drag.y)) };
+      applyPlace();
+      suppressClick = true;
+      Promise.resolve().then(() => chrome.runtime.sendMessage({ type: "planb_badge_place", place }))
+        .catch(() => {});
+    }
+    wrap.classList.remove("dragging");
+    drag = null;
+  };
+  wrap.addEventListener("pointerup", endDrag);
+  wrap.addEventListener("pointercancel", endDrag);
+
   // content scripts cannot open the side panel directly; the worker does it,
   // gated the same as everything else it accepts, on a click a human made.
   // this never arms capture - it only ever opens the panel a human then acts in.
   wrap.addEventListener("click", async () => {
+    if (suppressClick) { suppressClick = false; return; } // that was a drag
     try {
       await chrome.runtime.sendMessage({ type: "planb_open_panel" });
     } catch (_) {
@@ -146,7 +197,10 @@
   // ask what this tab's real state already is - a fresh page load must not
   // sit dim for a tab that was armed before it loaded.
   Promise.resolve().then(() => chrome.runtime.sendMessage({ type: "planb_badge_state" }))
-    .then((resp) => { if (resp && resp.armed) setArmed(true); })
+    .then((resp) => {
+      if (resp && resp.armed) setArmed(true);
+      if (resp && resp.place) { place = resp.place; applyPlace(); }
+    })
     .catch(() => {});
 
   (document.body || document.documentElement).appendChild(host);

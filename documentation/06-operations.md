@@ -74,14 +74,14 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-489 tests across 29 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+492 tests across 29 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
 
 | File | Tests | Covers |
 |---|---|---|
-| [`test_pipeline.py`](../tests/test_pipeline.py) | 32 | HAR parsing, both rulesets, the engine contract, the site end to end, the SMS and email rules |
+| [`test_pipeline.py`](../tests/test_pipeline.py) | 34 | HAR parsing, both rulesets, the engine contract, the site end to end, the SMS and email rules |
 | [`test_collector.py`](../tests/test_collector.py) | 16 | Pagination, nesting normalisation, enrichment, waste arithmetic, audit assembly |
 | [`test_report.py`](../tests/test_report.py) | 10 | Totals, cost ranking, required sections, escaping, the naming rule, the screen-only back toolbar, no pdf link |
 | [`test_report_ingest.py`](../tests/test_report_ingest.py) | 7 | Signature auth, zip and gzip unpacking, tolerant CSV headers, the directory bridge |
@@ -104,7 +104,7 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_hosting.py`](../tests/test_hosting.py) | 13 | Hosting: the production proxy forwards each extra domain with its www and never a name the registries did not know, the guide checks exactly those domains, `scripts/check_hosted.py` passes a healthy site and names what is wrong with a broken one, and the helper that runs setup against another env file tells projects apart without a password and refuses the development database |
 | [`test_hardening.py`](../tests/test_hardening.py) | 28 | Found by attacking the app before hosting: a null byte or an unusual character in a search, rule or sign-in token is refused instead of crashing the server, a sign-in outage is a 503 rather than a logout or a 500, every file the Dockerfile copies survives the `.dockerignore` (a stylesheet every page includes did not), health probes answer HEAD, the interactive API docs are off unless asked for, pages cannot be framed, HSTS only on https, every form control has an accessible name, and a request larger than a route legitimately takes is refused before it is read |
 | [`test_residency.py`](../tests/test_residency.py) | 9 | The ap-south-1 lock: mumbai accepted, singapore refused by name, a region we cannot read refused rather than assumed, and the override that must be a reason and announces itself |
-| [`test_badge.py`](../tests/test_badge.py) | 13 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
+| [`test_badge.py`](../tests/test_badge.py) | 14 | The on-page badge: visible regardless of arming, dims and lights up live, never reads the host page, detection rides the existing capture signal, a click never arms capture itself |
 | [`test_extension_v1.py`](../tests/test_extension_v1.py) | 1 | extension runtime lifecycle and website session |
 | [`test_rule_drafting.py`](../tests/test_rule_drafting.py) | 23 | Model schema, provider boundaries, failures, one bounded retry on a malformed reply, admin/CSRF, review-before-save, and that a confirmed rule is announced by name and shown even when the page was left on a folder that would hide it |
 | [`test_v1.py`](../tests/test_v1.py) | 33 | Five-channel acceptance, custom rules and campaign scoping, immutability, Google protocol errors, tenant isolation and browser session security |
@@ -233,7 +233,7 @@ See [03-check-pipeline.md](03-check-pipeline.md) for the formats.
 | File | Controls |
 |---|---|
 | [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run (currently version 9, 28 rules) |
-| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 11) |
+| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 12) |
 | [`../rulesets/demo.json`](../rulesets/demo.json) | The synthetic test vendor |
 | [`../rates.yaml`](../rates.yaml) | Per-channel rupee rates for the waste arithmetic |
 

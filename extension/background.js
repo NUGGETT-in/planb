@@ -217,8 +217,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       (sender.documentLifecycle && sender.documentLifecycle !== "active")) return;
   const tabId = sender.tab.id;
   if (msg.type === "planb_badge_state") {
-    isArmed().then((armed) => sendResponse({ armed })).catch(() => sendResponse({ armed: false }));
+    Promise.all([isArmed(), chrome.storage.local.get("badgePlace")])
+      .then(([armed, got]) => sendResponse({ armed, place: got.badgePlace || null }))
+      .catch(() => sendResponse({ armed: false }));
     return true;
+  }
+  // where the marketer dragged the badge. only a side and a number are kept.
+  if (msg.type === "planb_badge_place") {
+    const side = msg.place && msg.place.side, bottom = Number(msg.place && msg.place.bottom);
+    if ((side === "left" || side === "right") && Number.isFinite(bottom) && bottom >= 0 && bottom <= 10000) {
+      chrome.storage.local.set({ badgePlace: { side, bottom: Math.round(bottom) } }).catch(() => {});
+    }
   }
   if (msg.type === "planb_open_panel") chrome.sidePanel.open({ tabId }).catch(console.warn);
   if (msg.type === "planb_ready") queue(async () => {

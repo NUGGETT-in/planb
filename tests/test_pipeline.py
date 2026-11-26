@@ -474,3 +474,31 @@ def test_long_subject_is_flagged_with_the_numbers():
     hits = [f for f in run_checks(email)["findings"] if f["rule_id"] == "email_subject_length"]
     assert len(hits) == 1
     assert "75" in hits[0]["message"] and "60" in hits[0]["message"]
+
+
+def _moengage_draft(draft: dict):
+    """one captured moengage draft response, shaped like the extension's har."""
+    har = {"log": {"version": "1.2", "creator": {"name": "test"}, "entries": [{
+        "request": {"method": "GET", "url": "https://dashboard-01.moengage.com/draft/campaigns/get/"
+                    + "6af0308d394965cbea08c487?api=1", "headers": []},
+        "response": {"status": 200, "headers": [], "content": {
+            "mimeType": "application/json",
+            "text": json.dumps({"data": {"campaign_draft": {"draft": draft}}})}}}]}}
+    return extract_campaign(parse_har(json.dumps(har).encode()), vendor="moengage")
+
+
+def test_an_event_triggered_v4_push_is_read_as_push():
+    """26 nov 2026, a real capture: 'Autotrigger Campaign' names no channel, and
+    the v4 editor keeps push copy at ANDROID.msgtitle/msg. it read as an
+    unknown campaign type, so no push check ran."""
+    fields = _moengage_draft({"campaignName": "AdidasProductview", "campaignType": "Autotrigger Campaign",
+                              "ANDROID": {"msgtitle": "New shoes for you", "msg": "Tap to see them"}})["fields"]
+    assert fields["channel"] == "push"
+    assert fields["subject"] == "New shoes for you"
+    assert fields["body"] == "Tap to see them"
+
+
+def test_a_label_that_names_the_channel_still_wins_over_the_content():
+    fields = _moengage_draft({"campaignType": "Email Campaign", "email_subject": "Hi",
+                              "ANDROID": {"msgtitle": "stray push block"}})["fields"]
+    assert fields["channel"] == "email"

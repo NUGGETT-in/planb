@@ -396,14 +396,14 @@ test('badge handles synchronous context invalidation with a visible manual-reloa
   const made = [];
   const element = () => {
     const classes = new Set(), children = new Map();
-    const item = { handlers:{}, appendChild() {}, attachShadow:() => element(),
+    const item = { handlers:{}, style:{}, appendChild() {}, attachShadow:() => element(),
       querySelector:(key) => { if (!children.has(key)) children.set(key,element()); return children.get(key); },
       addEventListener:(key,fn) => { item.handlers[key]=fn; },
       classList:{add:(key) => classes.add(key),remove:(key) => classes.delete(key),
         toggle:(key,on) => on ? classes.add(key) : classes.delete(key)} };
     made.push(item); return item;
   };
-  const ctx = vm.createContext({window:{},document:{getElementById:() => null,createElement:element,body:element()},
+  const ctx = vm.createContext({window:{innerHeight:800,innerWidth:1200},document:{getElementById:() => null,createElement:element,body:element()},
     chrome:{runtime:{getURL:(p) => p,onMessage:event(),sendMessage:() => {throw Error('Extension context invalidated.');}}},
     setTimeout,clearTimeout});
   vm.runInContext(source('badge.js'),ctx);
