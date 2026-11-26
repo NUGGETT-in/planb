@@ -35,6 +35,7 @@ import yaml
 from app import deeplinks
 from app.brief import compare as brief_compare
 from app.extraction import dotted_get, load_ruleset
+from app.personalisation import TYPICAL_DETAIL_CHARS, visible_length
 from app.personalisation import analyse as analyse_placeholders
 
 RULEPACKS_DIR = Path(__file__).resolve().parent.parent / "rulepacks"
@@ -302,6 +303,26 @@ def _evaluate(rule: dict, fields: dict, network: bool,
     if kind == "length_max":
         value = str(dotted_get(fields, logic["path"]) or "")
         limit = int(logic["max"])
+        # a templated line is measured as the recipient sees it: template
+        # logic prints nothing, and a placeholder's filled length is unknown
+        # (26 nov 2026: a 218-character push title was ~50 visible characters
+        # of copy and 170 of {% if %} logic).
+        seen = visible_length(value, grammar)
+        if seen["templated"]:
+            floor, details = seen["static"], seen["placeholders"]
+            evidence = {"field": logic["path"], "visible_without_details": floor,
+                        "personal_details": details, "limit": limit, "raw_length": len(value)}
+            if floor > limit:
+                return make(
+                    rule.get("finding", "content is over the channel limit.")
+                    .replace("{len}", f"at least {floor}").replace("{max}", str(limit)),
+                    evidence)
+            if floor + TYPICAL_DETAIL_CHARS * details > limit:
+                return {"could_not_verify": True,
+                        "reason": f"it is {floor} characters before personal details are filled in, "
+                                  f"and {_plural(details, 'personal detail')} could take it past {limit}. "
+                                  "check the preview with a real name."}
+            return None
         if len(value) > limit:
             return make(
                 rule.get("finding", "content is over the channel limit.")

@@ -293,7 +293,7 @@ Ten, each a fixed Python function selected by name. Nothing is `eval`'d.
 |---|---|---|
 | `field_present` | `path` | The field is `None`, `""`, or `[]` |
 | `regex_absent` | `path`, `pattern` | The pattern matches anywhere in the field |
-| `length_max` | `path`, `max` | The field is longer than `max` characters |
+| `length_max` | `path`, `max` | The field is longer than `max` characters. Templated text is measured as seen: template logic and suppress markers count as nothing, placeholders are counted separately (see below) |
 | `boolean_false` | `path` | The field is exactly `True` |
 | `value_in` | `path`, `allowed` | The value is not in the allowed list |
 | `sms_unicode_segments` | `path` | Non-GSM characters increase the billed segment count |
@@ -301,6 +301,13 @@ Ten, each a fixed Python function selected by name. Nothing is `eval`'d.
 | `urls_without_tokens` | `path` | A URL still carries an unresolved personalisation token |
 | `deeplinks_land` | `path` | A URL answers, but not from the page it pointed at |
 | `matches_brief` | `path`, `compare` | The field differs from what the campaign's brief asked for |
+
+**Length limits on templated text.** A title like `hi {{UserAttribute['First Name']}} {% if ... %}...{% endif %}`
+is mostly logic that prints nothing. `visible_length` in `personalisation.py` measures only the fixed text a
+recipient sees. Over the limit on that alone: a finding ("at least N characters"). Inside it with room for
+every placeholder at an assumed 15 characters each (`TYPICAL_DETAIL_CHARS`): a pass. In between: could not
+verify, asking for a preview with a real name. Both branches of an if/else are counted, so branching copy is
+estimated slightly high. Text with no template syntax is measured exactly as before.
 
 Findings carry placeholders the engine substitutes into the message: `{n}` for a
 match count, `{len}` and `{max}` for lengths, `{value}` for the offending value,
