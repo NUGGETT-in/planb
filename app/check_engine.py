@@ -34,6 +34,7 @@ the yaml, never eval'd):
 a rule may declare `tunable` limits a workspace can change (see apply_overrides).
 """
 
+import math
 import os
 import re
 import time
@@ -111,6 +112,13 @@ def validate_override(rule: dict, override: dict) -> dict:
             clean[key] = number
         else:
             raise ValueError(f"'{key}' cannot be changed on this check")
+    # a time window has to open before it closes. checked against the rule's
+    # own values for whichever end was not edited.
+    if {"from", "to"} <= set(tunable):
+        start = clean.get("from", (rule.get("logic") or {}).get("from"))
+        end = clean.get("to", (rule.get("logic") or {}).get("to"))
+        if start is not None and end is not None and int(start) >= int(end):
+            raise ValueError("the earliest hour has to be before the latest hour")
     return clean
 
 
@@ -650,8 +658,10 @@ def _evaluate(rule: dict, fields: dict, network: bool,
 
     if kind == "regex_count":
         paths = logic.get("paths") or [logic["path"]]
-        text = "\n".join(_text(dotted_get(fields, path)) for path in paths)
-        hits = [m.group(0) for m in re.finditer(logic["pattern"], text)]
+        # each field on its own, so a match can never span the end of a title
+        # and the start of a message ("sale" + "sale ends sunday")
+        hits = [m.group(0) for path in paths
+                for m in re.finditer(logic["pattern"], _text(dotted_get(fields, path)))]
         limit = int(logic.get("max", 0))
         if len(hits) > limit:
             shown = ", ".join(f"'{h.strip()}'" for h in sorted(set(hits))[:4])
@@ -705,6 +715,8 @@ def _evaluate(rule: dict, fields: dict, network: bool,
         try:
             number = float(str(raw).strip())
         except ValueError:
+            number = float("nan")
+        if not math.isfinite(number):
             return {"could_not_verify": True, "reason": f"'{raw}' is not a number, so it cannot be compared."}
         unit = ""
         if logic.get("unit_path"):

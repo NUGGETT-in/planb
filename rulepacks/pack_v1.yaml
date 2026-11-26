@@ -292,7 +292,10 @@ rules:
     determinism: strict
     applies_to: { inputs: [campaign] }
     logic: { type: regex_count, paths: [subject, subtitle, body, email_preview_text, template_body],
-             pattern: "(?i)lorem ipsum|\\[(?:insert|add|your|tbd|todo|placeholder|link here)[^\\]]{0,40}\\]|\\bTBD\\b|\\bTODO\\b|\\bx{3,}\\b|\\basdf\\b|\\bdummy (?:text|copy)\\b|\\bplaceholder text\\b|\\btest (?:copy|message|push|email)\\b" }
+             # case-insensitive only where the phrase is never ordinary copy.
+             # TBD, TODO and XXX are filler in capitals; "todo list" and "xxx"
+             # as kisses are not.
+             pattern: "(?i:lorem ipsum|\\[(?:insert|add|your|tbd|todo|placeholder|link here)[^\\]]{0,40}\\]|\\basdf\\b|\\bdummy (?:text|copy)\\b|\\bplaceholder text\\b|\\btest (?:copy|message|push|email)\\b)|\\bTBD\\b|\\bTODO\\b|\\bXXX+\\b" }
     finding: "draft filler is still in the copy ({matches}). every recipient would see it."
 
   - id: repeated_word
@@ -386,7 +389,9 @@ rules:
     determinism: strict
     applies_to: { channels: [push], inputs: [campaign] }
     logic: { type: regex_required, path: push_click_url,
-             pattern: "^(?:\\{\\{|\\{%|https?://\\S|[a-zA-Z][a-zA-Z0-9+.-]*://)" }
+             # any scheme counts (https://, myapp://, tel:, mailto:, intent:);
+             # what fails is a bare host like google.com
+             pattern: "^(?:\\{\\{|\\{%|[a-zA-Z][a-zA-Z0-9+.-]*:\\S)" }
     finding: "the tap-through link is '{value}', with no https:// or app scheme. phones cannot open it, so the tap does nothing."
 
   - id: push_conversion_goal_set

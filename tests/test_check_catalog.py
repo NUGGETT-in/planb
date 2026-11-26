@@ -272,3 +272,58 @@ def test_the_checks_page_offers_the_edit_form_and_says_what_changed():
     assert "back to default" in html
     readonly = env.from_string(macros + block).render(builtins=builtin_catalog(conn, "org"), current_role="member")
     assert 'action="/checks/builtin"' not in readonly
+
+
+@pytest.fixture(autouse=True)
+def _fresh_schema_answer():
+    """overrides_ready remembers a yes for the process; each test asks fresh."""
+    import app.custom_checks as cc
+    cc._OVERRIDES_READY = False
+    yield
+    cc._OVERRIDES_READY = False
+
+
+# --- from the code review, 26 nov 2026 ---------------------------------------
+
+def test_ordinary_words_are_not_draft_filler():
+    for body in ("Clear your todo list before Monday", "Miss you, xxx", "tbd means to be decided"):
+        assert "leftover_draft_text" not in _ids(_run("sms", body=body, sms_sender="S")), body
+    assert "leftover_draft_text" in _ids(_run("sms", body="Use code XXX at checkout", sms_sender="S"))
+
+
+def test_scheme_only_tap_links_open():
+    for ok in ("tel:+911234567890", "mailto:help@brand.in", "intent:#Intent;scheme=app;end"):
+        assert "push_tap_destination_valid" not in _ids(_run("push", subject="t", body="b", push_click_url=ok)), ok
+
+
+def test_a_repeated_word_never_spans_two_fields():
+    result = _run("push", subject="Weekend Sale", body="Sale ends Sunday")
+    assert "repeated_word" not in _ids(result)
+
+
+def test_a_time_window_has_to_open_before_it_closes():
+    rule = _rule("quiet_hours")
+    with pytest.raises(ValueError, match="earliest hour"):
+        validate_override(rule, {"from": 22, "to": 7})
+    with pytest.raises(ValueError, match="earliest hour"):
+        validate_override(rule, {"from": 22})  # past the default latest hour of 21
+    assert validate_override(rule, {"from": 9, "to": 20}) == {"from": 9, "to": 20}
+
+
+def test_a_non_finite_expiry_is_could_not_verify_not_a_crash():
+    result = _run("push", subject="t", body="b", ttl="inf", ttl_unit="hour")
+    assert "push_expiry_reasonable" in {n["rule_id"] for n in result["not_verified"]}
+
+
+def test_a_stale_override_does_not_break_the_checks_page():
+    from jinja2 import Environment, FileSystemLoader
+    from app.custom_checks import builtin_catalog
+    conn = _Conn(rows=[{"rule_id": "campaign_named", "state": "enabled", "version": 2,
+                        "overrides": {"max": 40}}])
+    env = Environment(loader=FileSystemLoader(str(ROOT / "templates")))
+    source = env.loader.get_source(env, "checks.html")[0]
+    start = source.index("{% for check in builtins %}")
+    block = source[start:source.index('<div class="card empty-state"', start)]
+    macros = source[source.index("{% macro controls"):source.index("{% set campaigns")]
+    html = env.from_string(macros + block).render(builtins=builtin_catalog(conn, "org"), current_role="admin")
+    assert "changed for your workspace" not in html

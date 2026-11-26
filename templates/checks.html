@@ -159,8 +159,8 @@
       <span class="rule-meta">{{ channel_chips(chans) }}<span class="chip {{ check.severity }}">{{ check.severity }}</span><span class="tag">{{ 'warning only' if check.determinism == 'advisory' else 'blocks approval' }}</span></span></summary>
     <div class="rule-body">
       <p class="muted">if it fails, {{ 'you get a warning but can still approve' if check.determinism == 'advisory' else 'the campaign is blocked from approval' }}.</p>
-      {% if check.overrides %}{% set d = check.defaults %}<p class="changed-note" data-changed="{{ check.id }}"><strong>changed for your workspace.</strong>
-        {% for key, value in check.overrides.items() %}{% if key == 'effect' %}{{ 'warns only' if value == 'warn' else 'blocks approval' }} (default: {{ 'warns only' if d.determinism == 'advisory' else 'blocks approval' }}){% elif key == 'severity' %}importance {{ value }} (default: {{ d.severity }}){% else %}{{ d.tunable[key].label }} {{ value }} (default: {{ d.logic[key] }}){% endif %}{{ '. ' if loop.last else '; ' }}{% endfor %}</p>{% endif %}
+      {% if check.get('overridden') %}{% set d = check.defaults %}<p class="changed-note" data-changed="{{ check.id }}"><strong>changed for your workspace.</strong>
+        {% for key in check.overridden %}{% set value = check.overrides[key] %}{% if key == 'effect' %}{{ 'warns only' if value == 'warn' else 'blocks approval' }} (default: {{ 'warns only' if d.determinism == 'advisory' else 'blocks approval' }}){% elif key == 'severity' %}importance {{ value }} (default: {{ d.severity }}){% else %}{{ d.tunable[key].label }} {{ value }} (default: {{ d.logic[key] }}){% endif %}{{ '. ' if loop.last else '; ' }}{% endfor %}</p>{% endif %}
       {% if current_role == 'admin' and check.state != 'removed' %}
       <form action="/checks/builtin" method="post" class="builtin-edit" data-rule="{{ check.id }}">
         <input type="hidden" name="id" value="{{ check.id }}">
@@ -170,7 +170,7 @@
         <label>if it fails <select name="effect"><option value="block"{% if check.determinism != 'advisory' %} selected{% endif %}>block approval</option><option value="warn"{% if check.determinism == 'advisory' %} selected{% endif %}>warn only</option></select></label>
         <label>importance <select name="severity">{% for level in ['high', 'medium', 'low'] %}<option value="{{ level }}"{% if check.severity == level %} selected{% endif %}>{{ level }}</option>{% endfor %}</select></label>
         <button type="submit" class="small">save changes</button>
-        {% if check.overrides %}<button type="submit" name="reset" value="1" class="secondary small" formnovalidate>back to default</button>{% endif %}
+        {% if check.get('overridden') %}<button type="submit" name="reset" value="1" class="secondary small" formnovalidate>back to default</button>{% endif %}
       </form>
       {% endif %}
       <details class="def"><summary>technical details</summary><p class="muted">rule id: {{ check.id.replace('_',' ') }} · version {{ check.version }} · reads {{ check.get('requires', [])|join(', ') or check.logic.get('path', 'campaign fields') }}{% if check.get('when') %} · only when {{ check.when.path }} is {{ check.when.equals }}{% endif %}</p><pre>{{ check.logic|tojson(indent=2) }}</pre></details>

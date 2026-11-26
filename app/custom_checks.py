@@ -149,14 +149,21 @@ def evaluate(checks, fields, brief):
 OVERRIDES_MIGRATION = "supabase/migrations/20261126010000_builtin_check_overrides.sql"
 
 
+_OVERRIDES_READY = False
+
+
 def overrides_ready(conn) -> bool:
     """whether the database has the overrides column yet. asked rather than
     assumed, so this code can ship before the migration runs without
     breaking every check: until then built-in checks run on their defaults
     and saving an edit says plainly what is missing."""
-    row = conn.execute("""SELECT 1 FROM information_schema.columns
-        WHERE table_name='builtin_check_setting' AND column_name='overrides'""").fetchone()
-    return row is not None
+    global _OVERRIDES_READY
+    if _OVERRIDES_READY:  # a column is never dropped, so yes stays yes
+        return True
+    row = conn.execute("""SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+        AND table_name='builtin_check_setting' AND column_name='overrides'""").fetchone()
+    _OVERRIDES_READY = row is not None
+    return _OVERRIDES_READY
 
 
 def builtin_settings(conn, org_id):
