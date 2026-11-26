@@ -51,6 +51,28 @@ RULES = {
     "email_preview_text_present": ("Email has preview text", "The email has no preview text", "Content, preview text"),
     "email_subject_length": ("Email subject fits on phones", "The email subject gets cut off on phones", "Content, subject"),
     "sms_unicode_cost": ("SMS avoids costly characters", "Special characters make this SMS cost more", "Content, message"),
+    "leftover_draft_text": ("No draft filler left in the copy", "Draft filler is still in the copy", "Content"),
+    "repeated_word": ("No doubled words", "A word is typed twice", "Content"),
+    "links_https": ("Links use https", "Some links use plain http", "Content, links"),
+    "link_shortener": ("Links use your own domain", "Some links use a public shortener", "Content, links"),
+    "utm_tracking_on": ("Click tracking is on", "Click tracking is off", "Content, UTM parameters"),
+    "scheduled_timezone": ("Scheduled in India's time zone", "It is scheduled in another country's time zone", "Schedule, time zone"),
+    "quiet_hours": ("Sends in the daytime", "It is scheduled for late night or early morning", "Schedule"),
+    "push_body_length": ("Push message fits on the lock screen", "The push message gets cut off on the lock screen", "Content, message"),
+    "push_title_repeats_body": ("Title and message say different things", "The title and message are the same", "Content"),
+    "push_tap_destination_valid": ("Tapping the push opens a real link", "Tapping the push goes nowhere", "Content, on-click action"),
+    "push_conversion_goal_set": ("Has a conversion goal", "There is no conversion goal", "Conversion goals"),
+    "push_expiry_reasonable": ("Expires before the offer goes stale", "The push stays live for too long", "Delivery controls, expiry"),
+    "shouting_subject": ("Title is not in capitals", "The title is mostly capitals", "Content, subject or title"),
+    "emoji_overload": ("Title has a sensible number of emojis", "The title has too many emojis", "Content, title"),
+    "email_from_free_domain": ("Sent from your own domain", "It is sent from a free mail address", "Setup, from address"),
+    "email_from_noreply": ("From address can take replies", "The from address is noreply", "Setup, from address"),
+    "email_sender_name_set": ("Has a sender name", "There is no sender name", "Setup, sender name"),
+    "email_preview_repeats_subject": ("Preview text adds to the subject", "The preview text repeats the subject", "Content, preview text"),
+    "email_subscription_category_set": ("Has a subscription category", "There is no subscription category", "Setup, subscription category"),
+    "spammy_subject": ("Subject avoids spam words", "The subject uses spam words", "Content, subject"),
+    "sms_sender_set": ("SMS sender is picked", "No SMS sender is picked", "Setup, sender"),
+    "wa_sender_set": ("WhatsApp number is picked", "No WhatsApp sending number is picked", "Setup, sender"),
     "brief_channel_matches": ("Channel matches your sheet", "The channel is not the one in your sheet", "Setup, channel"),
     "brief_segment_matches": ("Audience matches your sheet", "The audience is not the one in your sheet", "Audience"),
     "brief_offer_matches": ("Offer numbers match your sheet", "The offer numbers differ from your sheet", "Content, message"),
@@ -66,6 +88,8 @@ NOT_READY = {
     "wa_template_chosen": "pick a template",
     "body_present": "add the message",
     "subject_present": "add a subject line",
+    "wa_sender_set": "pick a sending number",
+    "sms_sender_set": "pick a sender",
 }
 
 # which presence rule a missing field waits on. a check that needs the
@@ -80,7 +104,11 @@ _CHANNELS = {"email": "Email", "push": "Push", "sms": "SMS", "whatsapp": "WhatsA
              "inapp": "In-app", "in-app": "In-app", "in_app": "In-app"}
 
 _SETTING_NAMES = {"bypass_dnd": "do-not-disturb setting", "ignore_fc": "frequency cap setting",
-                  "bypass_opt_in": "opt-in setting", "message_type": "SMS route"}
+                  "bypass_opt_in": "opt-in setting", "message_type": "SMS route",
+                  "utm_enabled": "tracking setting", "timezone_offset": "schedule's time zone",
+                  "send_clock": "send time", "delivery": "delivery type", "ttl": "expiry setting",
+                  "email_content_type": "email type (promotional or transactional)",
+                  "email_from": "from address", "conversion_settings": "conversion goal settings"}
 
 
 def _sentence(text: str) -> str:

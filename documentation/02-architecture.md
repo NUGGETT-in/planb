@@ -64,14 +64,14 @@ capture arrived, without the engine changing.
 |---|---|---|
 | [`har_parser.py`](../app/har_parser.py) | 89 | HAR bytes to a list of captured responses. Format-generic, vendor-blind. |
 | [`extraction.py`](../app/extraction.py) | 166 | Captured responses to one flat field dict, driven by a vendor ruleset. |
-| [`check_engine.py`](../app/check_engine.py) | 571 | Field dict plus rulepack to a verdict. Eleven logic types, all fixed functions. Prices each finding via `pricing.py`. |
+| [`check_engine.py`](../app/check_engine.py) | 775 | Field dict plus rulepack to a verdict. Nineteen logic types, all fixed functions, plus the workspace overrides (numbers, block or warn) a rule's `tunable` allows. Prices each finding via `pricing.py`. |
 | [`personalisation.py`](../app/personalisation.py) | 176 | Sorts every placeholder in a draft into broken, unrecognised, no-fallback or fine, using the vendor's own template grammar from its ruleset. |
 | [`brief.py`](../app/brief.py) | 454 | A sheet saying what a campaign was asked to be: workbook parsing, snapshotting, normalised comparison. |
 | [`brief_match.py`](../app/brief_match.py) | 133 | Which sheet row is the campaign on screen. Pin, then channel and name, then candidates for a human. |
 | [`brief_drive.py`](../app/brief_drive.py) | 88 | A pasted Google Sheets link to xlsx bytes. No OAuth: the sheet's own "anyone with the link - viewer" setting is the access control. |
 | [`deeplinks.py`](../app/deeplinks.py) | 267 | Harvest urls out of campaign copy, classify them, and follow the web ones to whatever finally answers. |
 | [`summary.py`](../app/summary.py) | 90 | The same field dict rendered as the campaign review list, grouped by dashboard step. Render-time only: it stores nothing and no rule reads it. |
-| [`presentation.py`](../app/presentation.py) | 223 | One run sorted for a person: problems (what, why, where to fix), passed, didn't apply, couldn't check, and whether the campaign was read at all. Additive: the verdict and findings it reads are never changed. |
+| [`presentation.py`](../app/presentation.py) | 251 | One run sorted for a person: problems (what, why, where to fix), passed, didn't apply, couldn't check, and whether the campaign was read at all. Additive: the verdict and findings it reads are never changed. |
 
 Detail: [03-check-pipeline.md](03-check-pipeline.md).
 

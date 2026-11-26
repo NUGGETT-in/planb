@@ -71,10 +71,10 @@ list and wins over anything here).
 The two middle stages are driven by **data files, not code**:
 
 - `rulesets/moengage.json` says *what to read* from a vendor (currently the
-  MoEngage ruleset is at version 12, covering five channels and three push editor
+  MoEngage ruleset is at version 13, covering five channels and three push editor
   generations). Adding a field is a JSON edit.
 - `rulepacks/pack_v1.yaml` says *what to check*.
-  It is at rulepack version 9, 28 rules; adding a check built from an existing
+  It is at rulepack version 10, 50 rules; adding a check built from an existing
   logic type is a YAML edit.
 
 Only a genuinely new *kind* of check touches Python. That is why the same engine
