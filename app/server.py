@@ -186,6 +186,10 @@ def _process(conn: Connection, org_id: str, user_id: str, data: bytes, filename:
         "brief_filename": (snapshot or {}).get("filename", ""),
         "brief_matched": match["matched"], "brief_match_reason": match["reason"],
         "network_enabled": network,
+        # which checks ran and found nothing, by id and plain name. kept in
+        # context (jsonb) so no schema change is needed; app/presentation.py
+        # reads it to list what passed.
+        "passed": verdict.get("passed", []) + [r["rule_id"] for r in custom["results"] if r["status"] == "passed"],
     }
 
     capture_id = save_capture(conn, org_id, user_id, filename, vendor, f"{org_id}/{raw_name}", extracted)
@@ -1189,6 +1193,7 @@ async def check_api(
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error))
     from app.summary import build_summary
+    from app.presentation import build_view
     return {
         "run_id": run_id,
         "campaign_key": key,
@@ -1206,6 +1211,9 @@ async def check_api(
         "outstanding": view["outstanding"],
         "brief": brief,
         "context": run.get("context", {}),
+        # the same answer sorted for people: problems, passed, didn't apply,
+        # couldn't check. additive; the verdict above is unchanged.
+        "view": build_view(run, view["findings"]),
     }
 
 

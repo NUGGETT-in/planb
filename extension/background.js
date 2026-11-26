@@ -203,6 +203,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg.type === "planb_select_org") task = planbSelectOrg(msg.orgId);
     if (msg.type === "planb_capture_setting") task = setCapture(msg.enabled === true);
     if (msg.type === "planb_autocheck_setting") task = planbSetAutocheck(msg.enabled === true, msg.tabId);
+    // the panel changed the answer on screen (a finding marked intentional).
+    // the worker, not the panel, still writes the badge line, from the view.
+    if (msg.type === "planb_badge_refresh" && Number.isInteger(msg.tabId) && msg.view) {
+      task = planbBadgeLine(msg.tabId, planbVerdictLine({ view: msg.view }));
+    }
     if (!task) return;
     task.then((session) => sendResponse({ session }), (error) => sendResponse({ error: error.message }));
     return true;

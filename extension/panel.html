@@ -1,256 +1,257 @@
 <!doctype html>
 <html lang="en">
 <head>
-<title>waffled · campaign checks</title>
+<title>Waffled · campaign checks</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta charset="utf-8">
 <style>
+  /* quiet on purpose (docs/product-vision.md): soft, calm, lots of space.
+     problems stand out because the rest of the panel is quiet. */
   :root {
     color-scheme: light dark;
-    --ink: light-dark(#111015, #fff3ea);
-    --gray: light-dark(#6b6570, #c9b8ad);
-    --line: light-dark(#eee5de, #453730);
-    --bg: light-dark(#fffdfb, #1c1714);
-    --card: light-dark(#ffffff, #251d19);
+    --ink: light-dark(#1f1d1a, #f3efe9);
+    --gray: light-dark(#78716c, #a8a29e);
+    --faint: light-dark(#a8a29e, #78716c);
+    --line: light-dark(#ebe8e3, #34302c);
+    --bg: light-dark(#fbfaf8, #1a1816);
+    --card: light-dark(#ffffff, #23201d);
+    --hover: light-dark(#f5f3ef, #2c2825);
     --accent: light-dark(#c2410c, #ffb27a);
-    --accent-soft: light-dark(#fff3e9, #3b2618);
-    --red: light-dark(#b32424, #f09595);
-    --red-soft: light-dark(#fbebeb, #3a1616);
-    --amber: light-dark(#8a5a00, #fac775);
-    --amber-soft: light-dark(#faf3e0, #362a10);
-    --green: light-dark(#0f6e56, #9fe1cb);
-    --green-soft: light-dark(#e7f6f0, #123328);
+    --green: light-dark(#2f9e6b, #6fd3a3);
+    --red: light-dark(#d92d20, #f59a92);
+    --amber: light-dark(#c98a00, #f2c45a);
+    --grey: light-dark(#a8a29e, #78716c);
+    --blue: light-dark(#2f6fde, #8fb4f5);
   }
   [hidden] { display: none !important; }
   * { box-sizing: border-box; margin: 0; }
   body { font: 13.5px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
-         background: var(--bg); color: var(--ink); padding: 16px 14px 20px; }
-  .wordmark { display:flex; align-items:center; gap:.3em; font-size:26px; font-weight:700; letter-spacing:-.04em; }
-  .wordmark .brand-mark { height:.84em; width:auto; flex:none; }
-  :focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
-  .wordmark .dot { color: var(--accent); }
-  .tagline { color: var(--gray); font-size: 12px; margin: 1px 0 14px; }
+         background: var(--bg); color: var(--ink); padding: 14px 16px 24px; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+  .top { display: flex; align-items: center; gap: 8px; margin-bottom: 18px; }
+  .wordmark { display: flex; align-items: center; gap: .3em; font-size: 15px; font-weight: 650;
+              letter-spacing: -.02em; flex: 1; }
+  .wordmark .brand-mark { height: .9em; width: auto; flex: none; }
+  .iconbtn { background: transparent; border: 1px solid transparent; color: var(--gray);
+             padding: 4px 8px; border-radius: 8px; font-size: 12.5px; font-weight: 500; }
+  .iconbtn:hover, .iconbtn[aria-expanded="true"] { background: var(--hover); color: var(--ink); opacity: 1; }
+
+  button { font: inherit; font-weight: 600; padding: 8px 14px; border-radius: 9px;
+           cursor: pointer; border: 1px solid transparent; background: var(--ink);
+           color: var(--bg); transition: opacity .12s; }
+  button:hover { opacity: .88; }
+  button.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+  button.ghost:hover { background: var(--hover); opacity: 1; }
+  button.link { background: none; border: none; padding: 0; color: var(--gray); font-weight: 500;
+                font-size: 12px; text-decoration: underline; text-underline-offset: 2px; }
+  button.link:hover { color: var(--ink); opacity: 1; }
+  button:disabled { opacity: .4; cursor: default; }
 
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-          padding: 13px 14px; margin-bottom: 12px; }
+          padding: 14px; margin-bottom: 12px; }
+  .cardtitle { font-size: 14px; font-weight: 650; margin-bottom: 4px; }
+  .hint { color: var(--gray); font-size: 12.5px; margin-top: 4px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .err { color: var(--red); font-size: 12.5px; margin-top: 8px; }
+  .err:empty { display: none; }
 
-  .row { display: flex; gap: 8px; flex-wrap: wrap; }
-  button { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 9px;
-           cursor: pointer; border: 1px solid transparent;
-           background: var(--accent); color: light-dark(#fff, #30212d); transition: filter .12s; }
-  button:hover { filter: brightness(1.08); }
-  button.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
-  button.ghost:hover { border-color: var(--gray); filter: none; }
-  button:disabled { opacity: .4; cursor: default; filter: none; }
+  /* the answer */
+  .context { font-size: 12px; color: var(--gray); margin-bottom: 6px;
+             overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .context:empty { display: none; }
+  .headline { display: flex; align-items: flex-start; gap: 10px; font-size: 19px;
+              font-weight: 650; line-height: 1.3; letter-spacing: -.01em; }
+  .headline .bigdot { width: 10px; height: 10px; border-radius: 50%; flex: none;
+                      margin-top: 8px; background: var(--grey); }
+  .headline.tone-good .bigdot { background: var(--green); }
+  .headline.tone-fix .bigdot { background: var(--red); }
+  .headline.tone-wait .bigdot { background: var(--amber); }
+  .headline.tone-ask .bigdot { background: var(--blue); }
+  .headline.tone-busy .bigdot { background: transparent; border: 2px solid var(--line);
+                                border-top-color: var(--gray); width: 12px; height: 12px;
+                                animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .headline.tone-busy .bigdot { animation: none; } }
+  .sub { color: var(--gray); font-size: 12.5px; margin: 6px 0 16px 20px; }
+  .sub:empty { display: none; }
 
-  .status { display: flex; align-items: center; gap: 8px; margin-top: 11px;
-            color: var(--gray); font-size: 12.5px; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
-  .dot.armed { background: var(--amber); }
-  .dot.active { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-  .hint { color: var(--gray); font-size: 12px; margin-top: 9px; }
-  .auto { display: flex; align-items: center; gap: 7px; margin-top: 10px;
-          font-size: 12.5px; cursor: pointer; }
-  .auto input { accent-color: var(--accent); }
-  .which { font-size: 12px; color: var(--gray); margin: -4px 2px 10px; }
-  .which[hidden] { display: none; }
-  .step { font-size: 12px; color: var(--accent); margin-top: 9px; }
-  .step.stale { color: var(--amber); font-weight: 650; }
-  .step[hidden] { display: none; }
+  .explain { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+             padding: 12px 14px; margin-bottom: 14px; font-size: 13px; }
+  .explain b { display: block; font-size: 11.5px; font-weight: 650; color: var(--gray);
+               margin: 8px 0 2px; }
+  .explain b:first-child { margin-top: 0; }
 
-  .err { color: var(--red); font-size: 12.5px; margin-top: 9px; }
+  .finding { background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--red);
+             border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; transition: opacity .15s; }
+  .finding.advisory, .finding.notready { border-left-color: var(--amber); }
+  .finding .kind { font-size: 11px; font-weight: 600; color: var(--gray); margin-bottom: 2px; }
+  .finding .ftitle { font-weight: 650; font-size: 13.5px; }
+  .finding .msg { font-size: 12.5px; color: var(--gray); margin-top: 4px; }
+  .finding .where { font-size: 12.5px; margin-top: 8px; }
+  .finding .where::before { content: "Fix in: "; color: var(--gray); }
+  .finding .fmeta { display: flex; gap: 6px; align-items: center; font-size: 12px;
+                    color: var(--faint); margin-top: 10px; }
+  /* marked intentional: dimmed and sunk to the bottom, never removed */
+  .finding.acknowledged { opacity: .55; border-left-color: var(--grey); }
+  .finding.acknowledged .ftitle { text-decoration: line-through; text-decoration-thickness: 1px; }
 
-  .verdict { display: none; font-weight: 650; font-size: 13.5px; padding: 10px 14px;
-             border-radius: 10px; margin-bottom: 10px; }
-  .verdict.blocked { background: var(--red-soft); color: var(--red); display: block; }
-  .verdict.advisory { background: var(--amber-soft); color: var(--amber); display: block; }
-  .verdict.clean { background: var(--green-soft); color: var(--green); display: block; }
-  .verdict.incomplete { background: var(--card); color: var(--gray); display: block;
-                        border: 1px solid var(--line); }
+  .group { border-top: 1px solid var(--line); }
+  .group summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px;
+                   padding: 10px 2px; font-size: 13px; font-weight: 600; }
+  .group summary::-webkit-details-marker { display: none; }
+  .group summary::after { content: "›"; margin-left: auto; color: var(--faint); transition: transform .15s; }
+  .group[open] summary::after { transform: rotate(90deg); }
+  .group summary .count { color: var(--gray); font-weight: 500; }
+  .gdot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .gdot.green { background: var(--green); }
+  .gdot.grey { background: var(--grey); }
+  .gdot.amber { background: var(--amber); }
+  .item { display: flex; gap: 8px; padding: 5px 2px 5px 15px; font-size: 12.5px; }
+  .item .name { flex: 1; min-width: 0; }
+  .item .why { display: block; color: var(--gray); font-size: 12px; }
+  .item button.link { flex: none; align-self: flex-start; }
+  .group .item:last-child { padding-bottom: 12px; }
 
-  #viewrun { display: block; font-size: 12.5px; color: var(--accent);
-             margin: 0 2px 12px; text-decoration: none; cursor: pointer; }
-  #viewrun:hover { text-decoration: underline; }
-  #viewrun[hidden] { display: none; }
+  #viewrun { display: inline-block; font-size: 12.5px; color: var(--gray); margin-top: 14px;
+             text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  #viewrun:hover { color: var(--ink); }
 
-  .finding { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-             padding: 11px 13px; margin-bottom: 9px;
-             display: flex; gap: 10px; align-items: flex-start; transition: opacity .15s; }
-  .finding .tick { margin: 2px 0 0; flex: none; accent-color: var(--accent); cursor: pointer; }
-  .finding .fbody { flex: 1; min-width: 0; }
-  /* unticked: deliberate. dimmed and sunk, never removed. */
-  .finding.acknowledged { border-style: dashed; opacity: .5; }
-  .finding.acknowledged .rulename { text-decoration: line-through;
-                                    text-decoration-thickness: 1px; }
-  .intentional { display: none; font-size: 10.5px; font-weight: 700; padding: 1px 9px;
-                 border-radius: 20px; background: var(--line); color: var(--gray); }
-  .finding.acknowledged .intentional { display: inline-block; }
-  #outstanding { font-size: 12px; color: var(--gray); margin: 0 2px 9px; }
-  #outstanding[hidden] { display: none; }
-  .findhead { display: flex; align-items: baseline; gap: 8px; margin-bottom: 5px;
-              flex-wrap: wrap; }
-  .chip { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 9px;
-          border-radius: 20px; text-transform: lowercase; }
-  .chip.high { background: var(--red-soft); color: var(--red); }
-  .chip.medium { background: var(--amber-soft); color: var(--amber); }
-  .chip.low { background: var(--line); color: var(--gray); }
-  .rulename { font-weight: 650; font-size: 12.5px; }
-  .finding .msg { font-size: 12.5px; }
-  .finding .where { font-size: 12px; color: var(--accent); margin-top: 5px; }
+  .step { font-size: 12px; color: var(--gray); margin-top: 12px; }
+  .step.stale { color: var(--amber); font-weight: 600; }
 
-  .nv-head { font-size: 12px; font-weight: 650; color: var(--gray); margin: 12px 2px 5px; }
-  .nv { font-size: 12px; color: var(--gray); margin: 2px 2px; }
+  .ask { border-color: light-dark(#d6e2f8, #2c3a55); }
+  .ask .cardtitle { display: flex; align-items: center; gap: 8px; }
+  .ask .cardtitle::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
 
-  .sumdetails { margin-top: 16px; }
-  .sumhead { font-size: 12px; font-weight: 650; color: var(--gray); margin: 0 2px 6px; }
-  .sumdetails[open] .sumhead { margin-bottom: 10px; }
-  .sumgroup { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
-              padding: 10px 13px; margin-bottom: 9px; }
-  .sumtitle { display: flex; justify-content: space-between; align-items: baseline;
-              gap: 8px; margin-bottom: 4px; }
+  /* the review list and settings: one click away, never in the way */
+  .sumdetails { border-top: 1px solid var(--line); }
+  .sumdetails > summary { list-style: none; cursor: pointer; padding: 10px 2px; font-size: 13px; font-weight: 600; }
+  .sumdetails > summary::-webkit-details-marker { display: none; }
+  .sumgroup { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+              padding: 10px 12px; margin-bottom: 8px; }
+  .sumtitle { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 4px; }
   .sumtitle b { font-size: 12.5px; }
-  .sumtitle span { font-size: 11px; color: var(--accent); white-space: nowrap; }
-  .sumrow { display: flex; gap: 10px; font-size: 12.5px; padding: 4px 0;
-            border-top: 1px solid var(--line); }
-  .sumrow .k { color: var(--gray); flex: none; width: 104px; }
+  .sumtitle span { font-size: 11px; color: var(--gray); white-space: nowrap; }
+  .sumrow { display: flex; gap: 10px; font-size: 12.5px; padding: 4px 0; border-top: 1px solid var(--line); }
+  .sumrow .k { color: var(--gray); flex: none; width: 96px; }
   .sumrow .v { overflow-wrap: anywhere; }
-  .sumrow.warn .v { color: var(--amber); font-weight: 650; }
+  .sumrow.warn .v { color: var(--amber); font-weight: 600; }
 
-  details { margin-top: 14px; }
-  summary { font-size: 12px; font-weight: 650; color: var(--gray); cursor: pointer; }
-  details .hint { margin: 8px 0 4px; }
-  details input { font: inherit; width: 100%; padding: 7px 10px; border-radius: 9px;
-                  border: 1px solid var(--line); background: var(--card); color: var(--ink); }
-  details input:focus { outline: none; border-color: var(--accent); }
-
-  .fieldlabel { font-size: 11.5px; font-weight: 650; color: var(--gray); margin: 10px 0 4px; }
-  .fieldlabel:first-child { margin-top: 0; }
-  #loginview input { font: inherit; width: 100%; padding: 7px 10px; border-radius: 9px;
-                     border: 1px solid var(--line); background: var(--card); color: var(--ink); }
-  #loginview input:focus { outline: none; border-color: var(--accent); }
-  #loginview button { width: 100%; }
-  .who { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
-  .who span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis;
-                          white-space: nowrap; color: var(--gray); }
-  .who select { font: inherit; font-size: 12px; border: 1px solid var(--line); border-radius: 7px;
-               padding: 3px 6px; background: var(--card); color: var(--ink); max-width: 40%; }
-  .who a { color: var(--accent); text-decoration: none; flex: none; }
-  .who a:hover { text-decoration: underline; }
-  .toggle { text-align: center; margin-top: 13px; font-size: 12px; color: var(--gray); }
-  .toggle a { color: var(--accent); cursor: pointer; text-decoration: none; }
-  .toggle a:hover { text-decoration: underline; }
-  #openweb { display: block; text-align: center; font-size: 12px; color: var(--accent);
-             text-decoration: none; margin: 2px 2px 14px; }
-  #openweb:hover { text-decoration: underline; }
-  .eyebrow { color: var(--accent); text-transform: uppercase; letter-spacing: 1.3px; font-size: 10px; font-weight: 750; margin-bottom: 7px; }
-  .cardtitle { font-size: 15px; font-weight: 650; }
-  #run { flex: 1; padding: 11px 12px; }
-  #coverage { border-left: 3px solid var(--accent); padding: 8px 10px; margin-bottom: 12px; color: var(--gray); font-size: 12px; }
-  .who { flex-wrap: wrap; }
-  #workspace-name { font-size: 12px; color: var(--gray); margin-top: 4px; }
-  #reconnect { margin-top: 10px; width: auto; }
-  #start { font-size: 11px; padding: 4px 9px; margin-left: auto; }
-  .sectionhead { display: flex; align-items: center; gap: 8px; }
-  button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  #settings { margin-bottom: 18px; }
+  #settings .section { font-size: 11px; font-weight: 650; color: var(--gray); text-transform: uppercase;
+                       letter-spacing: .6px; margin: 16px 2px 6px; }
+  #settings .section:first-child { margin-top: 0; }
+  .toggle { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; cursor: pointer; }
+  .toggle input { accent-color: var(--ink); }
+  .status { display: flex; align-items: center; gap: 8px; color: var(--gray); font-size: 12.5px; margin-top: 10px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--line); flex: none; }
+  .dot.armed { background: var(--amber); }
+  .dot.active { background: var(--green); }
+  #server { font: inherit; width: 100%; padding: 7px 10px; border-radius: 9px;
+            border: 1px solid var(--line); background: var(--card); color: var(--ink); margin-top: 4px; }
+  select { font: inherit; width: 100%; padding: 7px 8px; margin: 8px 0 0; border-radius: 9px;
+           border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+  .who { display: flex; align-items: center; gap: 8px; font-size: 13px; flex-wrap: wrap; }
+  .who span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who select { width: auto; max-width: 45%; margin: 0; font-size: 12px; padding: 3px 6px; }
+  #workspace-name { font-size: 12px; color: var(--gray); }
+  #openweb { display: inline-block; font-size: 12.5px; color: var(--gray); margin-top: 6px; }
+  #start { font-size: 12px; padding: 4px 10px; margin-left: auto; }
+  .version { color: var(--faint); font-size: 11px; margin-top: 14px; }
 </style>
 </head>
 <body>
-  <div class="wordmark" aria-label="waffled"><svg class="brand-mark" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 989 617" fill="#f97316" stroke="#f97316" stroke-width="12" stroke-linejoin="round"><polygon points="12,12 247,15 402,327 297,587"/><polygon points="512,85 787,595 562,605 407,325"/><polygon points="752,19 977,25 882,287 642,279"/></svg><span aria-hidden="true">Waffled</span></div>
-  <p class="hint">extension v0.2.8</p>
-  <p class="tagline">your second pair of eyes, before send.</p>
+  <div class="top">
+    <div class="wordmark" aria-label="Waffled"><svg class="brand-mark" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 989 617" fill="#f97316" stroke="#f97316" stroke-width="12" stroke-linejoin="round"><polygon points="12,12 247,15 402,327 297,587"/><polygon points="512,85 787,595 562,605 407,325"/><polygon points="752,19 977,25 882,287 642,279"/></svg><span aria-hidden="true">Waffled</span></div>
+    <button class="iconbtn" id="settings-toggle" aria-expanded="false" aria-controls="settings">Settings</button>
+  </div>
 
-  <div class="card" id="authcard">
-    <div id="loginview" role="status" aria-live="polite">
-      <p class="eyebrow">one account, everywhere</p>
-      <p class="cardtitle">connect through the website</p>
-      <p class="hint" id="login-error">checking your waffled website session...</p>
-      <button class="ghost" id="reconnect">reconnect</button>
-    </div>
-    <div id="sessionview" hidden>
-      <p class="eyebrow">connected through waffled</p>
+  <div class="card" id="loginview" role="status" aria-live="polite">
+    <p class="cardtitle">Sign in to check</p>
+    <p class="hint" id="login-error">Checking your Waffled website session...</p>
+    <div class="row"><button id="reconnect">Sign in</button></div>
+  </div>
+
+  <div id="settings" hidden>
+    <p class="section">Account</p>
+    <div class="card" id="sessionview" hidden>
       <div class="who">
         <span id="who-email"></span>
         <select id="org-select" aria-label="workspace" hidden></select>
       </div>
       <p id="workspace-name"></p>
+      <a href="#" id="openweb">Open your workspace, sheets and history</a>
     </div>
+
+    <p class="section">Checking</p>
+    <div class="card">
+      <label class="toggle"><input type="checkbox" id="autocheck"><span>Check campaigns for me</span></label>
+      <label class="toggle"><input type="checkbox" id="autocapture"><span>Watch MoEngage campaigns as I open them</span></label>
+      <label class="toggle"><input type="checkbox" id="livelinks" checked><span>Open the campaign's links to see where they land</span></label>
+      <p id="livelinks-status" class="hint" hidden>Live link checks are not available on this server yet. Open the links yourself before sending.</p>
+      <div class="status" role="status" aria-live="polite"><span class="dot" id="dot"></span><span id="capcount">Connecting to this tab...</span><button id="start" class="ghost">Pause</button></div>
+      <p class="hint" id="hint">Waffled reads only the saved draft MoEngage already loaded on this page. To check new edits, save them in MoEngage and reload the page.</p>
+    </div>
+
+    <p class="section">Campaign sheet</p>
+    <div class="card">
+      <p id="sheet-status" class="hint" role="status" aria-live="polite" style="margin-top:0">Sign in to choose a sheet.</p>
+      <label for="sheet-select" hidden>Your Google Sheets</label>
+      <select id="sheet-select" disabled><option value="">Choose a sheet</option></select>
+      <div class="row">
+        <button id="sheet-load" disabled>Use this sheet</button>
+        <button id="sheet-refresh" class="ghost">Refresh</button>
+        <button id="sheet-more" class="ghost" hidden>More</button>
+      </div>
+      <button id="sheet-connect" class="link" style="margin-top:10px">Connect Google on the website</button>
+    </div>
+
+    <p class="section">Connection</p>
+    <div class="card">
+      <p class="hint" style="margin-top:0">Waffled server</p>
+      <input id="server" value="http://127.0.0.1:8321" aria-label="Waffled website address">
+    </div>
+    <p class="version">Extension v0.4.0</p>
   </div>
-  <a href="#" id="openweb">open workspace, sheets &amp; history →</a>
 
   <div id="mainui">
-  <div class="card" id="autocheck-ask" hidden>
-    <p class="cardtitle">Check campaigns automatically?</p>
-    <p class="hint">Waffled will check each campaign as it loads and show the answer on the badge, so you never have to click run. Campaign details are sent to Waffled only after you say yes. You can turn this off below at any time.</p>
+    <div class="card ask" id="autocheck-ask" hidden>
+      <p class="cardtitle">Check campaigns for you?</p>
+      <p class="hint">Waffled checks each campaign as it loads and shows the answer on the badge, so you never have to click. Campaign details go to Waffled only after you say yes. You can turn this off in settings at any time.</p>
+      <div class="row">
+        <button id="autocheck-yes">Yes, check for me</button>
+        <button id="autocheck-no" class="ghost">Not now</button>
+      </div>
+    </div>
+
+    <div id="answer" hidden>
+      <div class="context" id="which"></div>
+      <div class="headline" id="verdict" role="status" aria-live="polite"><span class="bigdot"></span><span id="headline-text"></span></div>
+      <div class="sub" id="outstanding"></div>
+      <div class="explain" id="unread" hidden>
+        <b>Why</b><span id="unread-why"></span>
+        <b>What you can do</b><span id="unread-todo"></span>
+      </div>
+      <div id="findings"></div>
+      <div id="notverified"></div>
+      <div id="summary"></div>
+      <a id="viewrun" target="_blank" rel="noopener" hidden>Open the full report</a>
+    </div>
+
+    <div id="idle">
+      <div class="headline" id="idle-line"><span class="bigdot"></span><span id="idle-text">Open a saved campaign to check it</span></div>
+      <p class="sub" id="idle-sub">Waffled checks the saved draft MoEngage loads on this page.</p>
+    </div>
+
     <div class="row">
-      <button id="autocheck-yes">Yes, check automatically</button>
-      <button id="autocheck-no" class="ghost">Not now</button>
+      <button id="run" disabled>Check now</button>
+      <button id="clear" class="ghost" disabled>Clear</button>
     </div>
-  </div>
-  <div class="card">
-    <p class="cardtitle">approved sheet</p>
-    <p id="sheet-status" class="hint" role="status" aria-live="polite">connect your website account to choose a sheet.</p>
-    <label for="sheet-select">your Google Sheets</label>
-    <select id="sheet-select" style="width:100%;padding:9px;margin:8px 0" disabled>
-      <option value="">choose a sheet</option>
-    </select>
-    <div class="row">
-      <button id="sheet-load" disabled>load selected sheet</button>
-      <button id="sheet-refresh" class="ghost">refresh</button>
-      <button id="sheet-more" class="ghost" hidden>more</button>
-    </div>
-    <button id="sheet-connect" class="ghost" style="margin-top:8px">connect Google on website</button>
-    <p class="hint">loading saves a workspace snapshot. this panel checks against that exact snapshot. Google consent opens on the website using your existing sign-in.</p>
-  </div>
-  <div class="card">
-    <div class="sectionhead">
-      <p class="cardtitle">campaign capture</p>
-      <button id="start" class="ghost">pause capture</button>
-    </div>
-    <div class="status" role="status" aria-live="polite"><span class="dot" id="dot"></span><span id="capcount">connecting to this tab...</span></div>
-    <label class="auto">
-      <input type="checkbox" id="autocapture">
-      <span>capture automatically on MoEngage</span>
-    </label>
-    <label class="auto">
-      <input type="checkbox" id="autocheck">
-      <span>check campaigns automatically</span>
-    </label>
-    <p class="hint" id="hint">open a saved campaign as usual. waffled captures the draft that MoEngage loads. it stays in this browser until you run a check, or until it is checked automatically if you turned that on.</p>
-    <details>
-      <summary>checking your latest edits</summary>
-      <p class="hint">save your changes in MoEngage first, then reload the campaign (ctrl+r) to capture its updated draft before running the checks.</p>
-    </details>
     <div class="step" id="step" role="status" aria-live="polite" hidden></div>
-  </div>
-
-  <div class="card">
-    <div class="row">
-      <button id="run" disabled>run the checks</button>
-      <button id="clear" class="ghost" disabled>clear</button>
-    </div>
     <p class="err" id="error" role="alert"></p>
+    <div id="coverage" class="hint" hidden></div>
   </div>
-
-  <div class="verdict" id="verdict"></div>
-  <div class="which" id="which" hidden></div>
-  <div id="coverage" hidden></div>
-  <a id="viewrun" target="_blank" rel="noopener" hidden>saved to history · view full report →</a>
-  <div id="outstanding" hidden></div>
-  <div id="findings"></div>
-  <div id="notverified"></div>
-  <div id="summary"></div>
-  </div>
-
-  <details>
-    <summary>connection &amp; link checks</summary>
-    <p class="hint">waffled server url</p>
-    <input id="server" value="http://127.0.0.1:8321" aria-label="waffled website address">
-    <label style="display:flex;align-items:center;gap:7px;margin-top:10px;font-size:12.5px;color:var(--gray);cursor:pointer">
-      <input type="checkbox" id="livelinks" checked style="accent-color:var(--accent)">
-      also open the campaign's links and check where they land
-    </label>
-    <p id="livelinks-status" class="hint" hidden>live link checks are unavailable on this server. verify link destinations separately.</p>
-  </details>
 
   <script src="config.js"></script>
   <script src="shared.js"></script>

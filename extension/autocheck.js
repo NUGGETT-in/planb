@@ -59,7 +59,7 @@ async function planbAutocheck(tabId) {
     let session = await planbWebsiteSession();
     if (!session || !session.me.org_id) {
       await chrome.storage.session.set({ [autoKey]: { stamp, error: "sign in on the waffled website in this Chrome profile to check automatically" } });
-      await planbBadgeLine(tabId, { tone: "note", text: "Sign in to Waffled to check" });
+      await planbBadgeLine(tabId, { tone: "quiet", text: "Sign in to Waffled to check" });
       return;
     }
     const settings = await chrome.storage.local.get("livelinks");
@@ -93,7 +93,7 @@ async function planbAutocheck(tabId) {
     await planbBadgeLine(tabId, planbVerdictLine(result));
   } catch (error) {
     await chrome.storage.session.set({ [autoKey]: { stamp, error: error.message } });
-    await planbBadgeLine(tabId, { tone: "note", text: "Could not check. Click for details" });
+    await planbBadgeLine(tabId, { tone: "quiet", text: "Couldn't check. Click to try again" });
   } finally {
     autoRunning.delete(tabId);
     if (autoPending.delete(tabId)) planbScheduleAutocheck(tabId);
@@ -105,7 +105,7 @@ async function planbAfterCapture(tabId, isDraft) {
   if (await planbAutocheckOn()) { planbScheduleAutocheck(tabId); return; }
   if (!isDraft) return;
   if (!(await planbAutocheckAsked())) {
-    await planbBadgeLine(tabId, { tone: "ask", text: "Check campaigns automatically? Click to choose" });
+    await planbBadgeLine(tabId, { tone: "ask", text: "Check campaigns for you? Click to choose" });
     return;
   }
   chrome.tabs.sendMessage(tabId, { type: "planb_badge_capture" }).catch(() => {});

@@ -13,7 +13,7 @@ The website also packages the runtime at `GET /extension/download`.
 | File | Responsibility |
 | --- | --- |
 | `manifest.json` | MV3 worker, MoEngage-only badge, scripting/storage/sidePanel/cookies permissions; no global side-panel path |
-| `shared.js` | Registration definitions, automatic-on default, MoEngage host guard, bounded single-campaign buffer and freshness helpers |
+| `shared.js` | Registration definitions, automatic-on default, MoEngage host guard, bounded single-campaign buffer, freshness helpers, and `planbHeadline`, the one answer the badge and panel share |
 | `background.js` | Tab-specific panel enable/disable, persistent capture settings, per-tab session buffers, cleanup and trusted panel message boundary |
 | `session.js` | Worker-only website cookie access, server validation, Supabase token refresh and workspace selection |
 | `auth.js` | Panel-to-worker session requests and authenticated waffled API calls; no credentials form or separate session |
@@ -37,15 +37,33 @@ Classic and in-app draft IDs scope the buffer to one campaign. Newer draft
 requests replace old query variants; late replies to older requests are ignored.
 Navigation clears the old buffer. Tab closure clears storage. Quota pressure
 clears older tabs and records a visible explanation rather than silently stopping
-capture. Nothing uploads until the marketer clicks **run the checks**, or, since
-v0.3.0, until they have answered yes to "check campaigns automatically?". With
+capture. Nothing uploads until the marketer clicks **Check now**, or, since
+v0.3.0, until they have answered yes to "check campaigns for you?". With
 automatic checks on, `autocheck.js` in the worker checks the buffer two seconds
-after its last capture settles and the badge shows one line: "Good to go", "2
-things to fix before sending", and so on (`planbVerdictLine` in `shared.js`).
-"Good to go" is only shown when every check ran.
+after its last capture settles and the badge shows one line.
+
+Since v0.4.0 the answer is sorted before it is shown. The server adds a `view`
+to every `/api/check` response (`app/presentation.py`) that puts each check in
+one of four kinds: problems (what is wrong, why, where to fix it), passed,
+didn't apply (no links to open, no sheet connected, turned off) and couldn't
+check (a setting MoEngage did not load, live link checks off). It also says
+whether the campaign could be read at all. `planbHeadline` in `shared.js` turns
+that view into the one line both the badge and the panel show:
+
+| State | Line | Dot |
+| --- | --- | --- |
+| Everything ran and passed | Good to go | green |
+| Strict problems | N things to fix before sending | red |
+| Only a missing template, message or subject | Not ready yet: pick a template | amber |
+| Only advisory problems | Good to send. N things to look at | amber |
+| Nothing wrong, but a check could not run | No problems found. N checks couldn't run | grey |
+| Problems all marked intentional | Good to go. N marked intentional | green |
+| Campaign not read (unknown type, nothing captured) | Couldn't read this campaign | grey |
+
+"Didn't apply" never holds back "Good to go"; "couldn't check" always does.
 
 The tap does not read unsaved DOM state. After edits, the marketer saves and
-reloads in MoEngage (ctrl+r) before running the checks. No part of the
+reloads in MoEngage (ctrl+r) before checking again. No part of the
 extension reloads a tab itself: doing so on a campaign screen with unsaved
 input would surface Chrome's own "leave site, changes may not be saved"
 dialog, which an extension has no safe way to dismiss on the marketer's

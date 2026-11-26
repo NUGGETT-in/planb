@@ -20,6 +20,15 @@ in the panel at any time. With it on, the worker checks a captured draft once it
 responses settle and shows the answer as one line on the badge. What is sent is
 exactly what the run button sends.
 
+**How the answer reads, 26 November 2026** (pavan: "the reading is off"): every
+check is shown as one of four kinds, never as a raw rule id. Problems, passed,
+didn't apply (nothing to check, like no links) and couldn't check (should have
+run and did not). `app/presentation.py` sorts them; `planbHeadline` in
+`extension/shared.js` is the one place the headline is worded, for the badge and
+the panel alike. "Good to go" needs the campaign read, nothing open and nothing
+in couldn't check. A new rule needs a plain name in `presentation.RULES`
+(`test_every_rule_in_the_pack_has_plain_words` enforces it).
+
 **Retired the same day: the optional dashboard reload is gone, not just off by
 default** (misha, 9 sep 2026). It called `chrome.tabs.reload()` on click, which
 surfaces chrome's own native "leave site, changes may not be saved" dialog on any

@@ -521,25 +521,43 @@ def _verdict_lines(results):
     return json.loads(done.stdout)
 
 
+def _view(problems=(), couldnt=0, read=True):
+    return {"view": {
+        "read": {"ok": read, "why": "", "todo": ""},
+        "problems": [dict({"strict": True, "not_ready": "", "acknowledged": False}, **p) for p in problems],
+        "passed": [{"rule_id": "a", "name": "A"}],
+        "didnt_apply": [{"name": "links", "reason": "none", "rule_ids": ["links_resolve"], "count": 1}],
+        "couldnt_check": [{"rule_id": "x", "name": "X", "reason": "y"}] * couldnt,
+    }}
+
+
 def test_the_badge_only_says_good_to_go_when_every_check_ran_and_passed():
-    """green means green (product vision, 26 nov 2026). a clean verdict with a
-    check that could not run is not "good to go": never silently pass."""
+    """green means green (product vision, 26 nov 2026). the answer is green
+    only when the campaign was read, nothing is left open, and no check that
+    should have run was left unrun. a check that did not apply (no links to
+    open) does not hold it back: that is not a gap. never silently pass."""
+    template = {"not_ready": "pick a template"}
     lines = _verdict_lines([
-        {"verdict": "clean", "findings": [], "not_verified": []},
-        {"verdict": "clean", "findings": [], "not_verified": [{"rule_id": "x", "reason": "y"}]},
-        {"verdict": "blocked_findings", "findings": [{}, {}], "outstanding": {"live_count": 2}},
-        {"verdict": "blocked_findings", "findings": [{}], "outstanding": {"live_count": 1}},
-        {"verdict": "blocked_findings", "findings": [{}], "outstanding": {"live_count": 0}},
-        {"verdict": "advisory_only", "findings": [{}], "outstanding": {"live_count": 1}},
-        {"verdict": "incomplete", "findings": []},
+        _view(),                                                   # all passed
+        _view(couldnt=1),                                          # a real gap
+        _view(problems=[{}, {}]),                                  # two to fix
+        _view(problems=[{"acknowledged": True}]),                  # marked intentional
+        _view(problems=[{"strict": False}]),                       # advisory only
+        _view(problems=[template]),                                # still being set up
+        _view(problems=[template, {}]),                            # set up and a real problem
+        _view(read=False),                                         # could not read it
+        {"verdict": "clean", "findings": []},                      # older server, no view
     ])
     assert lines == [
         {"tone": "good", "text": "Good to go"},
-        {"tone": "note", "text": "No problems found. 1 check could not run"},
+        {"tone": "quiet", "text": "No problems found. 1 check couldn't run"},
         {"tone": "fix", "text": "2 things to fix before sending"},
-        {"tone": "fix", "text": "1 thing to fix before sending"},
-        {"tone": "note", "text": "Every finding is marked intentional"},
-        {"tone": "note", "text": "Good to send. 1 note to read"},
-        {"tone": "note", "text": "Could not check yet. Reload the campaign"},
+        {"tone": "good", "text": "Good to go. 1 marked intentional"},
+        {"tone": "wait", "text": "Good to send. 1 thing to look at"},
+        {"tone": "wait", "text": "Not ready yet: pick a template"},
+        {"tone": "fix", "text": "2 things to fix before sending"},
+        {"tone": "quiet", "text": "Couldn't read this campaign"},
+        {"tone": "quiet", "text": "Checked. Open Waffled for details"},
     ]
-    assert sum(line["tone"] == "good" for line in lines) == 1
+    good = [line for line in lines if line["tone"] == "good"]
+    assert len(good) == 2 and all(line["text"].startswith("Good to go") for line in good)

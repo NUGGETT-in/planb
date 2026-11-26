@@ -131,38 +131,53 @@ function planbToHar(list) {
   };
 }
 
-// the one line the on-page badge shows for a finished check. "good to go" is
-// only said when every check ran and found nothing: a check that could not run
-// keeps the line from going green (never silently pass, CLAUDE.md).
-function planbVerdictLine(result) {
-  const findings = (result && result.findings) || [];
-  const live = result && result.outstanding ? result.outstanding.live_count : findings.length;
-  const unchecked = ((result && result.not_verified) || []).length;
+// the one answer for a finished check, worked out from the server's sorted
+// view (app/presentation.py). one copy: the badge line and the panel's big
+// line both come from here, so they can never disagree. "good to go" is only
+// said when the campaign was read, nothing is left to fix or look at, and no
+// check that should have run was left unrun (never silently pass, CLAUDE.md).
+// state -> tone: good green, fix red, wait amber, quiet grey.
+function planbHeadline(view) {
   const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
-  switch (result && result.verdict) {
-    case "blocked_findings":
-      return live
-        ? { tone: "fix", text: plural(live, "thing", "things") + " to fix before sending" }
-        : { tone: "note", text: "Every finding is marked intentional" };
-    case "advisory_only":
-      return live
-        ? { tone: "note", text: "Good to send. " + plural(live, "note", "notes") + " to read" }
-        : { tone: "note", text: "Good to send. Notes marked intentional" };
-    case "clean":
-      return unchecked
-        ? { tone: "note", text: "No problems found. " + plural(unchecked, "check", "checks") + " could not run" }
-        : { tone: "good", text: "Good to go" };
-    case "incomplete":
-      return { tone: "note", text: "Could not check yet. Reload the campaign" };
-    default:
-      return { tone: "note", text: "Checked. Open Waffled for details" };
+  const problems = (view && view.problems) || [];
+  if (!view || !view.read || !view.read.ok) {
+    return { state: "unread", tone: "quiet", text: "Couldn't read this campaign" };
   }
+  const strict = problems.filter((p) => p.strict && !p.acknowledged);
+  const advisory = problems.filter((p) => !p.strict && !p.acknowledged);
+  const marked = problems.filter((p) => p.acknowledged).length;
+  const unchecked = (view.couldnt_check || []).length;
+  if (strict.length && strict.every((p) => p.not_ready)) {
+    const todo = [...new Set(strict.map((p) => p.not_ready))];
+    return { state: "not_ready", tone: "wait", text: "Not ready yet: " + todo.join(" and ") };
+  }
+  if (strict.length) {
+    return { state: "fix", tone: "fix", text: plural(strict.length, "thing", "things") + " to fix before sending" };
+  }
+  if (advisory.length) {
+    return { state: "note", tone: "wait", text: "Good to send. " + plural(advisory.length, "thing", "things") + " to look at" };
+  }
+  if (unchecked) {
+    return { state: "partial", tone: "quiet", text: "No problems found. " + plural(unchecked, "check", "checks") + " couldn't run" };
+  }
+  return { state: "good", tone: "good", text: marked ? "Good to go. " + marked + " marked intentional" : "Good to go" };
+}
+
+// the badge's line for a check result. an older server sends no view; it
+// gets a plain pointer to the panel rather than a guessed answer.
+function planbVerdictLine(result) {
+  if (result && result.view) {
+    const head = planbHeadline(result.view);
+    return { tone: head.tone, text: head.text };
+  }
+  return { tone: "quiet", text: "Checked. Open Waffled for details" };
 }
 
 // the worker has no window; the panel has no importScripts. this covers both.
 if (typeof self !== "undefined") {
   self.planbToHar = planbToHar;
   self.planbVerdictLine = planbVerdictLine;
+  self.planbHeadline = planbHeadline;
   self.PLANB_SCRIPTS = PLANB_SCRIPTS;
   self.PLANB_SCRIPT_IDS = PLANB_SCRIPT_IDS;
   self.PLANB_AUTOCAPTURE_DEFAULT = PLANB_AUTOCAPTURE_DEFAULT;

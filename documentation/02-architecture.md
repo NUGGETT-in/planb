@@ -64,13 +64,14 @@ capture arrived, without the engine changing.
 |---|---|---|
 | [`har_parser.py`](../app/har_parser.py) | 89 | HAR bytes to a list of captured responses. Format-generic, vendor-blind. |
 | [`extraction.py`](../app/extraction.py) | 156 | Captured responses to one flat field dict, driven by a vendor ruleset. |
-| [`check_engine.py`](../app/check_engine.py) | 547 | Field dict plus rulepack to a verdict. Eleven logic types, all fixed functions. Prices each finding via `pricing.py`. |
+| [`check_engine.py`](../app/check_engine.py) | 550 | Field dict plus rulepack to a verdict. Eleven logic types, all fixed functions. Prices each finding via `pricing.py`. |
 | [`personalisation.py`](../app/personalisation.py) | 146 | Sorts every placeholder in a draft into broken, unrecognised, no-fallback or fine, using the vendor's own template grammar from its ruleset. |
 | [`brief.py`](../app/brief.py) | 454 | A sheet saying what a campaign was asked to be: workbook parsing, snapshotting, normalised comparison. |
 | [`brief_match.py`](../app/brief_match.py) | 133 | Which sheet row is the campaign on screen. Pin, then channel and name, then candidates for a human. |
 | [`brief_drive.py`](../app/brief_drive.py) | 88 | A pasted Google Sheets link to xlsx bytes. No OAuth: the sheet's own "anyone with the link - viewer" setting is the access control. |
 | [`deeplinks.py`](../app/deeplinks.py) | 267 | Harvest urls out of campaign copy, classify them, and follow the web ones to whatever finally answers. |
 | [`summary.py`](../app/summary.py) | 90 | The same field dict rendered as the campaign review list, grouped by dashboard step. Render-time only: it stores nothing and no rule reads it. |
+| [`presentation.py`](../app/presentation.py) | 223 | One run sorted for a person: problems (what, why, where to fix), passed, didn't apply, couldn't check, and whether the campaign was read at all. Additive: the verdict and findings it reads are never changed. |
 
 Detail: [03-check-pipeline.md](03-check-pipeline.md).
 
@@ -90,7 +91,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 
 | Module | Lines | Responsibility |
 |---|---|---|
-| [`server.py`](../app/server.py) | 1253 | FastAPI app, 60 routes, Jinja templates, CORS for the extension. |
+| [`server.py`](../app/server.py) | 1261 | FastAPI app, 60 routes, Jinja templates, CORS for the extension. |
 | [`store.py`](../app/store.py) | 274 | Postgres queries, no ORM. Every function takes `conn` and `org_id` explicitly. |
 | [`db.py`](../app/db.py) | 84 | The connection pool. Validates idle connections before checkout. Opens every query inside a transaction impersonating the calling user, so row level security is enforced the same way PostgREST enforces it. Passes the connection string through `residency.py` before opening. |
 | [`residency.py`](../app/residency.py) | 158 | Where the database physically is. Refuses to open a pool against a remote host that is not in ap-south-1, or one whose region cannot be read at all. |

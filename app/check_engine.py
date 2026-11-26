@@ -101,6 +101,7 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
     findings: list[dict] = []
     not_verified: list[dict] = []
     ran_clean = 0
+    passed: list[str] = []  # which rules ran and found nothing, for the panel's "passed" list
     link_cache: dict = {}
 
     # the vendor's template grammar, if its ruleset describes one. without it
@@ -183,6 +184,7 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
                             brief=brief, grammar=grammar)
         if outcome is None:
             ran_clean += 1
+            passed.append(rule["id"])
         elif outcome.get("could_not_verify"):
             not_verified.append({"rule_id": rule["id"], "reason": outcome["reason"]})
         else:
@@ -201,6 +203,7 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
         "checks_run": ran_clean + len(findings),
         "findings": findings,
         "not_verified": not_verified,
+        "passed": sorted(passed),
         # what this run was worth, and on what basis. the basis travels with
         # the figure so a customer reading "we saved you ₹18,400" can see the
         # sentence that produced it without asking anyone.

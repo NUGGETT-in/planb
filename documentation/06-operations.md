@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-478 tests across 28 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+489 tests across 29 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
@@ -94,7 +94,8 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_acknowledge.py`](../tests/test_acknowledge.py) | 20 | The findings checklist: sinking without hiding, judgements following a campaign, and the stored verdict staying untouched |
 | [`test_deeplinks.py`](../tests/test_deeplinks.py) | 39 | Link harvesting, url classification, the token rule, dead links, homepage fallbacks, and what a link check cannot tell you |
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 20 | Automatic capture: the one-campaign buffer rule, the consent defaults including the automatic-check gate, the badge's one-line answers, and that no part of the extension ever reloads a tab |
-| [`test_panel_render.py`](../tests/test_panel_render.py) | 8 | What the panel draws: the brief checks counted rather than repeated, an empty checklist saying why it is empty, and no finding ever filtered out |
+| [`test_panel_render.py`](../tests/test_panel_render.py) | 7 | What the panel draws: the sheet checks counted rather than repeated, the couldn't-check list open and complete, an empty answer still saying how much ran, and no finding ever filtered out |
+| [`test_presentation.py`](../tests/test_presentation.py) | 12 | The sorted answer: problems, passed, didn't apply and couldn't check kept apart, every rule with plain words, and no check dropped while sorting |
 | [`test_invites.py`](../tests/test_invites.py) | 30 | Invite links: the token is unguessable and expires, an expired invite joins nobody, a bad link reveals nothing, the wrong signed-in person is refused, re-inviting replaces rather than stacks, signing up as an invited address without the link joins nothing (the 7 Oct takeover), opening the link before or after signing up joins, a forwarded link does not, anonymous callers cannot try tokens, inviting an existing member is refused, only an admin can invite or change a role, the last admin cannot demote themselves, and mail failures are reported rather than swallowed |
 | [`test_google_auth.py`](../tests/test_google_auth.py) | 11 | Google sign-in, callback safety and replacement of dead idle database connections before a request starts |
 | [`test_personalisation.py`](../tests/test_personalisation.py) | 15 | Placeholders read with MoEngage's own grammar: the real email that v1 wrongly blocked stays unblocked, comments, loops, auxiliary data and fallbacks are valid, broken syntax still blocks, unknown names and missing fallbacks warn |

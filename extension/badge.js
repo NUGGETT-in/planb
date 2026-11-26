@@ -48,25 +48,39 @@
     .wrap.armed .icon { opacity: 1; }
     .icon img { width: 40px; height: 40px; border-radius: 12px; display: block; }
     .wrap:hover .icon { transform: scale(1.08); }
-    .pill { max-width: 0; overflow: hidden; white-space: nowrap; background: #c2410c;
-      color: #fff; font-size: 13px; line-height: 1; padding: 0; border-radius: 16px;
-      margin-right: 0; opacity: 0;
+    .pill { max-width: 0; overflow: hidden; white-space: nowrap; background: #fff;
+      color: #1f1d1a; font-size: 13px; font-weight: 500; line-height: 1; padding: 0;
+      border-radius: 999px; margin-right: 0; opacity: 0; display: flex; align-items: center;
+      gap: 8px; box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.12);
+      border: 1px solid #ebe8e3;
       transition: max-width .25s ease, padding .25s ease, margin-right .25s ease,
                   opacity .2s ease; }
-    .wrap.detected .pill { max-width: 380px; padding: 10px 14px; margin-right: 8px;
+    .wrap.detected .pill { max-width: 380px; padding: 10px 14px 10px 12px; margin-right: 8px;
       opacity: 1; }
-    .wrap.tone-good .pill { background: #2f6b4f; }
-    .wrap.tone-fix .pill { background: #b42318; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #c2410c; }
+    .text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .wrap.tone-good .dot { background: #2f9e6b; }
+    .wrap.tone-fix .dot { background: #d92d20; }
+    .wrap.tone-wait .dot { background: #e0a100; }
+    .wrap.tone-quiet .dot { background: #a8a29e; }
+    .wrap.tone-ask .dot { background: #2f6fde; }
+    .wrap.tone-busy .dot { background: transparent; border: 2px solid #e7e5e4;
+      border-top-color: #78716c; width: 10px; height: 10px;
+      animation: planb-spin .8s linear infinite; }
+    @keyframes planb-spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .wrap.tone-busy .dot { animation: none; } }
   `;
 
   const wrap = document.createElement("div");
   wrap.className = "wrap";
-  wrap.innerHTML = '<div class="pill"></div><div class="icon"><img alt="waffled"></div>';
+  wrap.innerHTML = '<div class="pill"><span class="dot"></span><span class="text"></span></div>'
+    + '<div class="icon"><img alt="waffled"></div>';
   shadow.appendChild(style);
   shadow.appendChild(wrap);
 
   wrap.querySelector("img").src = chrome.runtime.getURL("icons/badge.png");
   const pill = wrap.querySelector(".pill");
+  const line = wrap.querySelector(".text");
 
   // never claims a state it has not been told about. off (dim) until either
   // the load-time query or a live message says otherwise - never assumed on.
@@ -81,14 +95,14 @@
 
   // idle -> detected -> idle. no polling: this only ever fires off a message.
   let collapseTimer = null;
-  const TONES = ["tone-good", "tone-fix", "tone-note", "tone-busy", "tone-ask"];
+  const TONES = ["tone-good", "tone-fix", "tone-wait", "tone-quiet", "tone-busy", "tone-ask"];
   const clearDetected = () => {
     clearTimeout(collapseTimer);
     wrap.classList.remove("detected", ...TONES);
   };
   const detect = () => {
     clearDetected();
-    pill.textContent = "campaign detected - click for insights";
+    line.textContent = "Campaign found. Click to check it";
     wrap.classList.add("detected");
     collapseTimer = setTimeout(() => wrap.classList.remove("detected"), 6000);
   };
@@ -96,7 +110,7 @@
   const showLine = (tone, text) => {
     if (typeof text !== "string" || !text) return;
     clearDetected();
-    pill.textContent = text.slice(0, 80);
+    line.textContent = text.slice(0, 80);
     if (TONES.includes("tone-" + tone)) wrap.classList.add("tone-" + tone);
     wrap.classList.add("detected");
   };
@@ -110,7 +124,7 @@
     } catch (_) {
       setArmed(false);
       clearTimeout(collapseTimer);
-      pill.textContent = "save your draft, then reload this tab";
+      line.textContent = "Save your draft, then reload this tab";
       wrap.title = "waffled could not connect. save your draft, then reload this tab once";
       wrap.classList.add("detected");
     }
