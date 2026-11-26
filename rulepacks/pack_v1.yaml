@@ -3,7 +3,10 @@
 # optional requires (dotted field paths that must exist), logic (a fixed type the
 # engine implements), finding (the one-sentence message, lowercase), plain (what
 # the rule checks, in one jargon-free sentence, shown on the checks page).
-version: 9
+# optional tunable: the numbers a workspace may change on the checks page, with
+# bounds. strictness (block or warn) and on/off are always changeable; the
+# logic itself never is (see check_engine.validate_override).
+version: 10
 rules:
   - id: campaign_named
     plain: "every campaign has a name, so it is easy to find later."
@@ -147,6 +150,7 @@ rules:
     determinism: strict
     applies_to: { channels: [sms] }
     requires: [body]
+    tunable: { max: { min: 70, max: 1600, label: "characters" } }
     logic: { type: length_max, path: body, max: 160 }
     finding: "the sms body is {len} characters; over 160 it bills as multiple segments, multiplying the cost."
 
@@ -157,6 +161,7 @@ rules:
     determinism: strict
     applies_to: { channels: [push] }
     requires: [subject]
+    tunable: { max: { min: 10, max: 200, label: "characters" } }
     logic: { type: length_max, path: subject, max: 65 }
     finding: "the push title is {len} characters; android truncates around {max}."
 
@@ -177,6 +182,7 @@ rules:
     determinism: strict
     applies_to: { channels: [whatsapp] }
     requires: [template_body]
+    tunable: { max: { min: 60, max: 1024, label: "characters" } }
     logic: { type: length_max, path: template_body, max: 1024 }
     finding: "the whatsapp template body is {len} characters, over the template limit of {max}."
 
@@ -257,6 +263,7 @@ rules:
     determinism: advisory
     applies_to: { channels: [email] }
     requires: [subject]
+    tunable: { max: { min: 10, max: 200, label: "characters" } }
     logic: { type: length_max, path: subject, max: 60 }
     finding: "the subject is {len} characters; mobile inboxes truncate around {max}, so the end of it will not be seen."
 
@@ -272,6 +279,248 @@ rules:
     logic: { type: sms_unicode_segments, path: body }
     finding: "unicode characters ({chars}) switch this {len}-char sms from gsm to ucs-2 encoding: {segs} billed segments instead of {gsm}. that multiplies the cost of every single send."
     cost: { model: extra_segments, why: "the message still arrives; the waste is the extra billed segments, on every send" }
+
+  # --- the check catalog (26 nov 2026, documentation/11-check-catalog.md) ----
+  # what a senior lifecycle lead checks before a send, limited to what a real
+  # moengage draft actually carries. legal and hard failures block; taste and
+  # judgement warn.
+
+  - id: leftover_draft_text
+    plain: "no draft filler is left in the copy, like lorem ipsum, TBD or [insert name]."
+    version: 1
+    severity: high
+    determinism: strict
+    applies_to: { inputs: [campaign] }
+    logic: { type: regex_count, paths: [subject, subtitle, body, email_preview_text, template_body],
+             # case-insensitive only where the phrase is never ordinary copy.
+             # TBD, TODO and XXX are filler in capitals; "todo list" and "xxx"
+             # as kisses are not.
+             pattern: "(?i:lorem ipsum|\\[(?:insert|add|your|tbd|todo|placeholder|link here)[^\\]]{0,40}\\]|\\basdf\\b|\\bdummy (?:text|copy)\\b|\\bplaceholder text\\b|\\btest (?:copy|message|push|email)\\b)|\\bTBD\\b|\\bTODO\\b|\\bXXX+\\b" }
+    finding: "draft filler is still in the copy ({matches}). every recipient would see it."
+
+  - id: repeated_word
+    plain: "no word is accidentally typed twice in a row, like \"the the\"."
+    version: 1
+    severity: low
+    determinism: advisory
+    applies_to: { inputs: [campaign] }
+    logic: { type: regex_count, paths: [subject, subtitle, body, email_preview_text, template_body],
+             pattern: "(?i)\\b([a-z]{2,})\\s+\\1\\b" }
+    finding: "a word is repeated: {matches}. usually a typo nobody reads twice."
+
+  - id: links_https
+    plain: "links use https, so browsers and in-app pages do not warn about or block them."
+    version: 1
+    severity: medium
+    determinism: advisory
+    requires: [links]
+    logic: { type: urls_matching, path: links, pattern: "^http://" }
+    finding: "{n} links use plain http, starting with {url}. browsers mark these not secure and in-app web views can refuse to open them."
+
+  - id: link_shortener
+    plain: "links do not use public shorteners like bit.ly, which TRAI blocks in SMS and spam filters distrust."
+    version: 1
+    severity: medium
+    determinism: advisory
+    requires: [links]
+    logic: { type: urls_matching, path: links,
+             pattern: "(?i)^https?://(?:www\\.)?(?:bit\\.ly|tinyurl\\.com|t\\.co|goo\\.gl|ow\\.ly|is\\.gd|buff\\.ly|rb\\.gy|cutt\\.ly|shorturl\\.at|tiny\\.cc|t\\.ly)/" }
+    finding: "{n} links use a public shortener, starting with {url}. trai blocks sms links that are not whitelisted on dlt, and email filters score shorteners as spam. use your own domain."
+
+  - id: utm_tracking_on
+    plain: "MoEngage's tracking tags are on, so clicks from this campaign can be measured."
+    version: 1
+    severity: low
+    determinism: advisory
+    applies_to: { channels: [push, whatsapp], inputs: [campaign] }
+    requires: [links, utm_enabled]
+    logic: { type: boolean_true, path: utm_enabled }
+    finding: "utm tracking is off for this campaign, so clicks will not be attributed to it in analytics."
+
+  - id: scheduled_timezone
+    plain: "a scheduled send uses India's time zone, so it goes out at the hour you meant."
+    version: 1
+    severity: medium
+    determinism: advisory
+    applies_to: { channels: [push], inputs: [campaign] }
+    requires: [timezone_offset]
+    when: { path: delivery, equals: later }
+    logic: { type: value_in, path: timezone_offset, allowed: ["+0530"] }
+    finding: "the schedule is set in the {value} time zone, not india's +0530. the clock time is right but in another country, so it sends at a different hour here."
+
+  - id: quiet_hours
+    plain: "a scheduled send goes out in the daytime, not late at night or early morning."
+    version: 1
+    severity: medium
+    determinism: advisory
+    applies_to: { channels: [push], inputs: [campaign] }
+    requires: [send_clock]
+    when: { path: delivery, equals: later }
+    tunable:
+      from: { min: 0, max: 23, label: "earliest hour" }
+      to: { min: 1, max: 24, label: "latest hour" }
+    logic: { type: clock_window, path: send_clock, from: 8, to: 21 }
+    finding: "it is scheduled for {time}, outside {from}:00 to {to}:00. messages at night get muted, dismissed or turned off."
+
+  - id: push_body_length
+    plain: "the push message fits on an iPhone lock screen without being cut."
+    version: 1
+    severity: medium
+    determinism: advisory
+    applies_to: { channels: [push] }
+    requires: [body]
+    tunable: { max: { min: 20, max: 1000, label: "characters" } }
+    logic: { type: length_max, path: body, max: 178 }
+    finding: "the push message is {len} characters; lock screens cut it around {max}, so the end will not be read."
+
+  - id: push_title_repeats_body
+    plain: "the push title and message say different things, so both lines earn their space."
+    version: 1
+    severity: low
+    determinism: advisory
+    applies_to: { channels: [push] }
+    logic: { type: fields_differ, paths: [subject, body] }
+    finding: "the push title and the message are the same text. the second line is wasted."
+
+  - id: push_tap_destination_valid
+    plain: "the link a push opens on tap is a full address, so the tap actually goes somewhere."
+    version: 1
+    severity: high
+    determinism: strict
+    applies_to: { channels: [push], inputs: [campaign] }
+    logic: { type: regex_required, path: push_click_url,
+             # any scheme counts (https://, myapp://, tel:, mailto:, intent:);
+             # what fails is a bare host like google.com
+             pattern: "^(?:\\{\\{|\\{%|[a-zA-Z][a-zA-Z0-9+.-]*:\\S)" }
+    finding: "the tap-through link is '{value}', with no https:// or app scheme. phones cannot open it, so the tap does nothing."
+
+  - id: push_conversion_goal_set
+    plain: "the push has a conversion goal, so you can tell whether it worked."
+    version: 1
+    severity: low
+    determinism: advisory
+    applies_to: { channels: [push], inputs: [campaign] }
+    # only judged when the draft carried its conversion settings at all (an
+    # empty {} counts as carried: that is moengage saying there is no goal).
+    requires: [conversion_settings]
+    logic: { type: field_present, path: conversion_goal }
+    finding: "no conversion goal is set, so moengage cannot report whether this push led to anything."
+
+  - id: push_expiry_reasonable
+    plain: "the push expires within three days, so an old offer does not arrive late."
+    version: 1
+    severity: low
+    determinism: advisory
+    applies_to: { channels: [push], inputs: [campaign] }
+    requires: [ttl]
+    tunable: { max: { min: 1, max: 720, label: "hours" } }
+    logic: { type: number_max, path: ttl, unit_path: ttl_unit,
+             units: { hour: 1, day: 24, minute: 0.0166667, min: 0.0166667, "": 1 }, max: 72 }
+    finding: "this push stays deliverable for {value} hours. a phone that comes online days later still gets it, offer and all. keep it under {max}."
+
+  - id: shouting_subject
+    plain: "the title or subject is not written in capital letters."
+    version: 1
+    severity: low
+    determinism: advisory
+    applies_to: { channels: [push, email] }
+    requires: [subject]
+    tunable: { max: { min: 30, max: 100, label: "percent capitals" } }
+    logic: { type: caps_ratio_max, path: subject, max: 70, min_letters: 8 }
+    finding: "{share}% of the title is in capitals. it reads as shouting and spam filters score it."
+
+  - id: emoji_overload
+    plain: "the push title uses three emojis or fewer."
+    version: 1
+    severity: low
+    determinism: advisory
+    applies_to: { channels: [push] }
+    requires: [subject]
+    tunable: { max: { min: 0, max: 20, label: "emojis" } }
+    logic: { type: regex_count, path: subject, max: 3,
+             pattern: "[\U0001F300-\U0001FAFF☀-➿]" }
+    finding: "the title has {n} emojis. past {max} it reads as spam and some phones show boxes instead."
+
+  - id: email_from_free_domain
+    plain: "the email is not sent from a gmail, yahoo or outlook address, which inboxes reject from email platforms."
+    version: 1
+    severity: high
+    determinism: strict
+    applies_to: { channels: [email] }
+    requires: [email_from]
+    logic: { type: regex_count, path: email_from,
+             pattern: "(?i)@(?:gmail|googlemail|yahoo|ymail|rocketmail|outlook|hotmail|live|msn|rediffmail|icloud|aol)\\." }
+    finding: "the from address is on a free mail domain ({matches}). gmail and yahoo reject or spam bulk mail that claims their domain but is sent from an email platform. send from your own domain."
+
+  - id: email_from_noreply
+    plain: "the from address is not a noreply address."
+    version: 1
+    severity: low
+    determinism: advisory
+    applies_to: { channels: [email] }
+    requires: [email_from]
+    logic: { type: regex_count, path: email_from, pattern: "(?i)^(?:no[-_.]?reply|do[-_.]?not[-_.]?reply)" }
+    finding: "the from address is a noreply address. replies bounce, and inboxes trust senders people can answer."
+
+  - id: email_sender_name_set
+    plain: "the email has a sender name, so the inbox shows who it is from."
+    version: 1
+    severity: medium
+    determinism: advisory
+    applies_to: { channels: [email], inputs: [campaign] }
+    # the sender section loads with the from address. without it, "no sender
+    # name" would be a claim about a screen moengage never sent.
+    requires: [email_from]
+    logic: { type: field_present, path: email_sender }
+    finding: "there is no sender name, so the inbox shows a bare email address instead of your brand."
+
+  - id: email_preview_repeats_subject
+    plain: "the preview text adds to the subject instead of repeating it."
+    version: 1
+    severity: low
+    determinism: advisory
+    applies_to: { channels: [email] }
+    logic: { type: fields_differ, paths: [subject, email_preview_text] }
+    finding: "the preview text repeats the subject word for word. that line is the second reason to open, and it is spent."
+
+  - id: email_subscription_category_set
+    plain: "a promotional email has a subscription category, so people can opt out of just this kind of mail."
+    version: 1
+    severity: medium
+    determinism: advisory
+    applies_to: { channels: [email], inputs: [campaign] }
+    when: { path: email_content_type, equals: promotional }
+    logic: { type: field_present, path: email_subscription_category }
+    finding: "this promotional email has no subscription category. people who want fewer offers can only unsubscribe from everything."
+
+  - id: spammy_subject
+    plain: "the subject avoids words spam filters punish, like \"100% free\" or \"act now\"."
+    version: 1
+    severity: medium
+    determinism: advisory
+    applies_to: { channels: [email] }
+    requires: [subject]
+    logic: { type: regex_count, path: subject,
+             pattern: "(?i)100\\s*%\\s*free|\\bfree!+|\\bact now\\b|\\byou(?:'ve| have)? won\\b|\\bwinner\\b|\\brisk[- ]free\\b|\\bguaranteed\\b|\\bclick here\\b|\\burgent\\b|\\bcongratulations\\b|\\bno cost\\b|\\bearn (?:money|cash)\\b|\\bdouble your\\b|!{2,}|\\$\\$+" }
+    finding: "the subject uses words spam filters punish ({matches}). it is more likely to land in spam or promotions."
+
+  - id: sms_sender_set
+    plain: "a sender is picked for the sms, because it cannot send without one."
+    version: 1
+    severity: high
+    determinism: strict
+    applies_to: { channels: [sms], inputs: [campaign] }
+    logic: { type: field_present, path: sms_sender, absent_is_unknown: true }
+    finding: "no sms sender is picked. the campaign cannot send without one."
+
+  - id: wa_sender_set
+    plain: "a whatsapp sending number is picked, because the message cannot send without one."
+    version: 1
+    severity: high
+    determinism: strict
+    applies_to: { channels: [whatsapp], inputs: [campaign] }
+    logic: { type: field_present, path: wa_sender, absent_is_unknown: true }
+    finding: "no whatsapp sending number is picked. the campaign cannot send without one."
 
   # --- the brief: what this campaign was asked to be -------------------------
   # these compare the captured campaign against the sheet somebody filled in

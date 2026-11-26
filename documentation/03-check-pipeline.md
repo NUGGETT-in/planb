@@ -173,7 +173,7 @@ passing them over an empty list.
 
 ### The shipped rulesets
 
-**[`moengage.json`](../rulesets/moengage.json)**, version 12. Three matchers. The
+**[`moengage.json`](../rulesets/moengage.json)**, version 13. Three matchers. The
 draft matcher pulls 26 fields covering content, sender identity, segmentation,
 and delivery controls. The template matcher reads `/template_meta/{id}` for
 WhatsApp template name, status, body, category, language, and provider.
@@ -402,9 +402,19 @@ Rules that ended in `not_verified` are not counted, because they did not run.
 
 ## The rulepack
 
-[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 9` and holds 28
+[`pack_v1.yaml`](../rulepacks/pack_v1.yaml) is at `version: 10` and holds 50
 rules. The filename is the pack's identity; the `version` field inside is what
-gets stored with every run.
+gets stored with every run. Version 10 added the check catalog: 22 checks a
+senior lifecycle lead would run, per channel, limited to what a real MoEngage
+draft carries. [11-check-catalog.md](11-check-catalog.md) lists every one, and
+the ones not built yet with the field each is waiting on.
+
+A rule may declare `tunable` numbers with bounds. A workspace can change those,
+choose block or warn, and turn the rule off (`check_engine.validate_override`
+and `apply_overrides`); it can never change the logic. A setting a capture
+never carried is unknown rather than empty: `field_present` with
+`absent_is_unknown`, or a `requires` on the parent setting, keeps "no sender is
+picked" from being said about a screen MoEngage never sent.
 
 ### Placeholders, read the way the platform reads them
 
@@ -508,6 +518,28 @@ a number they will not repeat to their boss.
 | 26 | `brief_subject_matches` | medium | **advisory** | all | | `matches_brief` subject |
 | 27 | `brief_copy_matches` | medium | **advisory** | all | | `matches_brief` body |
 | 28 | `brief_send_time_matches` | medium | **advisory** | all | | `matches_brief` send_time |
+| 29 | `leftover_draft_text` | high | strict | all |  | `regex_count` subject, subtitle, body, email_preview_text, template_body |
+| 30 | `repeated_word` | low | **advisory** | all |  | `regex_count` subject, subtitle, body, email_preview_text, template_body |
+| 31 | `links_https` | medium | **advisory** | all | links | `urls_matching` links |
+| 32 | `link_shortener` | medium | **advisory** | all | links | `urls_matching` links |
+| 33 | `utm_tracking_on` | low | **advisory** | push, whatsapp | links, utm_enabled | `boolean_true` utm_enabled |
+| 34 | `scheduled_timezone` | medium | **advisory** | push | timezone_offset | `value_in` timezone_offset |
+| 35 | `quiet_hours` | medium | **advisory** | push | send_clock | `clock_window` send_clock |
+| 36 | `push_body_length` | medium | **advisory** | push | body | `length_max` body |
+| 37 | `push_title_repeats_body` | low | **advisory** | push |  | `fields_differ` subject, body |
+| 38 | `push_tap_destination_valid` | high | strict | push |  | `regex_required` push_click_url |
+| 39 | `push_conversion_goal_set` | low | **advisory** | push | conversion_settings | `field_present` conversion_goal |
+| 40 | `push_expiry_reasonable` | low | **advisory** | push | ttl | `number_max` ttl |
+| 41 | `shouting_subject` | low | **advisory** | email, push | subject | `caps_ratio_max` subject |
+| 42 | `emoji_overload` | low | **advisory** | push | subject | `regex_count` subject |
+| 43 | `email_from_free_domain` | high | strict | email | email_from | `regex_count` email_from |
+| 44 | `email_from_noreply` | low | **advisory** | email | email_from | `regex_count` email_from |
+| 45 | `email_sender_name_set` | medium | **advisory** | email | email_from | `field_present` email_sender |
+| 46 | `email_preview_repeats_subject` | low | **advisory** | email |  | `fields_differ` subject, email_preview_text |
+| 47 | `email_subscription_category_set` | medium | **advisory** | email |  | `field_present` email_subscription_category |
+| 48 | `spammy_subject` | medium | **advisory** | email | subject | `regex_count` subject |
+| 49 | `sms_sender_set` | high | strict | sms |  | `field_present` sms_sender |
+| 50 | `wa_sender_set` | high | strict | whatsapp |  | `field_present` wa_sender |
 
 Rules 21 to 26 compare the campaign against the sheet describing what it was
 asked to be, and report `could_not_verify` when no brief is attached rather than

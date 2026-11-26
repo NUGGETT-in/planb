@@ -22,8 +22,19 @@ the yaml, never eval'd):
                       template grammar: broken / unrecognised / no fallback
   deeplinks_land    - every url must land on the page it points at, and render
   matches_brief     - a field must match what the campaign's brief asked for
+  regex_count       - a pattern may appear at most `max` times across fields
+  regex_required    - a field, when filled in, must match a pattern (a url scheme)
+  caps_ratio_max    - copy may not be mostly capital letters
+  urls_matching     - no web link may match a pattern (plain http, a shortener)
+  fields_differ     - two fields must not say the same thing
+  number_max        - a number, optionally in a unit, must stay under a limit
+  clock_window      - a send time of day must fall inside allowed hours
+  boolean_true      - a setting that should be on is on
+
+a rule may declare `tunable` limits a workspace can change (see apply_overrides).
 """
 
+import math
 import os
 import re
 import time
@@ -68,6 +79,75 @@ def roll_up(findings: list[dict], ran_clean: int) -> str:
     return "clean" if ran_clean else "incomplete"
 
 
+EFFECTS = {"block": "strict", "warn": "advisory"}
+
+
+def validate_override(rule: dict, override: dict) -> dict:
+    """a workspace's change to one built-in check, checked against what the
+    rule itself says may change. returns the clean override or raises
+    ValueError with a sentence a marketer can act on. only numbers the rule
+    declares `tunable`, the block-or-warn choice, and severity. never the
+    logic itself: a broken edit must not be able to make a check silently pass.
+    """
+    clean: dict = {}
+    tunable = rule.get("tunable") or {}
+    for key, value in (override or {}).items():
+        if key == "effect":
+            if value not in EFFECTS:
+                raise ValueError("choose block or warn")
+            clean["effect"] = value
+        elif key == "severity":
+            if value not in _SEVERITY_ORDER:
+                raise ValueError("choose high, medium or low")
+            clean["severity"] = value
+        elif key in tunable:
+            bounds = tunable[key]
+            try:
+                number = int(str(value).strip())
+            except ValueError:
+                raise ValueError(f"{bounds.get('label', key)} must be a whole number") from None
+            low, high = int(bounds.get("min", 0)), int(bounds.get("max", 100000))
+            if not low <= number <= high:
+                raise ValueError(f"{bounds.get('label', key)} must be between {low} and {high}")
+            clean[key] = number
+        else:
+            raise ValueError(f"'{key}' cannot be changed on this check")
+    # a time window has to open before it closes. checked against the rule's
+    # own values for whichever end was not edited.
+    if {"from", "to"} <= set(tunable):
+        start = clean.get("from", (rule.get("logic") or {}).get("from"))
+        end = clean.get("to", (rule.get("logic") or {}).get("to"))
+        if start is not None and end is not None and int(start) >= int(end):
+            raise ValueError("the earliest hour has to be before the latest hour")
+    return clean
+
+
+def apply_overrides(rule: dict, override: dict | None) -> dict:
+    """the rule as this workspace runs it. the shared rulepack is never
+    written; a copy carries the workspace's numbers and strictness. an
+    override that no longer fits the rule (the rule changed since it was
+    saved) is ignored key by key rather than failing the whole run."""
+    if not override:
+        return rule
+    changed = dict(rule, logic=dict(rule.get("logic") or {}))
+    tunable = rule.get("tunable") or {}
+    applied = []
+    for key, value in override.items():
+        try:
+            validate_override(rule, {key: value})
+        except ValueError:
+            continue
+        applied.append(key)
+        if key == "effect":
+            changed["determinism"] = EFFECTS[value]
+        elif key == "severity":
+            changed["severity"] = value
+        elif key in tunable:
+            changed["logic"][key] = int(value)
+    changed["overridden"] = sorted(applied)
+    return changed
+
+
 def _plural(count: int, noun: str) -> str:
     return f"1 {noun}" if count == 1 else f"{count} {noun}s"
 
@@ -82,7 +162,8 @@ def _describe(items: list) -> str:
 
 def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = False,
                brief: dict | None = None, input_kind: str = "campaign",
-               history: list[dict] | None = None, disabled_rules: dict | None = None) -> dict:
+               history: list[dict] | None = None, disabled_rules: dict | None = None,
+               overrides: dict | None = None) -> dict:
     """evaluate every applicable rule. `campaign` is the extraction result's fields
     plus metadata: {vendor, matched, fields: {...}}. network=False keeps the run
     offline; network-dependent rules then report could_not_verify.
@@ -154,6 +235,8 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
         if rule_channels and channel not in rule_channels:
             continue
 
+        rule = apply_overrides(rule, (overrides or {}).get(rule["id"]))
+
         if rule["id"] in (disabled_rules or {}):
             not_verified.append({"rule_id": rule["id"],
                 "reason": "turned off for this workspace: " + disabled_rules[rule["id"]]})
@@ -178,7 +261,8 @@ def run_checks(campaign: dict, rulepack_name: str = "pack_v1", network: bool = F
                     "reason": f"missing input: {guard['path']} (needed to decide if this rule applies)",
                 })
                 continue
-            if str(guard_value).strip().lower() != str(guard.get("equals", "")).strip().lower():
+            wanted = guard["in"] if "in" in guard else [guard.get("equals", "")]
+            if str(guard_value).strip().lower() not in {str(w).strip().lower() for w in wanted}:
                 continue  # rule does not apply to this campaign
 
         outcome = _evaluate(rule, fields, network=network, link_cache=link_cache,
@@ -262,6 +346,10 @@ def _evaluate(rule: dict, fields: dict, network: bool,
 
     if kind == "field_present":
         value = dotted_get(fields, logic["path"])
+        # a setting the capture never carried is unknown, not empty. only an
+        # empty value moengage actually sent proves nothing was picked.
+        if value is None and logic.get("absent_is_unknown"):
+            return {"could_not_verify": True, "reason": f"missing input: {logic['path']}"}
         if value in (None, "", []):
             return make(rule.get("finding", "a required field is empty."),
                         {"field": logic["path"]})
@@ -568,4 +656,132 @@ def _evaluate(rule: dict, fields: dict, network: bool,
              "brief_hash": brief.get("content_hash", "")},
         )
 
+    if kind == "regex_count":
+        paths = logic.get("paths") or [logic["path"]]
+        # each field on its own, so a match can never span the end of a title
+        # and the start of a message ("sale" + "sale ends sunday")
+        hits = [m.group(0) for path in paths
+                for m in re.finditer(logic["pattern"], _text(dotted_get(fields, path)))]
+        limit = int(logic.get("max", 0))
+        if len(hits) > limit:
+            shown = ", ".join(f"'{h.strip()}'" for h in sorted(set(hits))[:4])
+            return make(
+                _fill(rule.get("finding", "{n} matches found: {matches}."),
+                      n=len(hits), max=limit, matches=shown),
+                {"fields": paths, "matches": sorted(set(hits))[:10], "limit": limit})
+        return None
+
+    if kind == "regex_required":
+        value = _text(dotted_get(fields, logic["path"])).strip()
+        if not value:
+            return None  # nothing filled in is a different rule's business
+        if not re.search(logic["pattern"], value):
+            return make(_fill(rule.get("finding", "'{value}' is not in the expected format."),
+                              value=value[:120]),
+                        {"field": logic["path"], "value": value[:300]})
+        return None
+
+    if kind == "caps_ratio_max":
+        value = _text(dotted_get(fields, logic["path"]))
+        letters = [ch for ch in re.sub(r"\{\{.*?\}\}|\{%.*?%\}", "", value, flags=re.S) if ch.isalpha()]
+        if len(letters) < int(logic.get("min_letters", 8)):
+            return None
+        share = sum(ch.isupper() for ch in letters) * 100 // len(letters)
+        if share > int(logic.get("max", 70)):
+            return make(_fill(rule.get("finding", "{share}% of the letters are capitals."),
+                              share=share, max=logic.get("max", 70)),
+                        {"field": logic["path"], "capital_share_percent": share})
+        return None
+
+    if kind == "urls_matching":
+        classified = deeplinks.classify_all(dotted_get(fields, logic["path"]))
+        web = [c["url"] for c in classified if c["kind"] == deeplinks.KIND_WEB]
+        bad = [url for url in web if re.search(logic["pattern"], url)]
+        if bad:
+            return make(_fill(rule.get("finding", "{n} links match: {url}."), n=len(bad), url=bad[0]),
+                        {"field": logic["path"], "urls": bad[:10]})
+        return None
+
+    if kind == "fields_differ":
+        first, second = (" ".join(_text(dotted_get(fields, p)).casefold().split())
+                         for p in logic["paths"])
+        if first and first == second:
+            return make(rule.get("finding", "two fields say the same thing."),
+                        {"fields": logic["paths"], "value": first[:200]})
+        return None
+
+    if kind == "number_max":
+        raw = dotted_get(fields, logic["path"])
+        try:
+            number = float(str(raw).strip())
+        except ValueError:
+            number = float("nan")
+        if not math.isfinite(number):
+            return {"could_not_verify": True, "reason": f"'{raw}' is not a number, so it cannot be compared."}
+        unit = ""
+        if logic.get("unit_path"):
+            unit = str(dotted_get(fields, logic["unit_path"]) or "").strip().lower().rstrip("s")
+            factor = (logic.get("units") or {}).get(unit)
+            if factor is None:
+                return {"could_not_verify": True,
+                        "reason": f"the unit '{unit or 'none'}' is not one this check knows."}
+            number *= float(factor)
+        limit = int(logic["max"])
+        if number > limit:
+            shown = int(number) if number == int(number) else round(number, 1)
+            return make(_fill(rule.get("finding", "{value} is over the limit of {max}."),
+                              value=shown, max=limit),
+                        {"field": logic["path"], "value": raw, "unit": unit, "in_limit_units": shown, "limit": limit})
+        return None
+
+    if kind == "clock_window":
+        raw = _text(dotted_get(fields, logic["path"])).strip()
+        minutes = _clock_minutes(raw)
+        if minutes is None:
+            return {"could_not_verify": True, "reason": f"the send time '{raw}' could not be read as a time of day."}
+        start, end = int(logic.get("from", 8)), int(logic.get("to", 21))
+        if not start * 60 <= minutes < end * 60:
+            return make(_fill(rule.get("finding", "it is scheduled for {time}, outside {from}:00 to {to}:00."),
+                              time=raw, **{"from": start, "to": end}),
+                        {"field": logic["path"], "time": raw, "allowed_from_hour": start, "allowed_to_hour": end})
+        return None
+
+    if kind == "boolean_true":
+        value = dotted_get(fields, logic["path"])
+        if value is False or str(value).strip().lower() in ("false", "0", "off"):
+            return make(rule.get("finding", "a setting that should be on is off."),
+                        {"field": logic["path"], "value": value})
+        return None
+
     return {"could_not_verify": True, "reason": f"unknown rule type '{kind}' in this engine version."}
+
+
+def _text(value) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, list):
+        return "\n".join(map(str, value))
+    return str(value)
+
+
+def _fill(template: str, **values) -> str:
+    for key, value in values.items():
+        template = template.replace("{" + key + "}", str(value))
+    return template
+
+
+def _clock_minutes(raw: str) -> int | None:
+    """'4:41 pm', '16:41', '9 am' -> minutes after midnight. None when it is
+    not a time of day; a guessed hour would be a guessed verdict."""
+    match = re.fullmatch(r"(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?", raw.strip().lower())
+    if not match:
+        return None
+    hour, minute = int(match.group(1)), int(match.group(2) or 0)
+    half = (match.group(3) or "").replace(".", "")
+    if minute > 59 or (half and not 1 <= hour <= 12) or (not half and hour > 23):
+        return None
+    if half == "pm" and hour != 12:
+        hour += 12
+    if half == "am" and hour == 12:
+        hour = 0
+    return hour * 60 + minute

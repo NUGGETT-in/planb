@@ -146,16 +146,74 @@ def evaluate(checks, fields, brief):
             "passed": sum(r["status"] == "passed" for r in results), "fingerprint": fingerprint}
 
 
+OVERRIDES_MIGRATION = "supabase/migrations/20261126010000_builtin_check_overrides.sql"
+
+
+_OVERRIDES_READY = False
+
+
+def overrides_ready(conn) -> bool:
+    """whether the database has the overrides column yet. asked rather than
+    assumed, so this code can ship before the migration runs without
+    breaking every check: until then built-in checks run on their defaults
+    and saving an edit says plainly what is missing."""
+    global _OVERRIDES_READY
+    if _OVERRIDES_READY:  # a column is never dropped, so yes stays yes
+        return True
+    row = conn.execute("""SELECT 1 FROM information_schema.columns WHERE table_schema='public'
+        AND table_name='builtin_check_setting' AND column_name='overrides'""").fetchone()
+    _OVERRIDES_READY = row is not None
+    return _OVERRIDES_READY
+
+
 def builtin_settings(conn, org_id):
-    return {r["rule_id"]: {"state": r["state"], "version": r["version"]}
-            for r in conn.execute("SELECT rule_id,state,version FROM builtin_check_setting WHERE org_id=%s ORDER BY rule_id", (org_id,)).fetchall()}
+    columns = "rule_id,state,version" + (",overrides" if overrides_ready(conn) else "")
+    rows = conn.execute(f"SELECT {columns} FROM builtin_check_setting WHERE org_id=%s ORDER BY rule_id",
+                        (org_id,)).fetchall()
+    return {r["rule_id"]: {"state": r["state"], "version": r["version"],
+                           "overrides": dict(r.get("overrides") or {})} for r in rows}
+
+
+def builtin_overrides(settings: dict) -> dict:
+    """rule id -> override, only for checks that have one."""
+    return {rid: value["overrides"] for rid, value in settings.items() if value.get("overrides")}
 
 
 def builtin_catalog(conn, org_id):
-    from app.check_engine import load_rulepack
+    from app.check_engine import apply_overrides, load_rulepack
     settings = builtin_settings(conn, org_id)
-    return [dict(rule, state=settings.get(rule["id"], {}).get("state", "enabled"))
-            for rule in load_rulepack()["rules"]]
+    catalog = []
+    for rule in load_rulepack()["rules"]:
+        override = settings.get(rule["id"], {}).get("overrides") or {}
+        running = apply_overrides(rule, override)
+        catalog.append(dict(running, state=settings.get(rule["id"], {}).get("state", "enabled"),
+                            overrides=override, defaults=rule))
+    return catalog
+
+
+def save_override(conn, org_id, user_id, rule_id, override):
+    """store this workspace's numbers and strictness for one built-in check.
+    an empty override puts the check back to its defaults."""
+    from app.check_engine import load_rulepack, validate_override
+    rule = next((r for r in load_rulepack()["rules"] if r["id"] == rule_id), None)
+    if rule is None:
+        raise ValueError("built-in check not found")
+    clean = validate_override(rule, override)
+    # a value equal to the default is not an edit; storing it would make the
+    # page say "changed" about a check nobody changed
+    default_effect = "block" if rule.get("determinism", "strict") == "strict" else "warn"
+    defaults = {"effect": default_effect, "severity": rule.get("severity", "medium"),
+                **{k: rule["logic"].get(k) for k in (rule.get("tunable") or {})}}
+    clean = {k: v for k, v in clean.items() if defaults.get(k) != v}
+    if not overrides_ready(conn):
+        raise ValueError("changing a check's limits needs a database update that has not run yet ("
+                         + OVERRIDES_MIGRATION + "). ask an engineer to apply it.")
+    conn.execute("""INSERT INTO builtin_check_setting(org_id,rule_id,state,updated_by,overrides)
+        VALUES (%s,%s,'enabled',%s,%s)
+        ON CONFLICT (org_id,rule_id) DO UPDATE SET overrides=excluded.overrides,
+        updated_by=excluded.updated_by, version=builtin_check_setting.version+1, updated_at=now()""",
+                 (org_id, rule_id, user_id, Jsonb(clean)))
+    return clean
 
 
 def change_state(conn, org_id, user_id, kind, check_id, state):

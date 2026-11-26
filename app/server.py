@@ -165,11 +165,14 @@ def _process(conn: Connection, org_id: str, user_id: str, data: bytes, filename:
     # this is the only honest source of an audience size - and with no history
     # the findings still stand, each saying it could not be sized rather than
     # reporting a zero that reads as "free". see app/pricing.py.
-    from app.custom_checks import builtin_settings
+    from app.custom_checks import builtin_overrides, builtin_settings
     settings = builtin_settings(conn, org_id)
     disabled = {rid: value["state"] for rid, value in settings.items() if value["state"] != "enabled"}
+    # the workspace's own limits and strictness. recorded with the run (in
+    # builtin_settings below), so a verdict always says which numbers it used.
     verdict = run_checks(extracted, network=network, brief=brief,
-                         history=list_history(conn, org_id), disabled_rules=disabled)
+                         history=list_history(conn, org_id), disabled_rules=disabled,
+                         overrides=builtin_overrides(settings))
     from app.custom_checks import evaluate, list_checks
     from app.check_engine import roll_up
     custom = evaluate(list_checks(conn, org_id), extracted.get("fields", {}), brief)

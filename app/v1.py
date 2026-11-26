@@ -299,6 +299,26 @@ def register(app):
             return error(request, str(exc))
         return RedirectResponse("/checks", status_code=303)
 
+    @app.post("/checks/builtin")
+    async def checks_builtin(request: Request, user: CurrentUser | None = Depends(web_user)):
+        """a workspace's own numbers and strictness for one built-in check.
+        validated against the rule's declared bounds; the logic never changes."""
+        routed = s._require_web(request, user)
+        if isinstance(routed, RedirectResponse):
+            return routed
+        user, org_id = routed
+        admin(user, org_id)
+        form = await request.form()
+        rule_id = str(form.get("id") or "")
+        override = {} if form.get("reset") else {
+            key: value for key, value in form.items() if key not in ("id", "reset")}
+        try:
+            with scoped_connection(user.id) as conn:
+                custom_checks.save_override(conn, org_id, user.id, rule_id, override)
+        except (ValueError, TypeError) as exc:
+            return error(request, str(exc))
+        return RedirectResponse("/checks", status_code=303)
+
     @app.post("/checks/test")
     async def checks_test(request: Request, user: CurrentUser | None = Depends(web_user)):
         routed = s._require_web(request, user)

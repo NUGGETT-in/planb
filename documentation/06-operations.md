@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-496 tests across 29 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+530 tests across 30 files. Database tests use the configured Supabase project, and `.env` points at the shared one: to skip them locally, point `SUPABASE_URL` at a dead address, give dummy keys and blank `DATABASE_URL` on the command line (the exact command is in AGENTS.md). Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
@@ -96,6 +96,7 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_autocapture.py`](../tests/test_autocapture.py) | 20 | Automatic capture: the one-campaign buffer rule, the consent defaults including the automatic-check gate, the badge's one-line answers, and that no part of the extension ever reloads a tab |
 | [`test_panel_render.py`](../tests/test_panel_render.py) | 7 | What the panel draws: the sheet checks counted rather than repeated, the couldn't-check list open and complete, an empty answer still saying how much ran, and no finding ever filtered out |
 | [`test_presentation.py`](../tests/test_presentation.py) | 12 | The sorted answer: problems, passed, didn't apply and couldn't check kept apart, every rule with plain words, and no check dropped while sorting |
+| [`test_check_catalog.py`](../tests/test_check_catalog.py) | 34 | The check catalog: each new check fires on the mistake it exists for and stays quiet on the healthy version, a setting the capture never carried is unknown rather than empty, and a company's edits change numbers and strictness but can never reach a check's logic |
 | [`test_invites.py`](../tests/test_invites.py) | 30 | Invite links: the token is unguessable and expires, an expired invite joins nobody, a bad link reveals nothing, the wrong signed-in person is refused, re-inviting replaces rather than stacks, signing up as an invited address without the link joins nothing (the 7 Oct takeover), opening the link before or after signing up joins, a forwarded link does not, anonymous callers cannot try tokens, inviting an existing member is refused, only an admin can invite or change a role, the last admin cannot demote themselves, and mail failures are reported rather than swallowed |
 | [`test_google_auth.py`](../tests/test_google_auth.py) | 11 | Google sign-in, callback safety and replacement of dead idle database connections before a request starts |
 | [`test_personalisation.py`](../tests/test_personalisation.py) | 15 | Placeholders read with MoEngage's own grammar: the real email that v1 wrongly blocked stays unblocked, comments, loops, auxiliary data and fallbacks are valid, broken syntax still blocks, unknown names and missing fallbacks warn |
@@ -232,8 +233,8 @@ See [03-check-pipeline.md](03-check-pipeline.md) for the formats.
 
 | File | Controls |
 |---|---|
-| [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run (currently version 9, 28 rules) |
-| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 12) |
+| [`../rulepacks/pack_v1.yaml`](../rulepacks/pack_v1.yaml) | Which checks run (currently version 10, 50 rules) |
+| [`../rulesets/moengage.json`](../rulesets/moengage.json) | What is read from MoEngage (currently version 13) |
 | [`../rulesets/demo.json`](../rulesets/demo.json) | The synthetic test vendor |
 | [`../rates.yaml`](../rates.yaml) | Per-channel rupee rates for the waste arithmetic |
 
