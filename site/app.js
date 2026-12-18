@@ -4,7 +4,7 @@ const all = (q, root=document) => [...root.querySelectorAll(q)];
 const sample = JSON.parse($('#sample').textContent);
 // File previews use the supplied sample. Hosting enables the same-origin API.
 const useSample = location.protocol === 'file:';
-const repositoryURL = ''; // Set the public GitHub URL once available.
+const repositoryURL = 'https://github.com/NUGGETT-in/planb';
 if(repositoryURL){
   for(const link of all('a.repo')){
     link.href=repositoryURL;
