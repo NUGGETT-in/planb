@@ -108,7 +108,7 @@ Detail: [04-audit-pipeline.md](04-audit-pipeline.md).
 | [`custom_checks.py`](../app/custom_checks.py) | 181 | Validated, versioned client rules, organisation storage and deterministic evaluation. |
 | [`google_sheets.py`](../app/google_sheets.py) | 149 | Encrypted personal Google grants; official read-only spreadsheet listing and export. |
 | [`demo.py`](../app/demo.py) | 38 | Synthetic approved brief and wrong/corrected captures for five channels. |
-| [`public_demo.py`](../app/public_demo.py) | 95 | The public, no-login demo behind `api/index.py`: synthetic captures through the real parse, brief match and check pipeline, no database, nothing stored. |
+| [`public_demo.py`](../app/public_demo.py) | 167 | The public, no-login demo behind `api/index.py`: synthetic captures through the real parse, brief match and check pipeline, no database, nothing stored. |
 | [`welcome.py`](../app/welcome.py) | 83 | The first-run checklist on `/welcome`: each step's state is read from what the organisation has, never from a click. |
 | [`rule_drafting.py`](../app/rule_drafting.py) | 170 | Local or hosted LLM drafting with bounded schema validation, one more attempt on a malformed reply (a markdown-fenced reply is read, not rejected); no persistence or verdict evaluation. |
 | [`v1.py`](../app/v1.py) | 457 | V1 routes, browser session propagation, same-origin protection, connections and demo flow. |

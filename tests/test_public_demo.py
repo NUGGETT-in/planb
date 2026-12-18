@@ -52,3 +52,13 @@ def test_api_routes():
     r = client.post("/api/demo/check", json={"channel": "push"})
     assert r.status_code == 200 and r.json()["verdict"] == "blocked_findings"
     assert client.post("/api/demo/check", json={"channel": "fax"}).status_code == 422
+
+
+@pytest.mark.parametrize("channel", demo.CHANNELS)
+def test_every_rule_gets_exactly_one_status(channel):
+    v = public_demo.check(channel)
+    assert len(v["checks"]) == len(public_demo._rules())
+    statuses = [c["status"] for c in v["checks"]]
+    assert statuses.count("passed") + statuses.count("failed") == v["checks_run"]
+    assert {c["rule_id"] for c in v["checks"] if c["status"] == "failed"} == {f["rule_id"] for f in v["findings"]}
+    assert {c["rule_id"] for c in v["checks"] if c["status"] == "could_not_verify"} == {n["rule_id"] for n in v["not_verified"]}
