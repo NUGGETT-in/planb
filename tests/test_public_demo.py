@@ -19,15 +19,15 @@ def test_the_wrong_offer_is_blocked_and_the_brief_offer_passes(channel):
     assert wrong["verdict"] == "blocked_findings"
     assert "brief_offer_matches" in [f["rule_id"] for f in wrong["findings"]]
 
-    fixed_body = demo.fields(channel, corrected=True)["content"]["body"]
+    fixed_body = public_demo.STORY_BODY.format(pct=20)
     fixed = public_demo.check(channel, body=fixed_body)
     assert fixed["verdict"] == "clean"
     assert fixed["brief_matched"] is True
 
 
 def test_same_input_same_verdict():
-    a = public_demo.check("sms", body="Save 30% this weekend. Use WEEKEND. Terms apply.")
-    b = public_demo.check("sms", body="Save 30% this weekend. Use WEEKEND. Terms apply.")
+    a = public_demo.check("sms", body="30% off everything this weekend. Use code WEEKEND.")
+    b = public_demo.check("sms", body="30% off everything this weekend. Use code WEEKEND.")
     for v in (a, b):
         v.pop("duration_ms")
     assert a == b
