@@ -62,3 +62,11 @@ def test_every_rule_gets_exactly_one_status(channel):
     assert statuses.count("passed") + statuses.count("failed") == v["checks_run"]
     assert {c["rule_id"] for c in v["checks"] if c["status"] == "failed"} == {f["rule_id"] for f in v["findings"]}
     assert {c["rule_id"] for c in v["checks"] if c["status"] == "could_not_verify"} == {n["rule_id"] for n in v["not_verified"]}
+
+
+def test_squares_come_in_question_order_and_every_rule_has_a_group():
+    s = public_demo.scenarios()
+    assert sum(g["count"] for g in s["groups"]) == len(s["checks"]) == 28
+    assert [c["group"] for c in s["checks"]] == sorted((c["group"] for c in s["checks"]),
+                                                        key=["briefed", "reach", "read", "tap"].index)
+    assert public_demo.check("sms")["findings"][0]["fix_in"] == "content \u203a message body"

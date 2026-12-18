@@ -35,6 +35,27 @@ VENDOR = "showcase"
 MAX_TEXT = 1000  # a visitor can rewrite the copy, but not post a novel at the engine
 LINK = "https://shop.example/weekend-offer"
 
+# the four questions a marketer asks, in the order the page shows them.
+GROUPS = [
+    ("briefed", "is this what we briefed?", ["brief_channel_matches", "brief_segment_matches", "brief_offer_matches",
+                                             "brief_subject_matches", "brief_copy_matches", "brief_send_time_matches"]),
+    ("reach", "will it reach people?", ["wa_template_chosen", "wa_template_active", "opt_in_not_bypassed",
+                                        "dnd_not_bypassed", "fc_not_ignored", "sms_promo_on_trans_route"]),
+    ("read", "will it read right?", ["campaign_named", "subject_present", "body_present", "unresolved_tokens",
+                                     "unresolved_tokens_subject", "unrecognised_tokens", "personalisation_fallback",
+                                     "sms_length", "push_title_length", "whatsapp_length",
+                                     "email_preview_text_present", "email_subject_length", "sms_unicode_cost"]),
+    ("tap", "will the tap work?", ["links_resolve", "link_tokens_unresolved", "deeplink_lands_on_content"]),
+]
+GROUP_OF = {rid: key for key, _, ids in GROUPS for rid in ids}
+
+# where a marketer would go to fix a field, in the platform's own words.
+FIX_IN = {"body": "content \u203a message body", "subject": "content \u203a subject",
+          "links": "content \u203a links", "email_preview_text": "content \u203a preview text",
+          "segment_description": "audience", "target_audience": "audience",
+          "send_time": "schedule", "scheduled_at": "schedule", "channel": "channel",
+          "campaign_name": "campaign name", "wa_template_id": "template", "template_status": "template"}
+
 CHANNEL_LABELS = {"push": "push", "sms": "sms", "email": "email",
                   "whatsapp": "whatsapp", "inapp": "in-app"}
 
@@ -69,7 +90,11 @@ def _brief() -> dict:
 
 @lru_cache(maxsize=1)
 def _rules() -> list:
-    return load_rulepack()["rules"]
+    """the pack's rules in the page's order: grouped by the question they answer.
+    a rule the pack gains later, with no group yet, goes last rather than vanishing."""
+    order = {rid: i for i, rid in enumerate(rid for _, _, ids in GROUPS for rid in ids)}
+    rules = load_rulepack()["rules"]
+    return sorted(rules, key=lambda r: order.get(r["id"], len(order)))
 
 
 def scenarios() -> dict:
@@ -92,7 +117,9 @@ def scenarios() -> dict:
                       "audience_count": draft["audience"]["count"]},
         })
     return {"vendor": VENDOR, "scenarios": out,
-            "checks": [{"rule_id": r["id"], "plain": r.get("plain", "")} for r in _rules()]}
+            "groups": [{"group": key, "question": q, "count": len(ids)} for key, q, ids in GROUPS],
+            "checks": [{"rule_id": r["id"], "group": GROUP_OF.get(r["id"], "other"),
+                        "plain": r.get("plain", "")} for r in _rules()]}
 
 
 def _capture(channel: str, subject: str | None, body: str | None) -> bytes:
@@ -158,7 +185,11 @@ def check(channel: str, subject: str | None = None, body: str | None = None) -> 
             status = "passed"
         else:
             status = "not_applicable"
-        statuses.append({"rule_id": rid, "status": status})
+        statuses.append({"rule_id": rid, "group": GROUP_OF.get(rid, "other"), "status": status})
+
+    for finding in verdict["findings"]:
+        field = (finding.get("evidence") or {}).get("field", "")
+        finding["fix_in"] = FIX_IN.get(field, field)
 
     verdict["checks"] = statuses
     verdict["channel"] = channel
