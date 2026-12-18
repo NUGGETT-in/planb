@@ -1,0 +1,48 @@
+{
+  "vendor": "showcase",
+  "version": 2,
+  "host_contains": "demo-platform.example",
+  "matchers": [
+    {
+      "url_pattern": "*/api/campaigns/*",
+      "root": "data.campaign",
+      "fields": {
+        "campaign_name": "name",
+        "channel": "channel",
+        "subject": "content.subject",
+        "body": "content.body",
+        "links": "content.links",
+        "segment_description": "audience.description",
+        "target_audience": "audience.description",
+        "audience_count": "audience.count",
+        "scheduled_at": "schedule.send_at",
+        "send_time": "schedule.send_at",
+        "wa_template_id": "template.id",
+        "template_status": "template.status",
+        "email_preview_text": "content.preview",
+        "bypass_opt_in": "settings.bypass_opt_in",
+        "bypass_dnd": "settings.bypass_dnd",
+        "ignore_fc": "settings.ignore_fc",
+        "message_type": "settings.message_type",
+        "template_body": "template.body"
+      }
+    }
+  ],
+  "note": "the public demo's synthetic vendor: the demo shape plus the send settings and template body, so a visitor sees every check that can run offline actually run.",
+  "personalisation": {
+    "_note": "a small jinja-style grammar for the public demo: user.* and event.* are the known roots, and both can be empty, so they need a |default(...) fallback.",
+    "syntax": "jinja",
+    "roots": [
+      "user",
+      "event"
+    ],
+    "attribute_roots": [
+      "user",
+      "event"
+    ],
+    "fallback_filters": [
+      "default"
+    ],
+    "suppress_markers": []
+  }
+}

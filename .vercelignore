@@ -1,0 +1,15 @@
+# the public site only needs the static page, the demo api and what it imports.
+tests/
+docs/
+documentation/
+extension/
+supabase/
+scripts/
+deploy/
+templates/
+icon/
+raw_*/
+*.bat
+*.command
+Dockerfile
+compose.production.yml
