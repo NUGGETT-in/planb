@@ -28,5 +28,21 @@
       }
     }
   ],
-  "note": "the public demo's synthetic vendor: the demo shape plus the send settings and template body, so a visitor sees every check that can run offline actually run."
+  "note": "the public demo's synthetic vendor: the demo shape plus the send settings and template body, so a visitor sees every check that can run offline actually run.",
+  "personalisation": {
+    "_note": "a small jinja-style grammar for the public demo: user.* and event.* are the known roots, and both can be empty, so they need a |default(...) fallback.",
+    "syntax": "jinja",
+    "roots": [
+      "user",
+      "event"
+    ],
+    "attribute_roots": [
+      "user",
+      "event"
+    ],
+    "fallback_filters": [
+      "default"
+    ],
+    "suppress_markers": []
+  }
 }
