@@ -60,8 +60,20 @@ CHANNEL_LABELS = {"push": "push", "sms": "sms", "email": "email",
                   "whatsapp": "whatsapp", "inapp": "in-app"}
 
 
+# the site tells one story: a weekend sale approved at 20% off that goes out as
+# 50%. the demo campaign says exactly what the page says, so the playground and
+# the story never disagree.
+STORY_SUBJECT = "Weekend sale"
+STORY_BODY = "{pct}% off everything this weekend. Use code WEEKEND."
+STORY_AUDIENCE = 400_000
+
+
 def _campaign(channel: str, corrected: bool = False) -> dict:
     campaign = demo.fields(channel, corrected=corrected)
+    campaign["content"]["subject"] = STORY_SUBJECT
+    campaign["content"]["body"] = STORY_BODY.format(pct=20 if corrected else 50)
+    campaign["audience"]["count"] = STORY_AUDIENCE
+    campaign["audience"]["description"] = "all customers"
     campaign["content"]["links"] = [LINK]
     campaign["settings"] = {"bypass_opt_in": False, "bypass_dnd": False,
                             "ignore_fc": False, "message_type": "PROMO"}

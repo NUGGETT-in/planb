@@ -430,12 +430,22 @@ def _first_difference(want: str, got: str) -> str:
         return "identical once normalised"
     for index, (a, b) in enumerate(zip(want, got)):
         if a != b:
-            return (f"they agree for {index} characters, then the brief has "
-                    f"'{want[index:index + 30]}' and the campaign has "
-                    f"'{got[index:index + 30]}'")
+            # back up to the start of the word, so neither side is cut mid-word
+            start = want.rfind(" ", 0, index) + 1
+            lead = "from the start" if start == 0 else f"after '{want[:start].strip()}'"
+            return (f"they differ {lead}: the brief says '{_words(want[start:])}' "
+                    f"and the campaign says '{_words(got[start:])}'")
     shorter, longer = (want, got) if len(want) < len(got) else (got, want)
     who = "the campaign" if shorter == want else "the brief"
     return f"{who} carries {len(longer) - len(shorter)} characters the other does not"
+
+
+def _words(text: str, limit: int = 40) -> str:
+    """the opening of text, cut at a word boundary rather than mid-word."""
+    if len(text) <= limit:
+        return text
+    cut = text.rfind(" ", 0, limit)
+    return text[:cut if cut > 0 else limit] + "..."
 
 
 def brief_as_campaign(brief: dict) -> dict:
