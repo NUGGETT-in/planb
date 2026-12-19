@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 640">
+  <defs>
+    <linearGradient id="sky" x2=".14" y2="1"><stop stop-color="#fffef6"/><stop offset=".68" stop-color="#f8eecf"/><stop offset="1" stop-color="#f8d775"/></linearGradient>
+    <linearGradient id="hill" x1="1" y1="0" x2=".36" y2="1"><stop stop-color="#fff0ac"/><stop offset=".62" stop-color="#f4c350"/><stop offset="1" stop-color="#fce6a3"/></linearGradient>
+    <linearGradient id="near" x1=".1" x2=".7" y2="1"><stop stop-color="#ffefba"/><stop offset=".58" stop-color="#f8d06b"/><stop offset="1" stop-color="#edb03b"/></linearGradient>
+    <linearGradient id="light" x1="1" y1=".33" x2=".2" y2="1"><stop stop-color="#fff6d2"/><stop offset="1" stop-color="#ffdf8a"/></linearGradient>
+    <filter id="noise"><feTurbulence baseFrequency=".84" numOctaves="3" stitchTiles="stitch"/></filter>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H320V640H0z"/>
+  <circle cx="239" cy="382" r="48" fill="#fffdf1"/>
+  <path fill="#ffefba" d="M0 416Q82 314 219 413T320 461V640H0Z"/>
+  <path fill="url(#hill)" d="M320 348C247 381 198 479 0 468V640H320Z"/>
+  <path fill="url(#near)" d="M0 394C135 420 132 533 320 524V640H0Z"/>
+  <path fill="url(#light)" d="M320 457C227 466 175 588 0 566V640H320Z"/>
+  <path filter="url(#noise)" opacity=".105" d="M0 0H320V640H0z"/>
+</svg>

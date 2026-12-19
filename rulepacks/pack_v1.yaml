@@ -98,7 +98,7 @@ rules:
     determinism: strict
     requires: [body]
     logic: { type: template_tokens, path: body, report: broken }
-    finding: "{n} placeholders cannot be filled in, starting with {first}. recipients would see the raw text, or the send would fail."
+    finding: "{first} cannot be filled in (placeholders affected: {n}). recipients would see the raw text, or the send would fail."
     cost: { model: wasted_sends, why: "a message whose placeholder cannot be filled in was paid for and did not do its job" }
 
   # v3: same grammar-aware reading as unresolved_tokens v2.
@@ -110,7 +110,7 @@ rules:
     applies_to: { channels: [email, push], inputs: [campaign] }
     requires: [subject]
     logic: { type: template_tokens, path: subject, report: broken }
-    finding: "{n} placeholders in the subject or title cannot be filled in, starting with {first}. someone would see the raw text."
+    finding: "{first} in the subject or title cannot be filled in (placeholders affected: {n}). someone would see the raw text."
     cost: { model: wasted_sends, why: "a raw placeholder in the subject is the whole reason the message is not opened" }
 
   # well-formed, but naming something the platform does not know and the
@@ -124,7 +124,7 @@ rules:
     determinism: advisory
     applies_to: { inputs: [campaign] }
     logic: { type: template_tokens, paths: [subject, body, links], report: unrecognised }
-    finding: "{n} placeholders use a name the platform does not recognise, starting with {first}. they may send blank or stop the message. check the preview before sending."
+    finding: "{first} uses a name the platform does not recognise (placeholders affected: {n}). it may send blank or stop the message. check the preview before sending."
 
   # moengage documents that a message containing a null value is not sent.
   # a placeholder with no |default(...) therefore silently drops everyone
@@ -138,7 +138,7 @@ rules:
     determinism: advisory
     applies_to: { inputs: [campaign] }
     logic: { type: template_tokens, paths: [subject, body, links], report: no_fallback }
-    finding: "{n} placeholders have no fallback, starting with {first}. anyone missing that detail will not get this message at all. add |default('...') unless skipping them is the point."
+    finding: "{first} has no fallback (placeholders affected: {n}). anyone missing that detail will not get this message at all. add |default('...') unless skipping them is the point."
 
   - id: sms_length
     plain: "the sms fits in 160 characters, so it is charged as one message."
