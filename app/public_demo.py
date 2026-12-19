@@ -54,7 +54,10 @@ FIX_IN = {"body": "content \u203a message body", "subject": "content \u203a subj
           "links": "content \u203a links", "email_preview_text": "content \u203a preview text",
           "segment_description": "audience", "target_audience": "audience",
           "send_time": "schedule", "scheduled_at": "schedule", "channel": "channel",
-          "campaign_name": "campaign name", "wa_template_id": "template", "template_status": "template"}
+          "campaign_name": "campaign name", "wa_template_id": "template", "template_status": "template",
+          "bypass_dnd": "delivery controls \u203a do not disturb",
+          "ignore_fc": "delivery controls \u203a frequency capping",
+          "bypass_opt_in": "delivery controls \u203a opt-in"}
 
 CHANNEL_LABELS = {"push": "push", "sms": "sms", "email": "email",
                   "whatsapp": "whatsapp", "inapp": "in-app"}
@@ -66,6 +69,7 @@ CHANNEL_LABELS = {"push": "push", "sms": "sms", "email": "email",
 STORY_SUBJECT = "Weekend sale"
 STORY_BODY = "{pct}% off everything this weekend. Use code WEEKEND."
 STORY_AUDIENCE = 400_000
+STORY_SEND_AT = "2026-12-19T10:00:00+05:30"  # the saturday the site's story is set on
 
 
 def _campaign(channel: str, corrected: bool = False) -> dict:
@@ -73,6 +77,7 @@ def _campaign(channel: str, corrected: bool = False) -> dict:
     campaign["content"]["subject"] = STORY_SUBJECT
     campaign["content"]["body"] = STORY_BODY.format(pct=20 if corrected else 50)
     campaign["audience"]["count"] = STORY_AUDIENCE
+    campaign["schedule"]["send_at"] = STORY_SEND_AT
     campaign["audience"]["description"] = "all customers"
     campaign["content"]["links"] = [LINK]
     campaign["settings"] = {"bypass_opt_in": False, "bypass_dnd": False,
@@ -212,7 +217,13 @@ def run(capture: bytes, channel: str) -> dict:
         statuses.append({"rule_id": rid, "group": GROUP_OF.get(rid, "other"), "status": status})
 
     for finding in verdict["findings"]:
-        field = (finding.get("evidence") or {}).get("field", "")
+        evidence = finding.get("evidence") or {}
+        field = evidence.get("field", "")
+        if not field and evidence.get("fields"):
+            # a placeholder rule names every field it scanned; the body is where
+            # a marketer would usually go, so point there when it was scanned.
+            scanned = evidence["fields"]
+            field = "body" if "body" in scanned else scanned[0]
         finding["fix_in"] = FIX_IN.get(field, field)
 
     verdict["checks"] = statuses

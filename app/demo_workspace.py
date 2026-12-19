@@ -80,7 +80,7 @@ def _runs_spec() -> list:
     add("run-102", "2026-12-16T11:20:00+05:30", "Ananya", "email",
         "the audience was switched to lapsed users, and the send moved a day early.",
         lambda c: (c["audience"].update(description="lapsed users"),
-                   c["schedule"].update(send_at="2026-10-09T10:00:00+05:30")))
+                   c["schedule"].update(send_at="2026-12-18T10:00:00+05:30")))
     add("run-101", "2026-12-15T18:15:00+05:30", "Rohit", "push",
         "a new campaign with no row in the brief, so the brief checks could not run.",
         lambda c: c.update(name="flash sale push"))
