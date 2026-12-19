@@ -142,6 +142,12 @@ def _capture(channel: str, subject: str | None, body: str | None) -> bytes:
         campaign["content"]["body"] = body
         if "template" in campaign:
             campaign["template"]["body"] = body
+    return capture_of(campaign)
+
+
+def capture_of(campaign: dict) -> bytes:
+    """a synthetic capture holding one campaign, shaped like a real har."""
+    channel = campaign["channel"]
     return json.dumps({"log": {"version": "1.2", "entries": [{
         "request": {"method": "GET", "url": f"https://demo-platform.example/api/campaigns/{channel}"},
         "response": {"status": 200, "content": {"mimeType": "application/json",
@@ -176,7 +182,13 @@ def check(channel: str, subject: str | None = None, body: str | None = None) -> 
         if value is not None and len(value) > MAX_TEXT:
             raise ValueError(f"keep the copy under {MAX_TEXT} characters")
 
-    extracted = extract_campaign(parse_har(_capture(channel, subject, body)), vendor=VENDOR)
+    return run(_capture(channel, subject, body), channel)
+
+
+def run(capture: bytes, channel: str) -> dict:
+    """the product pipeline on one synthetic capture: parse, extract, match the
+    brief, check. shared by the playground and the demo workspace."""
+    extracted = extract_campaign(parse_har(capture), vendor=VENDOR)
     fields = extracted.get("fields", {})
     match = resolve(VENDOR, fields, _brief()["campaigns"])
     brief = match["brief"] if match["brief"] is not None else {"unmatched_reason": match["reason"]}

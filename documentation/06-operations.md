@@ -74,7 +74,7 @@ an empty `raw_collect/` it says so and stops rather than making numbers up.
 .venv-win\Scripts\python.exe -m pytest -q
 ```
 
-484 tests across 29 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
+490 tests across 30 files. Database tests use the configured Supabase project. Every MoEngage HTTP client is still
 monkeypatched, so the suite never contacts MoEngage. Database cases need the
 configured Supabase database (hosted or local); hosted tests require internet.
 Isolation comes from row level security rather than a fresh sqlite file per test.
@@ -109,6 +109,7 @@ Isolation comes from row level security rather than a fresh sqlite file per test
 | [`test_v1.py`](../tests/test_v1.py) | 33 | Five-channel acceptance, custom rules and campaign scoping, immutability, Google protocol errors, tenant isolation and browser session security |
 | [`test_welcome.py`](../tests/test_welcome.py) | 9 | The first-run checklist: steps tick from real workspace data, the extension step waits for a real capture, optional steps never block ready, a member is not asked to invite |
 | [`test_public_demo.py`](../tests/test_public_demo.py) | 7 | The public demo: every rule gets one status in question order, the wrong offer blocks and the brief offer passes on all five channels, same input same verdict, offline checks say could not verify, oversized or unknown input is refused, and the api routes answer |
+| [`test_demo_workspace.py`](../tests/test_demo_workspace.py) | 6 | The demo workspace: every sample run gets a real verdict and one status per rule, the wrong-offer run blocks and its fix clears, a run with no brief row says so, newest first, same run same result, and the api routes answer |
 
 The database tests need the local supabase stack (`npx supabase start` -
 Docker) and the four `SUPABASE_*`/`DATABASE_URL` env vars from `.env.example`
